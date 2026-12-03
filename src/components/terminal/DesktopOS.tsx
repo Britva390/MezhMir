@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Biohazard,
   ShieldAlert,
+  FolderLock,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -22,8 +23,9 @@ import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
 import { DocsModule } from './DocsModule';
 import { ClassificationModule } from './ClassificationModule';
+import { ArchiveRegistryModule } from './ArchiveRegistryModule';
 
-type AppTab = 'people' | 'audio' | 'photos' | 'docs' | 'classification';
+type AppTab = 'people' | 'audio' | 'photos' | 'docs' | 'classification' | 'registry';
 
 interface DesktopOSProps {
   onLock: () => void;
@@ -163,6 +165,12 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
       badge: 'BIO-STD',
       icon: ShieldAlert,
     },
+    {
+      id: 'registry',
+      label: 'Сводный реестр',
+      badge: 'ДАМП-09',
+      icon: FolderLock,
+    },
   ];
 
   return (
@@ -197,6 +205,18 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               <span className="phosphor-dot h-2 w-2 rounded-full bg-emerald-400" />
               <span>{clock}</span>
             </div>
+
+            <button
+              onClick={() => setActiveTab('registry')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+                activeTab === 'registry'
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+              }`}
+            >
+              <FolderLock className="h-3.5 w-3.5" />
+              <span>Сводный реестр дампа</span>
+            </button>
 
             <button
               onClick={() => setActiveTab('classification')}
@@ -372,6 +392,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                 setSelectedPhotoId(photoId);
                 setActiveTab('photos');
               }}
+              onOpenRegistry={() => setActiveTab('registry')}
             />
           )}
 
@@ -408,6 +429,10 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
 
           {activeTab === 'classification' && (
             <ClassificationModule onOpenPerson={openPersonById} />
+          )}
+
+          {activeTab === 'registry' && (
+            <ArchiveRegistryModule onOpenPerson={openPersonById} />
           )}
         </main>
       </div>
