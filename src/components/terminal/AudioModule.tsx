@@ -41,10 +41,11 @@ export function AudioModule({
   onSelectLog,
   onOpenPerson,
 }: AudioModuleProps) {
-  const [filterMode, setFilterMode] = useState<'all' | 'mutants' | 'speech'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'staff' | 'mutants' | 'speech'>('all');
   const filteredLogs = logs.filter((l) => {
+    if (filterMode === 'staff') return l.code.startsWith('STF-');
     if (filterMode === 'mutants') return l.code.startsWith('BIO-');
-    if (filterMode === 'speech') return !l.code.startsWith('BIO-');
+    if (filterMode === 'speech') return !l.code.startsWith('BIO-') && !l.code.startsWith('STF-');
     return true;
   });
   const activeLog = logs.find((l) => l.id === selectedId) ?? filteredLogs[0] ?? logs[0];
@@ -177,12 +178,16 @@ export function AudioModule({
             [
               { id: 'all', label: `Все записи (${logs.length})` },
               {
+                id: 'staff',
+                label: `Персонал (${logs.filter((l) => l.code.startsWith('STF-')).length})`,
+              },
+              {
                 id: 'mutants',
                 label: `Мутанты и опыты (${logs.filter((l) => l.code.startsWith('BIO-')).length})`,
               },
               {
                 id: 'speech',
-                label: `Речь и радио (${logs.filter((l) => !l.code.startsWith('BIO-')).length})`,
+                label: `События и радио (${logs.filter((l) => !l.code.startsWith('BIO-') && !l.code.startsWith('STF-')).length})`,
               },
             ] as const
           ).map((tab) => (
