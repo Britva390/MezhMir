@@ -57,16 +57,26 @@ interface UnlockState {
   staff: boolean;
   patients: boolean;
   special: boolean;
+  docs: boolean;
 }
 
 function loadUnlockState(): UnlockState {
   try {
     const raw = sessionStorage.getItem(UNLOCK_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as UnlockState;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UnlockState>;
+      return {
+        audio: Boolean(parsed.audio),
+        staff: Boolean(parsed.staff),
+        patients: Boolean(parsed.patients),
+        special: Boolean(parsed.special),
+        docs: Boolean(parsed.docs),
+      };
+    }
   } catch {
     // ignore
   }
-  return { audio: false, staff: false, patients: false, special: false };
+  return { audio: false, staff: false, patients: false, special: false, docs: false };
 }
 
 export function DesktopOS({ onLock }: DesktopOSProps) {
@@ -218,8 +228,9 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     },
     {
       id: 'docs',
-      label: 'Документы и Лор',
-      badge: `${allDocs.length}`,
+      label: 'Документы',
+      badge: unlocks.docs ? `${allDocs.length}` : 'LOCK',
+      locked: !unlocks.docs,
       icon: FileText,
     },
   ];
@@ -332,26 +343,36 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               })}
             </nav>
 
-            {/* Quick Lore Files Shortcut */}
+            {/* Quick Docs Shortcut (masked while locked) */}
             <div className="mt-4 hidden border-t border-slate-800 pt-3 lg:block">
               <div className="font-mono-tech mb-2 text-[10px] tracking-wider text-slate-500 uppercase">
                 Быстрый доступ к документам
               </div>
-              <div className="space-y-1">
-                {allDocs.map((doc) => (
-                  <button
-                    key={doc.id}
-                    onClick={() => {
-                      setSelectedDocId(doc.id);
-                      setActiveTab('docs');
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 truncate rounded px-2 py-1.5 text-left font-mono-tech text-[11px] text-slate-400 transition-colors hover:bg-white/5 hover:text-emerald-300"
-                  >
-                    <span className="h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
-                    <span className="truncate">{doc.filename}</span>
-                  </button>
-                ))}
-              </div>
+              {!unlocks.docs ? (
+                <button
+                  onClick={() => setActiveTab('docs')}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-left font-mono-tech text-[11px] text-red-300 transition-colors hover:bg-red-500/20"
+                >
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span className="truncate">ЗАШИФРОВАНО [CMD / ПАРОЛЬ]</span>
+                </button>
+              ) : (
+                <div className="space-y-1">
+                  {allDocs.map((doc) => (
+                    <button
+                      key={doc.id}
+                      onClick={() => {
+                        setSelectedDocId(doc.id);
+                        setActiveTab('docs');
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 truncate rounded px-2 py-1.5 text-left font-mono-tech text-[11px] text-slate-400 transition-colors hover:bg-white/5 hover:text-emerald-300"
+                    >
+                      <span className="h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
+                      <span className="truncate">{doc.filename}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -381,6 +402,12 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                 <span>Аудиозаписи:</span>
                 <span className={unlocks.audio ? 'text-emerald-400' : 'text-red-400'}>
                   {unlocks.audio ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Документы:</span>
+                <span className={unlocks.docs ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.docs ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
                 </span>
               </div>
             </div>
@@ -439,6 +466,9 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             <DocsModule
               docs={allDocs}
               selectedDocId={selectedDocId}
+              isUnlocked={unlocks.docs}
+              onUnlock={() => updateUnlock('docs', true)}
+              onLock={() => updateUnlock('docs', false)}
               onSelectDoc={(id) => setSelectedDocId(id)}
             />
           )}
