@@ -61,6 +61,9 @@ interface UnlockState {
 }
 
 function loadUnlockState(): UnlockState {
+  if (!TERMINAL_CONFIG.requirePasswords) {
+    return { audio: true, staff: true, patients: true, special: true, docs: true };
+  }
   try {
     const raw = sessionStorage.getItem(UNLOCK_STORAGE_KEY);
     if (raw) {
@@ -287,13 +290,19 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               </button>
             )}
 
-            <button
-              onClick={handleLockAll}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>Заблокировать</span>
-            </button>
+            {TERMINAL_CONFIG.requirePasswords ? (
+              <button
+                onClick={handleLockAll}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span>Заблокировать</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300">
+                <span>ТЕСТ: БЕЗ ПАРОЛЕЙ</span>
+              </span>
+            )}
           </div>
         </div>
       </header>

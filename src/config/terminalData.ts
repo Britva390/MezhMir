@@ -94,6 +94,10 @@ export const TERMINAL_CONFIG = {
   sector: 'ОЛЕНИЙ ОСТРОВ (ЗАБРОШЕННЫЙ ПОДЗЕМНЫЙ КОМПЛЕКС)',
   operatorName: 'Автономный аварийный дамп базы (персонал утрачен)',
   clearanceLevel: 'УРОВЕНЬ ДОПУСКА: III (СЕКРЕТНО)',
+  /**
+   * Поставьте true, когда закончите тесты и нужно будет включить все пароли обратно.
+   */
+  requirePasswords: false,
   passwords: {
     terminal: ['GAGARIN-2025', 'MEZHMIR'],
     audio: ['AUDIO-1332'],

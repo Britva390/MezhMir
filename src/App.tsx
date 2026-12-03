@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { LockScreen } from './components/terminal/LockScreen';
 import { DesktopOS } from './components/terminal/DesktopOS';
+import { TERMINAL_CONFIG } from './config/terminalData';
 
 const SESSION_KEY = 'mezhmer_terminal_unlocked';
 
 export function App() {
   const [unlocked, setUnlocked] = useState<boolean>(() => {
+    if (!TERMINAL_CONFIG.requirePasswords) return true;
     try {
       return sessionStorage.getItem(SESSION_KEY) === '1';
     } catch {
@@ -23,6 +25,7 @@ export function App() {
   };
 
   const handleLock = () => {
+    if (!TERMINAL_CONFIG.requirePasswords) return;
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
@@ -31,7 +34,7 @@ export function App() {
     setUnlocked(false);
   };
 
-  if (!unlocked) {
+  if (TERMINAL_CONFIG.requirePasswords && !unlocked) {
     return <LockScreen onUnlock={handleUnlock} />;
   }
 
