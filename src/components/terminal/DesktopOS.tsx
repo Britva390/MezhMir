@@ -392,6 +392,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
           {activeTab === 'people' && (
             <PeopleModule
               people={allPeople}
+              audioLogs={allAudio}
               selectedId={selectedPersonId}
               activeCategory={dossierCategory}
               unlockedCategories={{
