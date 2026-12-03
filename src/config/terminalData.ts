@@ -98,7 +98,7 @@ export const TERMINAL_CONFIG = {
   /**
    * Поставьте true, когда закончите тесты и нужно будет включить все пароли обратно.
    */
-  requirePasswords: false,
+  requirePasswords: true,
   passwords: {
     terminal: ['STAG-2025', 'GAGARIN-2025', 'MEZHMIR'],
     audio: ['AUDIO-1332'],
@@ -109,7 +109,7 @@ export const TERMINAL_CONFIG = {
     docsUsbCode: '4412',
     docsDirectorName: 'Леонид Петрович Громов',
   },
-  showDemoStickyNote: false,
+  showDemoStickyNote: true,
   discordUrl: 'https://discord.gg/mezhmer-rp',
 };
 
