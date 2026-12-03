@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Plus, Copy, Check } from 'lucide-react';
 import {
   AudioLog,
+  DossierCategory,
   PersonDossier,
   PersonStatus,
   PhotoRecord,
@@ -32,12 +33,13 @@ export function DraftBuilderModal({
   const [generatedSnippet, setGeneratedSnippet] = useState('');
 
   // Person fields
+  const [pCategory, setPCategory] = useState<DossierCategory>('special');
   const [pName, setPName] = useState('');
   const [pCallsign, setPCallsign] = useState('');
-  const [pFaction, setPFaction] = useState('Выжившие Оленьего Острова');
+  const [pFaction, setPFaction] = useState('Спецблок НИИ им. Гагарина');
   const [pRole, setPRole] = useState('');
-  const [pStatus, setPStatus] = useState<PersonStatus>('ЖИВ / АКТИВЕН');
-  const [pPhoto, setPPhoto] = useState('images/person-stalker.jpg');
+  const [pStatus, setPStatus] = useState<PersonStatus>('ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ');
+  const [pPhoto, setPPhoto] = useState('images/patient-0847.jpg');
   const [pBio, setPBio] = useState('');
   const [pNote, setPNote] = useState('');
 
@@ -68,18 +70,21 @@ export function DraftBuilderModal({
     if (kind === 'person') {
       const obj: PersonDossier = {
         id: `person-draft-${stamp}`,
-        code: `ID-${stamp}`,
-        name: pName.trim() || 'Новый выживший',
-        callsign: pCallsign.trim() || 'Странник',
-        age: 30,
-        faction: pFaction.trim() || 'Без фракции',
-        role: pRole.trim() || 'Выживший',
+        code: `ОБЪЕКТ ${stamp}`,
+        category: pCategory,
+        subGroup: pCategory === 'staff' ? 'scientist' : undefined,
+        name: pName.trim() || 'Новый объект',
+        callsign: pCallsign.trim() || `Объект ${stamp}`,
+        age: 'ЗАСЕКРЕЧЕНО',
+        faction: pFaction.trim() || 'Не указано',
+        role: pRole.trim() || 'Засекреченный пациент',
         status: pStatus,
-        photo: pPhoto.trim() || 'images/person-stalker.jpg',
+        photo: pPhoto.trim() || 'images/patient-0847.jpg',
         lastSeen: 'Олений остров',
         infectionRisk: 'Требуется проверка',
         bio: pBio.trim() || 'Описание пока не заполнено.',
         scientistNote: pNote.trim() || 'Добавлено как полевой черновик.',
+        tags: ['ЧЕРНОВИК'],
         linkedAudioIds: [],
         linkedPhotoIds: [],
       };
@@ -211,6 +216,15 @@ export function DraftBuilderModal({
         <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
           {kind === 'person' && (
             <>
+              <select
+                value={pCategory}
+                onChange={(e) => setPCategory(e.target.value as DossierCategory)}
+                className="w-full rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="special">Категория: Особые Засекреченные</option>
+                <option value="patients">Категория: Обычные пациенты</option>
+                <option value="staff">Категория: Персонал [ЗАШИФРОВАНО]</option>
+              </select>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input
                   value={pName}
@@ -221,7 +235,7 @@ export function DraftBuilderModal({
                 <input
                   value={pCallsign}
                   onChange={(e) => setPCallsign(e.target.value)}
-                  placeholder="Позывной (например: Химик)"
+                  placeholder="Номер / Позывной (например: Объект 1339)"
                   className="rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -229,7 +243,7 @@ export function DraftBuilderModal({
                 <input
                   value={pFaction}
                   onChange={(e) => setPFaction(e.target.value)}
-                  placeholder="Фракция / Отряд"
+                  placeholder="Отдел / Сектор"
                   className="rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
                 />
                 <select
@@ -237,10 +251,12 @@ export function DraftBuilderModal({
                   onChange={(e) => setPStatus(e.target.value as PersonStatus)}
                   className="rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
                 >
-                  <option value="ЖИВ / АКТИВЕН">ЖИВ / АКТИВЕН</option>
+                  <option value="ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ">ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ</option>
                   <option value="ПОД НАБЛЮДЕНИЕМ">ПОД НАБЛЮДЕНИЕМ</option>
                   <option value="ПРОПАЛ БЕЗ ВЕСТИ">ПРОПАЛ БЕЗ ВЕСТИ</option>
-                  <option value="ПОГИБ / RPK">ПОГИБ / RPK</option>
+                  <option value="ЖИВ / В БУНКЕРЕ">ЖИВ / В БУНКЕРЕ</option>
+                  <option value="ПОГИБ">ПОГИБ</option>
+                  <option value="СТАТУС НЕИЗВЕСТЕН">СТАТУС НЕИЗВЕСТЕН</option>
                 </select>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -253,7 +269,7 @@ export function DraftBuilderModal({
                 <input
                   value={pPhoto}
                   onChange={(e) => setPPhoto(e.target.value)}
-                  placeholder="Путь к фото (images/person-stalker.jpg)"
+                  placeholder="Путь к фото (images/patient-0847.jpg)"
                   className="rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -268,7 +284,7 @@ export function DraftBuilderModal({
                 rows={2}
                 value={pNote}
                 onChange={(e) => setPNote(e.target.value)}
-                placeholder="Личная заметка учёного..."
+                placeholder="Примечание куратора..."
                 className="w-full rounded border border-slate-700 bg-black/50 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
               />
             </>

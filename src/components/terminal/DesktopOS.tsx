@@ -13,6 +13,7 @@ import {
 import {
   AUDIO_LOGS,
   AudioLog,
+  DossierCategory,
   PEOPLE_DOSSIERS,
   PersonDossier,
   PHOTO_ARCHIVE,
@@ -40,6 +41,8 @@ const STORAGE_KEYS = {
   docs: 'mezhmer_draft_docs',
 };
 
+const UNLOCK_STORAGE_KEY = 'mezhmer_unlocked_sections';
+
 function loadDrafts<T>(key: string): T[] {
   try {
     const raw = localStorage.getItem(key);
@@ -49,13 +52,33 @@ function loadDrafts<T>(key: string): T[] {
   }
 }
 
+interface UnlockState {
+  audio: boolean;
+  staff: boolean;
+  patients: boolean;
+  special: boolean;
+}
+
+function loadUnlockState(): UnlockState {
+  try {
+    const raw = sessionStorage.getItem(UNLOCK_STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as UnlockState;
+  } catch {
+    // ignore
+  }
+  return { audio: false, staff: false, patients: false, special: false };
+}
+
 export function DesktopOS({ onLock }: DesktopOSProps) {
   const [activeTab, setActiveTab] = useState<AppTab>('people');
+  const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
   const [selectedPersonId, setSelectedPersonId] = useState(PEOPLE_DOSSIERS[0].id);
   const [selectedAudioId, setSelectedAudioId] = useState(AUDIO_LOGS[0].id);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [selectedDocId, setSelectedDocId] = useState(TERMINAL_DOCUMENTS[0].id);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
+
+  const [unlocks, setUnlocks] = useState<UnlockState>(loadUnlockState);
 
   const [draftPeople, setDraftPeople] = useState<PersonDossier[]>(() =>
     loadDrafts<PersonDossier>(STORAGE_KEYS.people)
@@ -87,6 +110,27 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     return () => clearInterval(t);
   }, []);
 
+  const updateUnlock = (key: keyof UnlockState, val: boolean) => {
+    setUnlocks((prev) => {
+      const next = { ...prev, [key]: val };
+      try {
+        sessionStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleLockAll = () => {
+    try {
+      sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    onLock();
+  };
+
   const allPeople = [...PEOPLE_DOSSIERS, ...draftPeople];
   const allAudio = [...AUDIO_LOGS, ...draftAudio];
   const allPhotos = [...PHOTO_ARCHIVE, ...draftPhotos];
@@ -99,6 +143,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     const next = [...draftPeople, item];
     setDraftPeople(next);
     localStorage.setItem(STORAGE_KEYS.people, JSON.stringify(next));
+    setDossierCategory(item.category);
     setSelectedPersonId(item.id);
     setActiveTab('people');
   };
@@ -135,11 +180,48 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     setDraftDocs([]);
   };
 
-  const navItems: { id: AppTab; label: string; count: number; icon: typeof Users }[] = [
-    { id: 'people', label: 'Досье ребят', count: allPeople.length, icon: Users },
-    { id: 'audio', label: 'Аудиозаписи', count: allAudio.length, icon: Headphones },
-    { id: 'photos', label: 'Фотоархив', count: allPhotos.length, icon: ImageIcon },
-    { id: 'docs', label: 'Документы и Лор', count: allDocs.length, icon: FileText },
+  const openPersonById = (personId: string) => {
+    const target = allPeople.find((p) => p.id === personId);
+    if (target) {
+      setDossierCategory(target.category);
+      setSelectedPersonId(target.id);
+    }
+    setActiveTab('people');
+  };
+
+  const navItems: {
+    id: AppTab;
+    label: string;
+    badge: string;
+    locked?: boolean;
+    icon: typeof Users;
+  }[] = [
+    {
+      id: 'people',
+      label: 'Досье',
+      badge: `${allPeople.length} об.`,
+      locked: !unlocks.staff && !unlocks.patients && !unlocks.special,
+      icon: Users,
+    },
+    {
+      id: 'audio',
+      label: 'Аудиозаписи',
+      badge: unlocks.audio ? `${allAudio.length}` : 'LOCK',
+      locked: !unlocks.audio,
+      icon: Headphones,
+    },
+    {
+      id: 'photos',
+      label: 'Фотоархив',
+      badge: `${allPhotos.length}`,
+      icon: ImageIcon,
+    },
+    {
+      id: 'docs',
+      label: 'Документы и Лор',
+      badge: `${allDocs.length}`,
+      icon: FileText,
+    },
   ];
 
   return (
@@ -195,7 +277,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             )}
 
             <button
-              onClick={onLock}
+              onClick={handleLockAll}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
             >
               <Lock className="h-3.5 w-3.5" />
@@ -235,8 +317,15 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                       />
                       <span>{item.label}</span>
                     </span>
-                    <span className="font-mono-tech rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-slate-300">
-                      {item.count}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tech text-[10px] ${
+                        item.locked
+                          ? 'bg-red-500/15 text-red-300'
+                          : 'bg-black/50 text-slate-300'
+                      }`}
+                    >
+                      {item.locked && <Lock className="h-2.5 w-2.5" />}
+                      <span>{item.badge}</span>
                     </span>
                   </button>
                 );
@@ -246,7 +335,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             {/* Quick Lore Files Shortcut */}
             <div className="mt-4 hidden border-t border-slate-800 pt-3 lg:block">
               <div className="font-mono-tech mb-2 text-[10px] tracking-wider text-slate-500 uppercase">
-                Быстрый доступ к файлам
+                Быстрый доступ к документам
               </div>
               <div className="space-y-1">
                 {allDocs.map((doc) => (
@@ -268,19 +357,31 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
 
           {/* Sector Status Mini-widget */}
           <div className="mt-4 hidden rounded border border-slate-800 bg-[#0a0f14] p-3.5 font-mono-tech text-[11px] lg:block">
-            <div className="text-emerald-400 uppercase">СВОДКА ОСТРОВА</div>
+            <div className="text-emerald-400 uppercase">СТАТУС ШИФРОВАНИЯ</div>
             <div className="mt-2 space-y-1.5 text-slate-400">
               <div className="flex justify-between">
-                <span>Связь с материком:</span>
-                <span className="text-amber-300">1 вертолёт</span>
+                <span>Персонал:</span>
+                <span className={unlocks.staff ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.staff ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span>Огни в небе:</span>
-                <span className="text-red-400">ФИКСИРУЮТСЯ</span>
+                <span>Пациенты:</span>
+                <span className={unlocks.patients ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.patients ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span>Лагерь беженцев:</span>
-                <span className="text-emerald-400">АКТИВЕН</span>
+                <span>Особые (1332):</span>
+                <span className={unlocks.special ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.special ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Аудиозаписи:</span>
+                <span className={unlocks.audio ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.audio ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
               </div>
             </div>
           </div>
@@ -292,6 +393,15 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             <PeopleModule
               people={allPeople}
               selectedId={selectedPersonId}
+              activeCategory={dossierCategory}
+              unlockedCategories={{
+                staff: unlocks.staff,
+                patients: unlocks.patients,
+                special: unlocks.special,
+              }}
+              onChangeCategory={(cat) => setDossierCategory(cat)}
+              onUnlockCategory={(cat) => updateUnlock(cat, true)}
+              onLockCategory={(cat) => updateUnlock(cat, false)}
               onSelectPerson={(id) => setSelectedPersonId(id)}
               onOpenAudio={(audioId) => {
                 setSelectedAudioId(audioId);
@@ -308,11 +418,11 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             <AudioModule
               logs={allAudio}
               selectedId={selectedAudioId}
+              isUnlocked={unlocks.audio}
+              onUnlock={() => updateUnlock('audio', true)}
+              onLock={() => updateUnlock('audio', false)}
               onSelectLog={(id) => setSelectedAudioId(id)}
-              onOpenPerson={(personId) => {
-                setSelectedPersonId(personId);
-                setActiveTab('people');
-              }}
+              onOpenPerson={openPersonById}
             />
           )}
 
@@ -320,10 +430,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             <PhotosModule
               photos={allPhotos}
               initialPhotoId={selectedPhotoId}
-              onOpenPerson={(personId) => {
-                setSelectedPersonId(personId);
-                setActiveTab('people');
-              }}
+              onOpenPerson={openPersonById}
             />
           )}
 
