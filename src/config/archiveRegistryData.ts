@@ -22,7 +22,7 @@ export const REGISTRY_SECTIONS: RegistryNavMeta[] = [
   { id: 'facilities', code: '03', label: 'Комплексы и лаборатории', statusTag: 'ФРАГМЕНТ' },
   { id: 'infected', code: '04', label: 'Классификация заражённых', statusTag: 'КЛАССЫ I–IV' },
   { id: 'serums', code: '05', label: 'Сыворотки и препараты', statusTag: 'РЕЕСТР' },
-  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '22 ПРОТОКОЛА' },
+  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '24 ПРОТОКОЛА' },
   { id: 'protocols', code: '07', label: 'Протоколы безопасности', statusTag: 'ДИРЕКТИВЫ' },
   { id: 'organizations', code: '08', label: 'Связанные организации', statusTag: 'КОНТУРЫ' },
   { id: 'incident', code: '09', label: 'Инцидент на Оленьем острове', statusTag: 'ХРОНИКА // 9 ЭТАПОВ' },
@@ -496,13 +496,13 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
 ];
 
 export const EXPERIMENT_GROUPS: { id: ExperimentGroupId | 'all'; label: string }[] = [
-  { id: 'all', label: 'Все направления (22)' },
+  { id: 'all', label: 'Все направления (24)' },
   { id: 'sensory', label: 'Сенсорное воздействие (3)' },
   { id: 'pharmacology', label: 'Фармакология поведения (4)' },
   { id: 'isolation', label: 'Изоляция и группа (3)' },
   { id: 'memory', label: 'Память и внушение (3)' },
   { id: 'physiology', label: 'Физиология (3)' },
-  { id: 'special', label: '«Особые» (7)' },
+  { id: 'special', label: '«Особые» (9)' },
 ];
 
 export const DUMP_EXPERIMENTS: DumpExperiment[] = [
@@ -781,6 +781,36 @@ export const DUMP_EXPERIMENTS: DumpExperiment[] = [
     status: 'СВИНЦОВЫЙ БОКС // КЛАСС IV',
     is1332Linked: true,
     linkedSubjects: [{ id: 'person-subj99', label: 'Субъект 99 (О-16)' }],
+  },
+  {
+    code: 'П-1008',
+    title: '«Крио-адаптация» (Субъект 121)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Проверка выживаемости и двигательной активности носителя при экстремальном переохлаждении (-22 °C) в рамках серии П-0820 и аэрозоля «Альфа-7» (Новиков / Волин).',
+    method: '72 часа пребывания в обледенелом крио-секторе без тёплой экипировки после инъекционной нагрузки «Альфа-7».',
+    subjects: 'Субъект 121 (О-19 «Обмороженный», бывший рыбак острова)',
+    result: 'Болевой порог и терморегуляция отключились; объект в заиндевевшей бордовой олимпийке вышел за пределы шлюза во внешний двор (Класс III).',
+    status: 'КРИО-НЕКРОЗ // КЛАСС III',
+    linkedSubjects: [
+      { id: 'person-subj121', label: 'Субъект 121 (О-19)' },
+      { id: 'staff-u07', label: 'У-07 Др. Новиков' },
+    ],
+  },
+  {
+    code: 'П-1009',
+    title: '«Термобарьер» (Субъект 122)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Попытка блокировать холодовой шок на открытом воздухе за счёт сочетания стабилизатора «Омега-С» и микродозы «Нейро-Х» (Рытова / Королёв).',
+    method: 'Инфузия «Омега-С» + 1.5 мл «Нейро-Х» перед выводом в охлаждённый шлюз без верхней одежды.',
+    subjects: 'Субъект 122 (О-20 «Иней», неизвестная из лагеря)',
+    result: 'Потеря сознания предотвращена, однако развились почернение кожи конечностей и агрессивная зомби-мутация; зафиксирована на склоне у бункера (Класс III).',
+    status: 'ТЕРМО-СРЫВ // КЛАСС III',
+    linkedSubjects: [
+      { id: 'person-subj122', label: 'Субъект 122 (О-20)' },
+      { id: 'staff-u04', label: 'У-04 Др. Рытова' },
+    ],
   },
 ];
 
