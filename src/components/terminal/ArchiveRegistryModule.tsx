@@ -20,6 +20,7 @@ import {
   DIAGNOSTIC_SIGNS,
   DUMP_EXPERIMENTS,
   DUMP_INFECTED_CLASSES,
+  EXPERIMENT_CROSSLINKS,
   EXPERIMENT_GROUPS,
   ExperimentGroupId,
   FACILITIES_DATA,
@@ -629,7 +630,70 @@ export function ArchiveRegistryModule({
 
       {/* SECTION 06: РЕЕСТР ЭКСПЕРИМЕНТОВ */}
       {activeSection === 'experiments' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          {/* Связь: Учёный — Пациент (5 программ дампа) */}
+          <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
+            <div className="font-mono-tech mb-3 flex items-center gap-2 text-xs font-semibold text-amber-300 uppercase">
+              <Network className="h-4 w-4" />
+              <span>СВЯЗЬ: УЧЁНЫЙ — ПАЦИЕНТ (РЕКОНСТРУКЦИЯ 5 ПРОГРАММ)</span>
+            </div>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {EXPERIMENT_CROSSLINKS.map((link) => (
+                <div
+                  key={link.id}
+                  className="flex flex-col justify-between rounded border border-slate-800 bg-black/40 p-4 text-xs"
+                >
+                  <div>
+                    <div className="font-mono-tech text-[10px] font-semibold text-emerald-400 uppercase">
+                      {link.experimentCodes}
+                    </div>
+                    <h4 className="font-display mt-1 text-base font-bold text-white uppercase">
+                      {link.programTitle}
+                    </h4>
+                    <p className="mt-2 leading-relaxed text-slate-300">{link.methodSummary}</p>
+                    <p className="mt-1.5 leading-relaxed text-amber-100/85">
+                      <span className="font-mono-tech text-[10px] text-amber-300 uppercase">
+                        Итог:{' '}
+                      </span>
+                      {link.outcome}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                        Кураторы:
+                      </span>
+                      {link.curators.map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => onOpenPerson(c.id)}
+                          className="cursor-pointer rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-emerald-300 hover:bg-emerald-500/20"
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                        Подопытные:
+                      </span>
+                      {link.subjects.map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => onOpenPerson(s.id)}
+                          className="cursor-pointer rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-red-200 hover:bg-red-500/20"
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-1.5 rounded border border-slate-800 bg-[#0a0f14] p-3">
             {EXPERIMENT_GROUPS.map((grp) => (
               <button
