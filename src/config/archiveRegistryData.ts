@@ -22,7 +22,7 @@ export const REGISTRY_SECTIONS: RegistryNavMeta[] = [
   { id: 'facilities', code: '03', label: 'Комплексы и лаборатории', statusTag: 'ФРАГМЕНТ' },
   { id: 'infected', code: '04', label: 'Классификация заражённых', statusTag: 'КЛАССЫ I–IV' },
   { id: 'serums', code: '05', label: 'Сыворотки и препараты', statusTag: 'РЕЕСТР' },
-  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '18 ПРОТОКОЛОВ' },
+  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '22 ПРОТОКОЛА' },
   { id: 'protocols', code: '07', label: 'Протоколы безопасности', statusTag: 'ДИРЕКТИВЫ' },
   { id: 'organizations', code: '08', label: 'Связанные организации', statusTag: 'КОНТУРЫ' },
   { id: 'incident', code: '09', label: 'Инцидент на Оленьем острове', statusTag: 'ХРОНИКА // 9 ЭТАПОВ' },
@@ -408,6 +408,7 @@ export interface DumpExperiment {
   status: string;
   isSealedFile?: boolean;
   is1332Linked?: boolean;
+  linkedSubjects?: { id: string; label: string }[];
 }
 
 export interface ExperimentCrossLink {
@@ -442,7 +443,7 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
     programTitle: '2. Поведенческая коррекция («Альфа-7»)',
     experimentCodes: 'П-0520 «Управляемая агрессия»',
     curators: [{ id: 'staff-u05', label: 'Д-05 / У-05 Др. Королёв' }],
-    subjects: [{ id: 'guard-o09', label: 'О-09 Кинолог Лапин' }],
+    subjects: [{ id: 'guard-o09', label: 'О-09 Кинолог Лапин' }, { id: 'person-subj45', label: 'Субъект 45 (О-13 «Голем»)' }],
     methodSummary:
       'Полевые испытания препарата «Альфа-7» на кинологах периметра для проверки контролируемости реакции.',
     outcome:
@@ -456,6 +457,7 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
     subjects: [
       { id: 'guard-o03', label: 'О-03 Фельдшер Смирнова' },
       { id: 'person-1332', label: 'Объект 1332 (Д-р Соколова)' },
+      { id: 'person-subj33', label: 'Субъект 33 (У-11 «Пустой»)' },
     ],
     methodSummary:
       'Стирание личной идентификации, белый шум и привязка к порядковому номеру при выходе из седации.',
@@ -467,7 +469,11 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
     programTitle: '4. Влияние подземной флоры',
     experimentCodes: 'П-0820 «Температура»',
     curators: [{ id: 'staff-u07', label: 'Д-07 / У-07 Др. Новиков' }],
-    subjects: [{ id: 'guard-o06', label: 'О-06 Патрульный Орлов' }],
+    subjects: [
+      { id: 'guard-o06', label: 'О-06 Патрульный Орлов' },
+      { id: 'person-subj12', label: 'Субъект 12 (О-12 «Носитель»)' },
+      { id: 'person-subj88', label: 'Субъект 88 (О-15 «Симбионт»)' },
+    ],
     methodSummary:
       'Изучение спор подземной флоры из вентиляционных каналов и влияния пониженных температур.',
     outcome:
@@ -478,7 +484,10 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
     programTitle: '5. «Протокол Тишина» (Стирание памяти и передача кодов)',
     experimentCodes: 'Спецконтур «Тишина» / АРМ-04',
     curators: [{ id: 'staff-u08', label: 'Д-08 / У-08 Др. Борисова' }],
-    subjects: [{ id: 'guard-o08', label: 'О-08 Повар Белов' }],
+    subjects: [
+      { id: 'guard-o08', label: 'О-08 Повар Белов' },
+      { id: 'person-subj51', label: 'Субъект 51 (Д-11 «Сосуд»)' },
+    ],
     methodSummary:
       'Попытка кодирования и передачи аварийных ключей доступа к архиву в память человека.',
     outcome:
@@ -487,13 +496,13 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
 ];
 
 export const EXPERIMENT_GROUPS: { id: ExperimentGroupId | 'all'; label: string }[] = [
-  { id: 'all', label: 'Все направления (18)' },
+  { id: 'all', label: 'Все направления (22)' },
   { id: 'sensory', label: 'Сенсорное воздействие (3)' },
   { id: 'pharmacology', label: 'Фармакология поведения (4)' },
   { id: 'isolation', label: 'Изоляция и группа (3)' },
   { id: 'memory', label: 'Память и внушение (3)' },
   { id: 'physiology', label: 'Физиология (3)' },
-  { id: 'special', label: '«Особые» (3)' },
+  { id: 'special', label: '«Особые» (7)' },
 ];
 
 export const DUMP_EXPERIMENTS: DumpExperiment[] = [
@@ -690,16 +699,17 @@ export const DUMP_EXPERIMENTS: DumpExperiment[] = [
   // «Особые»
   {
     code: 'П-0901',
-    title: '«Дети»',
+    title: '«Дети» (Субъект 07)',
     group: 'special',
     groupLabel: '«Особые»',
-    goal: '[ДАННЫЕ УДАЛЕНЫ]',
-    method: '[ФАЙЛ ОТСУТСТВУЕТ]',
-    subjects: 'Несовершеннолетние субъекты (связано с «красной строкой» Д-р Соколовой)',
-    result: '[ФАЙЛ ОТСУТСТВУЕТ — КАРТОЧКА ИЗЪЯТА ДО ГЕРМЕТИЗАЦИИ]',
+    goal: 'Испытание защитной вакцины «Гамма-3» и нейро-стимуляция (изначально курировался В. А. Соколовой, после «Красной строки» перешёл к К. А. Зхарову).',
+    method: '[ОСНОВНОЙ ФАЙЛ ИЗЪЯТ] // Остаточная отметка по Субъекту 07 (О-11 «Мальчик-7»).',
+    subjects: 'Субъект 07 (О-11 «Мальчик-7»), несовершеннолетние боксы',
+    result: 'Привёл к появлению мутации Класса IV; изолирован в Блоке «Гамма».',
     status: 'ДОСТУП ЗАКРЫТ / ФАЙЛ ИЗЪЯТ',
     isSealedFile: true,
     is1332Linked: true,
+    linkedSubjects: [{ id: 'person-subj07', label: 'Субъект 07 (О-11)' }],
   },
   {
     code: 'П-0907',
@@ -722,6 +732,55 @@ export const DUMP_EXPERIMENTS: DumpExperiment[] = [
     subjects: 'Субъект П-0912 [ФРАГМЕНТ]',
     result: 'Обратный вывод не удался; необратимая деградация и перевод на строгую изоляцию.',
     status: 'ПРОВАЛЕН',
+  },
+  {
+    code: 'П-1004',
+    title: '«Симбиоз» (Субъект 88)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Попытка Д-07 Новикова скрестить человеческую ДНК с подземным грибком для создания биологического фильтра воздуха.',
+    method: 'Ингаляция спор из затопленной шахты и интеграция в вентиляционный контур Блока «Гамма» (П-0407 + споры).',
+    subjects: 'Субъект 88 (О-15 «Симбионт», пропавший биолог)',
+    result: 'Фильтрация и управление давлением воздуха достигнуты, но объект сросся с кабелями и потерял человеческий облик (Класс III).',
+    status: 'МУТАЦИЯ // БЛОК ГАММА',
+    linkedSubjects: [{ id: 'person-subj88', label: 'Субъект 88 (О-15)' }],
+  },
+  {
+    code: 'П-1005',
+    title: '«Идеальный солдат» (Субъект 45)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Попытка Д-05 Королёва создать сильного, но спокойного бойца путём сочетания «Альфа-7» и нейролептиков «Омега-С».',
+    method: 'Комбинированное введение «Альфа-7» (П-0520) и тяжёлой седации (П-0540).',
+    subjects: 'Субъект 45 (О-13 «Голем», доброволец)',
+    result: 'Провал: гипертрофия мышц, сломана металлическая койка, неконтролируемая ярость (Класс III).',
+    status: 'ПРОВАЛЕН // КЛАСС III',
+    linkedSubjects: [{ id: 'person-subj45', label: 'Субъект 45 (О-13)' }],
+  },
+  {
+    code: 'П-1006',
+    title: '«База данных» (Субъект 51)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Попытка Д-08 Борисовой и У-09 Соловьёва загрузить зашифрованный архив STAG прямо в мозг человека («Протокол Тишина»).',
+    method: 'Хирургическая имплантация чипа памяти стажёру Блока «Бета» и внешнее питание.',
+    subjects: 'Субъект 51 (Д-11 «Сосуд», бывший лаборант)',
+    result: 'Объект превратился в живой сервер в кататонии (Класс IV); при отключении питания бьётся в конвульсиях.',
+    status: 'КАТАТОНИЯ // ЖИВОЙ СЕРВЕР',
+    linkedSubjects: [{ id: 'person-subj51', label: 'Субъект 51 (Д-11)' }],
+  },
+  {
+    code: 'П-1007',
+    title: '«Зеркало» (Субъект 99)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Личный проект директора Громова [Д-01] (закрытый протокол «Горизонт»): создание шпиона, копирующего поведение и облик людей.',
+    method: '[ДАННЫЕ УДАЛЕНЫ] (куратор — Д-01 лично)',
+    subjects: 'Субъект 99 (О-16 «Зеркало», неизвестный)',
+    result: 'Объект вышел из-под контроля, имитирует голос Соколовой («Это не я говорю!»); изолирован в свинцовом боксе (Класс IV).',
+    status: 'СВИНЦОВЫЙ БОКС // КЛАСС IV',
+    is1332Linked: true,
+    linkedSubjects: [{ id: 'person-subj99', label: 'Субъект 99 (О-16)' }],
   },
 ];
 

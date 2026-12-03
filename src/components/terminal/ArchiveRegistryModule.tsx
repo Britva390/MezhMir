@@ -794,7 +794,9 @@ export function ArchiveRegistryModule({
                   </div>
                 </div>
 
-                {(exp.isSealedFile || exp.is1332Linked) && (
+                {(exp.isSealedFile ||
+                  exp.is1332Linked ||
+                  (exp.linkedSubjects && exp.linkedSubjects.length > 0)) && (
                   <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
                     {exp.isSealedFile && (
                       <button
@@ -805,6 +807,15 @@ export function ArchiveRegistryModule({
                         <span>ДОСТУП ЗАКРЫТ / ФАЙЛ ИЗЪЯТ</span>
                       </button>
                     )}
+                    {exp.linkedSubjects?.map((sub) => (
+                      <button
+                        key={sub.id}
+                        onClick={() => onOpenPerson(sub.id)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        <span>{sub.label}</span>
+                      </button>
+                    ))}
                     {exp.is1332Linked && (
                       <button
                         onClick={() => onOpenPerson('person-1332')}
