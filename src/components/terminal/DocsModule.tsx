@@ -13,7 +13,7 @@ interface DocsModuleProps {
 
 const DOC_BADGE: Record<TerminalDocument['category'], { label: string; cls: string }> = {
   lore: { label: 'СВОДКА', cls: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
-  report: { label: 'ОТЧЁТ НИИ', cls: 'border-red-500/40 bg-red-500/10 text-red-300' },
+  report: { label: 'ОТЧЁТ S.T.A.G.', cls: 'border-red-500/40 bg-red-500/10 text-red-300' },
   protocol: { label: 'ПРОТОКОЛ', cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' },
   system: { label: 'ДИРЕКТИВА', cls: 'border-slate-600 bg-slate-800 text-slate-300' },
 };

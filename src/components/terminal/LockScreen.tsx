@@ -97,7 +97,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
           <div className="mt-5 rounded border border-slate-800 bg-black/50 p-3.5 font-mono-tech text-[11px] leading-relaxed text-slate-400">
             <div className="flex items-center gap-2 text-emerald-400">
               <Terminal className="h-3.5 w-3.5" />
-              <span>GAGARIN-OS v2.4 [ОЛЕНИЙ ОСТРОВ — КАРАНТИННЫЙ УЗЕЛ]</span>
+              <span>STAG-OS v2.4 [ОЛЕНИЙ ОСТРОВ — УЗЕЛ S.T.A.G. INDUSTRIES]</span>
             </div>
             <div className="mt-1.5 text-slate-400">
               &gt; База данных: <span className="text-slate-200">ЗАШИФРОВАНА (AES-256)</span>
@@ -119,7 +119,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
               >
                 <span className="flex items-center gap-1.5">
                   <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Код доступа сотрудника НИИ</span>
+                  <span>Код доступа сотрудника S.T.A.G.</span>
                 </span>
                 <span className="text-[10px] text-slate-500">ДОПУСК III УРОВНЯ</span>
               </label>
@@ -199,7 +199,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 
       {/* Bottom warning */}
       <div className="relative z-10 mx-auto w-full max-w-4xl border-t border-slate-800/80 pt-3 text-center font-mono-tech text-[10px] tracking-wider text-slate-500 uppercase">
-        ВНИМАНИЕ: ПОПЫТКИ НЕСАНКЦИОНИРОВАННОГО ДОСТУПА ПЕРЕДАЮТСЯ КОМЕНДАТУРЕ ВЧ РФ И СБ НИИ ИМ. ГАГАРИНА
+        ВНИМАНИЕ: НЕСАНКЦИОНИРОВАННЫЙ ДОСТУП РАССМАТРИВАЕТСЯ ОТДЕЛОМ БЕЗОПАСНОСТИ И СПЕЦГРУППОЙ S.T.A.G. INDUSTRIES
       </div>
     </div>
   );

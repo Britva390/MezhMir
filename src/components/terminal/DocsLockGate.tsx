@@ -119,7 +119,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       setCmdError('');
       setCmdInput('');
       setCmdLogs([
-        'C:\\GAGARIN\\BLOCK_ALPHA> mount USB_KEY_' + TERMINAL_CONFIG.passwords.docsUsbCode,
+        'C:\\STAG\\BLOCK_ALPHA> mount USB_KEY_' + TERMINAL_CONFIG.passwords.docsUsbCode,
         '[USB] Флеш-накопитель #4412 подключён... OK',
         '[BOOT] Инициализация локального дешифратора HORIZON_CMD v2.4...',
         '[CRYPT] Обнаружен контейнер DOCUMENTS [ГРИФ: ОМЕГА]',
