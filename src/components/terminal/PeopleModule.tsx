@@ -411,6 +411,31 @@ export function PeopleModule({
                     <p className="text-sm leading-relaxed text-slate-300">{activePerson.bio}</p>
                   </div>
 
+                  {(activePerson.habits || activePerson.labConnection) && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {activePerson.habits && (
+                        <div className="rounded border border-slate-800 bg-black/40 p-3.5">
+                          <div className="font-mono-tech mb-1 text-[10px] font-semibold text-slate-400 uppercase">
+                            Характеристика / Особые привычки
+                          </div>
+                          <p className="text-xs leading-relaxed text-slate-200">
+                            {activePerson.habits}
+                          </p>
+                        </div>
+                      )}
+                      {activePerson.labConnection && (
+                        <div className="rounded border border-slate-800 bg-black/40 p-3.5">
+                          <div className="font-mono-tech mb-1 text-[10px] font-semibold text-emerald-400 uppercase">
+                            Связь с лабораторией и обстоятельства
+                          </div>
+                          <p className="text-xs leading-relaxed text-slate-200">
+                            {activePerson.labConnection}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="rounded border border-amber-500/25 bg-amber-500/5 p-4">
                     <div className="font-mono-tech mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase">
                       <FileText className="h-3.5 w-3.5" />
