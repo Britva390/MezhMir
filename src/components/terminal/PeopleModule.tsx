@@ -17,6 +17,7 @@ import {
   DossierCategory,
   PersonDossier,
   PersonStatus,
+  PhotoRecord,
   TERMINAL_CONFIG,
 } from '../../config/terminalData';
 import { SectionLockGate } from './SectionLockGate';
@@ -24,6 +25,7 @@ import { SectionLockGate } from './SectionLockGate';
 interface PeopleModuleProps {
   people: PersonDossier[];
   audioLogs: AudioLog[];
+  photos: PhotoRecord[];
   selectedId: string;
   activeCategory: DossierCategory;
   unlockedCategories: Record<DossierCategory, boolean>;
@@ -53,6 +55,7 @@ const PASSWORD_MAP: Record<DossierCategory, string[]> = {
 export function PeopleModule({
   people,
   audioLogs,
+  photos,
   selectedId,
   activeCategory,
   unlockedCategories,
@@ -344,13 +347,13 @@ export function PeopleModule({
                     </h3>
 
                     {activePerson.tags.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
+                      <div className="mt-2.5 flex flex-wrap gap-2">
                         {activePerson.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300 uppercase"
+                            className="inline-block rounded border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 font-mono-tech text-[10px] tracking-wide text-slate-300 uppercase"
                           >
-                            {tag}
+                            {tag}{' '}
                           </span>
                         ))}
                       </div>
@@ -419,7 +422,10 @@ export function PeopleModule({
                     <div className="rounded border border-red-500/30 bg-red-950/20 p-4">
                       <div className="font-mono-tech mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-red-300 uppercase">
                         <Biohazard className="h-3.5 w-3.5 text-red-400" />
-                        <span>Протокол вакцинации и проведённых опытов</span>
+                        <span>
+                          {activePerson.experimentLog.title ??
+                            'Протокол вакцинации и проведённых опытов'}
+                        </span>
                       </div>
                       <div className="space-y-2 text-xs leading-relaxed">
                         <div>
@@ -496,26 +502,34 @@ export function PeopleModule({
                         Связанные записи и снимки
                       </div>
                       <div className="flex flex-wrap gap-2.5">
-                        {activePerson.linkedAudioIds.map((audioId) => (
-                          <button
-                            key={audioId}
-                            onClick={() => onOpenAudio(audioId)}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 font-mono-tech text-xs text-emerald-300 transition-colors hover:bg-emerald-500/20"
-                          >
-                            <Headphones className="h-3.5 w-3.5" />
-                            <span>Аудиозапись ({audioId})</span>
-                          </button>
-                        ))}
-                        {activePerson.linkedPhotoIds.map((photoId) => (
-                          <button
-                            key={photoId}
-                            onClick={() => onOpenPhoto(photoId)}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800"
-                          >
-                            <ImageIcon className="h-3.5 w-3.5" />
-                            <span>Фото ({photoId})</span>
-                          </button>
-                        ))}
+                        {activePerson.linkedAudioIds.map((audioId) => {
+                          const audioObj = audioLogs.find((a) => a.id === audioId);
+                          return (
+                            <button
+                              key={audioId}
+                              onClick={() => onOpenAudio(audioId)}
+                              className="inline-flex cursor-pointer items-center gap-2 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 font-mono-tech text-xs text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                            >
+                              <Headphones className="h-3.5 w-3.5" />
+                              <span>
+                                {audioObj ? `${audioObj.code} — ${audioObj.title}` : audioId}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {activePerson.linkedPhotoIds.map((photoId) => {
+                          const photoObj = photos.find((ph) => ph.id === photoId);
+                          return (
+                            <button
+                              key={photoId}
+                              onClick={() => onOpenPhoto(photoId)}
+                              className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800"
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" />
+                              <span>{photoObj ? `Снимок: ${photoObj.filename}` : photoId}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
