@@ -253,8 +253,8 @@ export function DraftBuilderModal({
                 >
                   <option value="ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ">ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ</option>
                   <option value="ПОД НАБЛЮДЕНИЕМ">ПОД НАБЛЮДЕНИЕМ</option>
+                  <option value="ЗАРАЖЁН / ЗОМБИРОВАН">ЗАРАЖЁН / ЗОМБИРОВАН</option>
                   <option value="ПРОПАЛ БЕЗ ВЕСТИ">ПРОПАЛ БЕЗ ВЕСТИ</option>
-                  <option value="ЖИВ / В БУНКЕРЕ">ЖИВ / В БУНКЕРЕ</option>
                   <option value="ПОГИБ">ПОГИБ</option>
                   <option value="СТАТУС НЕИЗВЕСТЕН">СТАТУС НЕИЗВЕСТЕН</option>
                 </select>
