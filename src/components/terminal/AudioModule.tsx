@@ -41,7 +41,13 @@ export function AudioModule({
   onSelectLog,
   onOpenPerson,
 }: AudioModuleProps) {
-  const activeLog = logs.find((l) => l.id === selectedId) ?? logs[0];
+  const [filterMode, setFilterMode] = useState<'all' | 'mutants' | 'speech'>('all');
+  const filteredLogs = logs.filter((l) => {
+    if (filterMode === 'mutants') return l.code.startsWith('BIO-');
+    if (filterMode === 'speech') return !l.code.startsWith('BIO-');
+    return true;
+  });
+  const activeLog = logs.find((l) => l.id === selectedId) ?? filteredLogs[0] ?? logs[0];
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(activeLog?.durationSec ?? 45);
@@ -165,10 +171,40 @@ export function AudioModule({
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: 'all', label: `Все записи (${logs.length})` },
+              {
+                id: 'mutants',
+                label: `Мутанты и опыты (${logs.filter((l) => l.code.startsWith('BIO-')).length})`,
+              },
+              {
+                id: 'speech',
+                label: `Речь и радио (${logs.filter((l) => !l.code.startsWith('BIO-')).length})`,
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setFilterMode(tab.id)}
+              className={`cursor-pointer rounded border px-3 py-1.5 font-mono-tech text-[11px] transition-colors ${
+                filterMode === tab.id
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                  : 'border-slate-800 bg-[#0a0f14] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left Playlist */}
-        <div className="space-y-2 lg:col-span-5">
-          {logs.map((log) => {
+        <div className="max-h-[680px] space-y-2 overflow-y-auto pr-1 lg:col-span-5">
+          {filteredLogs.map((log) => {
             const selected = activeLog?.id === log.id;
             return (
               <button
