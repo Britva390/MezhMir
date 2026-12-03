@@ -80,7 +80,7 @@ const INFECTED_CLASSES: InfectedClass[] = [
       'Блокировка стальными дверями. Отделу безопасности S.T.A.G. предписано подавление с дистанции, запрет вскрытия камер без спецснаряжения.',
     linkedSubjects: [
       { id: 'person-0912', label: 'Камера И-03 (П-0912)' },
-      { id: 'staff-u03', label: 'У-03 Др. Захаров' },
+      { id: 'staff-u03', label: 'У-03 Др. Зхаров' },
       { id: 'guard-o03', label: 'О-03 Фельдшер Смирнова' },
       { id: 'guard-o09', label: 'О-09 Кинолог Лапин' },
     ],
@@ -240,7 +240,7 @@ const QUANTUM_EXPERIMENTS: QuantumExperiment[] = [
     id: 'exp-q06',
     code: 'EXP-Q06',
     codename: '«ЭХО ОТКАТА» — Запись паттерна сознания в MZP',
-    lead: 'Проф. Л. П. Громов [Д-01] / Д-р К. А. Захаров [У-03]',
+    lead: 'Проф. Л. П. Громов [Д-01] / Д-р К. А. Зхаров [У-03]',
     sector: 'Блок «Альфа» // Спецбокс Б-2',
     status: 'ЗАСЕКРЕЧЕНО',
     statusCls: 'border-purple-500/50 bg-purple-950/50 text-purple-300',

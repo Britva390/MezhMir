@@ -10,6 +10,7 @@ import {
   Lock,
   Unlock,
   UserX,
+  FolderLock,
 } from 'lucide-react';
 import {
   AudioLog,
@@ -35,6 +36,7 @@ interface PeopleModuleProps {
   onSelectPerson: (id: string) => void;
   onOpenAudio: (audioId: string) => void;
   onOpenPhoto: (photoId: string) => void;
+  onOpenRegistry?: () => void;
 }
 
 const STATUS_STYLE: Record<PersonStatus, string> = {
@@ -65,6 +67,7 @@ export function PeopleModule({
   onSelectPerson,
   onOpenAudio,
   onOpenPhoto,
+  onOpenRegistry,
 }: PeopleModuleProps) {
   const [query, setQuery] = useState('');
   const [staffFilter, setStaffFilter] = useState<'all' | 'scientist' | 'guard'>('all');
@@ -530,9 +533,32 @@ export function PeopleModule({
                             </button>
                           );
                         })}
+                        {activePerson.id === 'person-1332' && onOpenRegistry && (
+                          <button
+                            onClick={onOpenRegistry}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded border border-amber-500/45 bg-amber-500/10 px-3 py-2 font-mono-tech text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
+                          >
+                            <FolderLock className="h-3.5 w-3.5" />
+                            <span>К сводному реестру</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
+                  {activePerson.id === 'person-1332' &&
+                    activePerson.linkedAudioIds.length === 0 &&
+                    activePerson.linkedPhotoIds.length === 0 &&
+                    onOpenRegistry && (
+                      <div className="border-t border-slate-800 pt-4">
+                        <button
+                          onClick={onOpenRegistry}
+                          className="inline-flex cursor-pointer items-center gap-2 rounded border border-amber-500/45 bg-amber-500/10 px-3 py-2 font-mono-tech text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
+                        >
+                          <FolderLock className="h-3.5 w-3.5" />
+                          <span>К сводному реестру</span>
+                        </button>
+                      </div>
+                    )}
                 </div>
               </div>
             )}

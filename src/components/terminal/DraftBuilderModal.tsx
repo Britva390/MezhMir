@@ -36,7 +36,7 @@ export function DraftBuilderModal({
   const [pCategory, setPCategory] = useState<DossierCategory>('special');
   const [pName, setPName] = useState('');
   const [pCallsign, setPCallsign] = useState('');
-  const [pFaction, setPFaction] = useState('Спецблок НИИ им. Гагарина');
+  const [pFaction, setPFaction] = useState('Спецблок АРМ-04 «Горизонт»');
   const [pRole, setPRole] = useState('');
   const [pStatus, setPStatus] = useState<PersonStatus>('ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ');
   const [pPhoto, setPPhoto] = useState('images/patient-0847.jpg');
@@ -129,7 +129,7 @@ export function DraftBuilderModal({
         filename: `DOC_${stamp}.txt`,
         title: dTitle.trim() || 'Новый секретный документ',
         category: 'report',
-        classification: 'ЧЕРНОВИК // НИИ ИМ. ГАГАРИНА',
+        classification: 'ЧЕРНОВИК // АРМ-04 «ГОРИЗОНТ»',
         author: dAuthor.trim() || 'Д-р Ковалёв',
         date: today,
         paragraphs: [
