@@ -104,7 +104,7 @@ export const TERMINAL_CONFIG = {
     docsUsbCode: '4412',
     docsDirectorName: 'Леонид Петрович Громов',
   },
-  showDemoStickyNote: true,
+  showDemoStickyNote: false,
   discordUrl: 'https://discord.gg/mezhmer-rp',
 };
 
