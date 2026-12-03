@@ -36,8 +36,8 @@ interface PeopleModuleProps {
 const STATUS_STYLE: Record<PersonStatus, string> = {
   'ЗАСЕКРЕЧЕН / ИЗОЛЯЦИЯ': 'border-red-500/40 bg-red-500/15 text-red-300',
   'ПОД НАБЛЮДЕНИЕМ': 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  'ЗАРАЖЁН / ЗОМБИРОВАН': 'border-lime-500/50 bg-lime-950/50 text-lime-300',
   'ПРОПАЛ БЕЗ ВЕСТИ': 'border-orange-500/40 bg-orange-500/15 text-orange-300',
-  'ЖИВ / В БУНКЕРЕ': 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
   ПОГИБ: 'border-rose-700/50 bg-rose-900/25 text-rose-300',
   'СТАТУС НЕИЗВЕСТЕН': 'border-slate-500/40 bg-slate-500/15 text-slate-300',
 };
@@ -398,12 +398,55 @@ export function PeopleModule({
                   <div className="rounded border border-amber-500/25 bg-amber-500/5 p-4">
                     <div className="font-mono-tech mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-300 uppercase">
                       <FileText className="h-3.5 w-3.5" />
-                      <span>Примечание / След в Блоке «Альфа»</span>
+                      <span>Примечание / След в руинах Блока «Альфа»</span>
                     </div>
                     <p className="text-sm leading-relaxed text-amber-100/85">
                       {activePerson.scientistNote}
                     </p>
                   </div>
+
+                  {activePerson.experimentLog && (
+                    <div className="rounded border border-red-500/30 bg-red-950/20 p-4">
+                      <div className="font-mono-tech mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-red-300 uppercase">
+                        <Biohazard className="h-3.5 w-3.5 text-red-400" />
+                        <span>Протокол вакцинации и проведённых опытов</span>
+                      </div>
+                      <div className="space-y-2 text-xs leading-relaxed">
+                        <div>
+                          <span className="font-mono-tech text-[10px] text-red-300/80 uppercase">
+                            Препарат / Вакцина:{' '}
+                          </span>
+                          <span className="font-semibold text-white">
+                            {activePerson.experimentLog.vaccineCode}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                            Суть опыта:{' '}
+                          </span>
+                          <span className="text-slate-200">
+                            {activePerson.experimentLog.experimentProtocol}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                            Дозировка и метод:{' '}
+                          </span>
+                          <span className="text-slate-300">
+                            {activePerson.experimentLog.dosageAndMethod}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="font-mono-tech text-[10px] text-lime-300/80 uppercase">
+                            Клинический исход:{' '}
+                          </span>
+                          <span className="text-lime-100/90">
+                            {activePerson.experimentLog.clinicalOutcome}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {(activePerson.linkedAudioIds.length > 0 ||
                     activePerson.linkedPhotoIds.length > 0) && (
