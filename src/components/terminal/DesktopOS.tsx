@@ -5,52 +5,31 @@ import {
   Image as ImageIcon,
   FileText,
   Lock,
-  Plus,
   FolderOpen,
   Biohazard,
-  RotateCcw,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
-  AudioLog,
   DossierCategory,
   PEOPLE_DOSSIERS,
-  PersonDossier,
   PHOTO_ARCHIVE,
-  PhotoRecord,
   TERMINAL_CONFIG,
   TERMINAL_DOCUMENTS,
-  TerminalDocument,
 } from '../../config/terminalData';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
 import { DocsModule } from './DocsModule';
-import { DraftBuilderModal } from './DraftBuilderModal';
+import { ClassificationModule } from './ClassificationModule';
 
-type AppTab = 'people' | 'audio' | 'photos' | 'docs';
+type AppTab = 'people' | 'audio' | 'photos' | 'docs' | 'classification';
 
 interface DesktopOSProps {
   onLock: () => void;
 }
 
-const STORAGE_KEYS = {
-  people: 'mezhmer_draft_people',
-  audio: 'mezhmer_draft_audio',
-  photos: 'mezhmer_draft_photos',
-  docs: 'mezhmer_draft_docs',
-};
-
 const UNLOCK_STORAGE_KEY = 'mezhmer_unlocked_sections';
-
-function loadDrafts<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 interface UnlockState {
   audio: boolean;
@@ -89,22 +68,8 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
   const [selectedAudioId, setSelectedAudioId] = useState(AUDIO_LOGS[0].id);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [selectedDocId, setSelectedDocId] = useState(TERMINAL_DOCUMENTS[0].id);
-  const [draftModalOpen, setDraftModalOpen] = useState(false);
 
   const [unlocks, setUnlocks] = useState<UnlockState>(loadUnlockState);
-
-  const [draftPeople, setDraftPeople] = useState<PersonDossier[]>(() =>
-    loadDrafts<PersonDossier>(STORAGE_KEYS.people)
-  );
-  const [draftAudio, setDraftAudio] = useState<AudioLog[]>(() =>
-    loadDrafts<AudioLog>(STORAGE_KEYS.audio)
-  );
-  const [draftPhotos, setDraftPhotos] = useState<PhotoRecord[]>(() =>
-    loadDrafts<PhotoRecord>(STORAGE_KEYS.photos)
-  );
-  const [draftDocs, setDraftDocs] = useState<TerminalDocument[]>(() =>
-    loadDrafts<TerminalDocument>(STORAGE_KEYS.docs)
-  );
 
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -144,54 +109,10 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     onLock();
   };
 
-  const allPeople = [...PEOPLE_DOSSIERS, ...draftPeople];
-  const allAudio = [...AUDIO_LOGS, ...draftAudio];
-  const allPhotos = [...PHOTO_ARCHIVE, ...draftPhotos];
-  const allDocs = [...TERMINAL_DOCUMENTS, ...draftDocs];
-
-  const hasAnyDrafts =
-    draftPeople.length + draftAudio.length + draftPhotos.length + draftDocs.length > 0;
-
-  const handleAddPerson = (item: PersonDossier) => {
-    const next = [...draftPeople, item];
-    setDraftPeople(next);
-    localStorage.setItem(STORAGE_KEYS.people, JSON.stringify(next));
-    setDossierCategory(item.category);
-    setSelectedPersonId(item.id);
-    setActiveTab('people');
-  };
-
-  const handleAddAudio = (item: AudioLog) => {
-    const next = [...draftAudio, item];
-    setDraftAudio(next);
-    localStorage.setItem(STORAGE_KEYS.audio, JSON.stringify(next));
-    setSelectedAudioId(item.id);
-    setActiveTab('audio');
-  };
-
-  const handleAddPhoto = (item: PhotoRecord) => {
-    const next = [...draftPhotos, item];
-    setDraftPhotos(next);
-    localStorage.setItem(STORAGE_KEYS.photos, JSON.stringify(next));
-    setSelectedPhotoId(item.id);
-    setActiveTab('photos');
-  };
-
-  const handleAddDoc = (item: TerminalDocument) => {
-    const next = [...draftDocs, item];
-    setDraftDocs(next);
-    localStorage.setItem(STORAGE_KEYS.docs, JSON.stringify(next));
-    setSelectedDocId(item.id);
-    setActiveTab('docs');
-  };
-
-  const resetDrafts = () => {
-    Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
-    setDraftPeople([]);
-    setDraftAudio([]);
-    setDraftPhotos([]);
-    setDraftDocs([]);
-  };
+  const allPeople = PEOPLE_DOSSIERS;
+  const allAudio = AUDIO_LOGS;
+  const allPhotos = PHOTO_ARCHIVE;
+  const allDocs = TERMINAL_DOCUMENTS;
 
   const openPersonById = (personId: string) => {
     const target = allPeople.find((p) => p.id === personId);
@@ -236,18 +157,24 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
       locked: !unlocks.docs,
       icon: FileText,
     },
+    {
+      id: 'classification',
+      label: 'Классификация / S.T.A.G.',
+      badge: 'BIO-STD',
+      icon: ShieldAlert,
+    },
   ];
 
   return (
     <div className="relative flex min-h-screen flex-col bg-[#06080a] text-slate-200">
       <div className="lab-grid pointer-events-none fixed inset-0 opacity-45" />
-      <div className="crt-scanlines pointer-events-none fixed inset-0 opacity-60" />
+      <div className="crt-scanlines pointer-events-none fixed inset-0 opacity-50" />
 
       {/* Top OS Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-[#080c10]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#080c10]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded border border-red-500/40 bg-red-500/10 text-red-400">
               <Biohazard className="h-5 w-5" />
             </div>
             <div>
@@ -256,7 +183,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                   {TERMINAL_CONFIG.workstationName}
                 </span>
                 <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-emerald-300 sm:inline-block">
-                  СЕССИЯ ОТКРЫТА
+                  S.T.A.G. INDUSTRIES
                 </span>
               </div>
               <div className="font-mono-tech text-[10px] text-slate-400">
@@ -272,23 +199,16 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             </div>
 
             <button
-              onClick={() => setDraftModalOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-mono-tech text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+              onClick={() => setActiveTab('classification')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+                activeTab === 'classification'
+                  ? 'border-red-500 bg-red-600 text-white'
+                  : 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
+              }`}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>+ Набросок / Добавить</span>
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span>Система стандартизации и классификации заражённых</span>
             </button>
-
-            {hasAnyDrafts && (
-              <button
-                onClick={resetDrafts}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-300 hover:text-white"
-                title="Удалить локальные черновики"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Сброс черновиков</span>
-              </button>
-            )}
 
             {TERMINAL_CONFIG.requirePasswords ? (
               <button
@@ -308,16 +228,19 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
       </header>
 
       {/* Main OS Workspace */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row">
-        {/* Left File Tree & App Switcher */}
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row">
+        {/* Left Navigation Dock */}
         <aside className="w-full shrink-0 lg:w-64">
-          <div className="rounded border border-slate-800 bg-[#0a0f14] p-3">
-            <div className="mb-2.5 flex items-center gap-2 border-b border-slate-800 pb-2 font-mono-tech text-[11px] text-slate-400 uppercase">
-              <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
-              <span>/mnt/gagarin_db</span>
+          <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-3">
+            <div className="mb-2.5 flex items-center justify-between border-b border-slate-800 pb-2 font-mono-tech text-[10px] tracking-wider text-slate-400 uppercase">
+              <span className="flex items-center gap-1.5">
+                <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Директории АРМ</span>
+              </span>
+              <span>/mnt/stag_db</span>
             </div>
 
-            <nav className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
+            <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:grid-cols-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -331,14 +254,14 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                         : 'border-transparent bg-black/25 text-slate-400 hover:border-slate-800 hover:bg-white/[0.03] hover:text-slate-200'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5">
+                    <span className="flex min-w-0 items-center gap-2">
                       <Icon
-                        className={`h-4 w-4 ${active ? 'text-emerald-400' : 'text-slate-500'}`}
+                        className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-500'}`}
                       />
-                      <span>{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tech text-[10px] ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono-tech text-[10px] ${
                         item.locked
                           ? 'bg-red-500/15 text-red-300'
                           : 'bg-black/50 text-slate-300'
@@ -482,17 +405,12 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               onSelectDoc={(id) => setSelectedDocId(id)}
             />
           )}
+
+          {activeTab === 'classification' && (
+            <ClassificationModule onOpenPerson={openPersonById} />
+          )}
         </main>
       </div>
-
-      <DraftBuilderModal
-        open={draftModalOpen}
-        onClose={() => setDraftModalOpen(false)}
-        onAddPerson={handleAddPerson}
-        onAddAudio={handleAddAudio}
-        onAddPhoto={handleAddPhoto}
-        onAddDoc={handleAddDoc}
-      />
     </div>
   );
 }
