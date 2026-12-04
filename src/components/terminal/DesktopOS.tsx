@@ -9,6 +9,8 @@ import {
   Biohazard,
   ShieldAlert,
   FolderLock,
+  Map as MapIcon,
+  Package,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -18,14 +20,28 @@ import {
   TERMINAL_CONFIG,
   TERMINAL_DOCUMENTS,
 } from '../../config/terminalData';
+import {
+  ISLAND_FACTIONS,
+  ISLAND_STASHES,
+} from '../../config/islandFactionsData';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
 import { DocsModule } from './DocsModule';
 import { ClassificationModule } from './ClassificationModule';
 import { ArchiveRegistryModule } from './ArchiveRegistryModule';
+import { IslandFactionsModule } from './IslandFactionsModule';
+import { StashesModule } from './StashesModule';
 
-type AppTab = 'people' | 'audio' | 'photos' | 'docs' | 'classification' | 'registry';
+type AppTab =
+  | 'people'
+  | 'audio'
+  | 'photos'
+  | 'docs'
+  | 'classification'
+  | 'registry'
+  | 'island'
+  | 'stashes';
 
 interface DesktopOSProps {
   onLock: () => void;
@@ -39,11 +55,32 @@ interface UnlockState {
   patients: boolean;
   special: boolean;
   docs: boolean;
+  island: boolean;
+  stashes: boolean;
+  factions: Record<string, boolean>;
+  factionMembers: Record<string, boolean>;
+  unlockedStashes: Record<string, boolean>;
 }
 
 function loadUnlockState(): UnlockState {
   if (!TERMINAL_CONFIG.requirePasswords) {
-    return { audio: true, staff: true, patients: true, special: true, docs: true };
+    const allFactions = Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true]));
+    const allMembers = Object.fromEntries(
+      ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => [m.id, true]))
+    );
+    const allStashes = Object.fromEntries(ISLAND_STASHES.map((s) => [s.id, true]));
+    return {
+      audio: true,
+      staff: true,
+      patients: true,
+      special: true,
+      docs: true,
+      island: true,
+      stashes: true,
+      factions: allFactions,
+      factionMembers: allMembers,
+      unlockedStashes: allStashes,
+    };
   }
   try {
     const raw = sessionStorage.getItem(UNLOCK_STORAGE_KEY);
@@ -55,12 +92,28 @@ function loadUnlockState(): UnlockState {
         patients: Boolean(parsed.patients),
         special: Boolean(parsed.special),
         docs: Boolean(parsed.docs),
+        island: Boolean(parsed.island),
+        stashes: Boolean(parsed.stashes),
+        factions: parsed.factions ?? {},
+        factionMembers: parsed.factionMembers ?? {},
+        unlockedStashes: parsed.unlockedStashes ?? {},
       };
     }
   } catch {
     // ignore
   }
-  return { audio: false, staff: false, patients: false, special: false, docs: false };
+  return {
+    audio: false,
+    staff: false,
+    patients: false,
+    special: false,
+    docs: false,
+    island: false,
+    stashes: false,
+    factions: {},
+    factionMembers: {},
+    unlockedStashes: {},
+  };
 }
 
 export function DesktopOS({ onLock }: DesktopOSProps) {
@@ -70,6 +123,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
   const [selectedAudioId, setSelectedAudioId] = useState(AUDIO_LOGS[0].id);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [selectedDocId, setSelectedDocId] = useState(TERMINAL_DOCUMENTS[0].id);
+  const [jumpStashId, setJumpStashId] = useState<string | null>(null);
 
   const [unlocks, setUnlocks] = useState<UnlockState>(loadUnlockState);
 
@@ -90,9 +144,31 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     return () => clearInterval(t);
   }, []);
 
-  const updateUnlock = (key: keyof UnlockState, val: boolean) => {
+  const updateUnlock = (
+    key: 'audio' | 'staff' | 'patients' | 'special' | 'docs' | 'island' | 'stashes',
+    val: boolean
+  ) => {
     setUnlocks((prev) => {
       const next = { ...prev, [key]: val };
+      try {
+        sessionStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const updateNestedUnlock = (
+    bucket: 'factions' | 'factionMembers' | 'unlockedStashes',
+    itemId: string,
+    val: boolean
+  ) => {
+    setUnlocks((prev) => {
+      const next = {
+        ...prev,
+        [bucket]: { ...prev[bucket], [itemId]: val },
+      };
       try {
         sessionStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(next));
       } catch {
@@ -170,6 +246,22 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
       label: 'Сводный реестр',
       badge: 'ДАМП-09',
       icon: FolderLock,
+    },
+    {
+      id: 'island',
+      label: 'Карта и группировки',
+      badge: unlocks.island ? '4 ГРП' : 'LOCK',
+      locked: !unlocks.island,
+      icon: MapIcon,
+    },
+    {
+      id: 'stashes',
+      label: 'Схроны',
+      badge: unlocks.stashes
+        ? `${ISLAND_STASHES.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
+        : 'LOCK',
+      locked: !unlocks.stashes,
+      icon: Package,
     },
   ];
 
@@ -260,7 +352,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               <span>/mnt/stag_db</span>
             </div>
 
-            <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:grid-cols-1">
+            <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -362,6 +454,20 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                   {unlocks.docs ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
                 </span>
               </div>
+              <div className="flex justify-between">
+                <span>Карта / ГРП:</span>
+                <span className={unlocks.island ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.island ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Схроны:</span>
+                <span className={unlocks.stashes ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.stashes
+                    ? `${ISLAND_STASHES.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
+                    : 'ЗАКРЫТ'}
+                </span>
+              </div>
             </div>
           </div>
         </aside>
@@ -433,6 +539,37 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
 
           {activeTab === 'registry' && (
             <ArchiveRegistryModule onOpenPerson={openPersonById} />
+          )}
+
+          {activeTab === 'island' && (
+            <IslandFactionsModule
+              isUnlocked={unlocks.island}
+              unlockedFactions={unlocks.factions}
+              unlockedMembers={unlocks.factionMembers}
+              unlockedStashes={unlocks.unlockedStashes}
+              onUnlockSection={() => updateUnlock('island', true)}
+              onLockSection={() => updateUnlock('island', false)}
+              onUnlockFaction={(id) => updateNestedUnlock('factions', id, true)}
+              onLockFaction={(id) => updateNestedUnlock('factions', id, false)}
+              onUnlockMember={(id) => updateNestedUnlock('factionMembers', id, true)}
+              onLockMember={(id) => updateNestedUnlock('factionMembers', id, false)}
+              onJumpToStash={(stashId) => {
+                setJumpStashId(stashId);
+                setActiveTab('stashes');
+              }}
+            />
+          )}
+
+          {activeTab === 'stashes' && (
+            <StashesModule
+              isUnlocked={unlocks.stashes}
+              unlockedStashes={unlocks.unlockedStashes}
+              initialStashId={jumpStashId}
+              onUnlockSection={() => updateUnlock('stashes', true)}
+              onLockSection={() => updateUnlock('stashes', false)}
+              onUnlockStash={(id) => updateNestedUnlock('unlockedStashes', id, true)}
+              onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
+            />
           )}
         </main>
       </div>
