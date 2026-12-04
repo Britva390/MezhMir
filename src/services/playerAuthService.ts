@@ -1,4 +1,5 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../config/supabaseConfig';
+import { fetchPublicIp, getDeviceFingerprintId } from '../utils/deviceMeta';
 
 export interface PersistedUnlockState {
   terminal: boolean;
@@ -17,6 +18,16 @@ export interface PersistedUnlockState {
 
 export type PlayerRole = 'player' | 'admin';
 
+export type WarningSeverity = 'notice' | 'reprimand' | 'severe';
+
+export interface PlayerWarning {
+  id: string;
+  severity: WarningSeverity;
+  reason: string;
+  issuedBy: string;
+  createdAt: string;
+}
+
 export interface PlayerProfile {
   id: string;
   username: string;
@@ -24,6 +35,32 @@ export interface PlayerProfile {
   createdAt: string;
   lastLoginAt: string;
   unlockedState: PersistedUnlockState;
+  isBanned: boolean;
+  banReason: string | null;
+  bannedAt: string | null;
+  lastIp: string | null;
+  lastDeviceId: string | null;
+  warnings: PlayerWarning[];
+}
+
+export interface AccessBanInfo {
+  banned: boolean;
+  type?: 'ip' | 'device' | 'account';
+  reason?: string;
+}
+
+export interface BannedIpEntry {
+  ip: string;
+  reason: string;
+  bannedBy: string;
+  createdAt: string;
+}
+
+export interface BannedDeviceEntry {
+  deviceId: string;
+  reason: string;
+  bannedBy: string;
+  createdAt: string;
 }
 
 export type UnlockEventType =
@@ -33,7 +70,8 @@ export type UnlockEventType =
   | 'unlock_faction'
   | 'unlock_member'
   | 'unlock_stash'
-  | 'failed_password';
+  | 'failed_password'
+  | 'moderation';
 
 export interface UnlockEventRecord {
   id: string;
@@ -87,15 +125,46 @@ export function normalizeUnlockState(raw: unknown): PersistedUnlockState {
   };
 }
 
-/**
- * Детерминированное преобразование любого логина (включая кириллицу и пробелы)
- * в валидный технический email для Supabase Auth, чтобы игрок вводил только логин и пароль.
- */
+function normalizeWarnings(raw: unknown): PlayerWarning[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((w) => w && typeof w === 'object')
+    .map((w) => {
+      const obj = w as Partial<PlayerWarning>;
+      return {
+        id: String(obj.id ?? Math.random().toString(36).slice(2)),
+        severity:
+          obj.severity === 'severe' || obj.severity === 'notice'
+            ? obj.severity
+            : 'reprimand',
+        reason: String(obj.reason ?? ''),
+        issuedBy: String(obj.issuedBy ?? 'Администратор'),
+        createdAt: String(obj.createdAt ?? new Date().toISOString()),
+      };
+    });
+}
+
+function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
+  return {
+    id: String(row.id),
+    username: String(row.username ?? 'Игрок'),
+    role: row.role === 'admin' ? 'admin' : 'player',
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+    lastLoginAt: String(row.last_login_at ?? new Date().toISOString()),
+    unlockedState: normalizeUnlockState(row.unlocked_state),
+    isBanned: Boolean(row.is_banned),
+    banReason: row.ban_reason ? String(row.ban_reason) : null,
+    bannedAt: row.banned_at ? String(row.banned_at) : null,
+    lastIp: row.last_ip ? String(row.last_ip) : null,
+    lastDeviceId: row.last_device_id ? String(row.last_device_id) : null,
+    warnings: normalizeWarnings(row.warnings),
+  };
+}
+
 function usernameToSyntheticEmail(username: string): string {
   const normalized = username.trim().toLowerCase();
   const bytes = new TextEncoder().encode(normalized);
 
-  // Двойной 32-битный FNV-1a + Murmur-style микс для стабильного 16-символьного hex без зависимости от HTTPS crypto.subtle
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
   for (let i = 0; i < bytes.length; i += 1) {
@@ -112,11 +181,13 @@ function usernameToSyntheticEmail(username: string): string {
 }
 
 // =====================================================================
-// LOCAL FALLBACK STORAGE (используется до подключения Supabase)
+// LOCAL FALLBACK STORAGE (до подключения Supabase)
 // =====================================================================
 const LOCAL_PLAYERS_KEY = 'mezhmer_local_players_v1';
 const LOCAL_EVENTS_KEY = 'mezhmer_local_events_v1';
 const LOCAL_SESSION_KEY = 'mezhmer_local_session_v1';
+const LOCAL_BANNED_IPS_KEY = 'mezhmer_local_banned_ips_v1';
+const LOCAL_BANNED_DEVICES_KEY = 'mezhmer_local_banned_devices_v1';
 
 interface LocalStoredPlayer extends PlayerProfile {
   passwordHash: string;
@@ -140,13 +211,18 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
         return parsed.map((p) => ({
           ...p,
           unlockedState: normalizeUnlockState(p.unlockedState),
+          isBanned: Boolean(p.isBanned),
+          banReason: p.banReason ?? null,
+          bannedAt: p.bannedAt ?? null,
+          lastIp: p.lastIp ?? null,
+          lastDeviceId: p.lastDeviceId ?? null,
+          warnings: normalizeWarnings(p.warnings),
         }));
       }
     }
   } catch {
     // ignore
   }
-  // В локальном демо-режиме (до подключения Supabase) создаём встроенного админа admin / admin123
   const now = new Date().toISOString();
   const initial: LocalStoredPlayer[] = [
     {
@@ -160,6 +236,12 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
         ...createEmptyUnlockState(),
         terminal: true,
       },
+      isBanned: false,
+      banReason: null,
+      bannedAt: null,
+      lastIp: null,
+      lastDeviceId: getDeviceFingerprintId(),
+      warnings: [],
     },
   ];
   saveLocalPlayers(initial);
@@ -195,6 +277,40 @@ function saveLocalEvents(events: UnlockEventRecord[]): void {
   }
 }
 
+function loadLocalBannedIps(): BannedIpEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_BANNED_IPS_KEY);
+    return raw ? (JSON.parse(raw) as BannedIpEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalBannedIps(list: BannedIpEntry[]) {
+  try {
+    localStorage.setItem(LOCAL_BANNED_IPS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+function loadLocalBannedDevices(): BannedDeviceEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_BANNED_DEVICES_KEY);
+    return raw ? (JSON.parse(raw) as BannedDeviceEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalBannedDevices(list: BannedDeviceEntry[]) {
+  try {
+    localStorage.setItem(LOCAL_BANNED_DEVICES_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
 function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
   return {
     id: p.id,
@@ -203,53 +319,176 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     createdAt: p.createdAt,
     lastLoginAt: p.lastLoginAt,
     unlockedState: normalizeUnlockState(p.unlockedState),
+    isBanned: Boolean(p.isBanned),
+    banReason: p.banReason ?? null,
+    bannedAt: p.bannedAt ?? null,
+    lastIp: p.lastIp ?? null,
+    lastDeviceId: p.lastDeviceId ?? null,
+    warnings: normalizeWarnings(p.warnings),
   };
+}
+
+// =====================================================================
+// CLIENT ENVIRONMENT + BAN CHECKS
+// =====================================================================
+
+const FULL_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, last_ip, last_device_id, warnings, created_at, last_login_at';
+const BASIC_PROFILE_SELECT =
+  'id, username, role, unlocked_state, created_at, last_login_at';
+
+async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+
+  const fullRes = await sb
+    .from('profiles')
+    .select(FULL_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+
+  if (!fullRes.error && fullRes.data) {
+    return mapDbRowToProfile(fullRes.data as unknown as Record<string, unknown>);
+  }
+
+  // Fallback если миграция moderation ещё не выполнена в Supabase
+  const basicRes = await sb
+    .from('profiles')
+    .select(BASIC_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+
+  if (basicRes.error || !basicRes.data) return null;
+  return mapDbRowToProfile(basicRes.data as unknown as Record<string, unknown>);
+}
+
+async function touchClientMeta(userId: string, ip: string | null, deviceId: string): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) return;
+
+  const payload: Record<string, unknown> = {
+    last_login_at: new Date().toISOString(),
+    last_device_id: deviceId,
+  };
+  if (ip) payload.last_ip = ip;
+
+  // Игнорируем ошибку, если колонки last_ip/last_device_id ещё не добавлены миграцией
+  await sb.from('profiles').update(payload).eq('id', userId);
+}
+
+export async function checkCurrentClientBan(): Promise<AccessBanInfo> {
+  const deviceId = getDeviceFingerprintId();
+  const ip = await fetchPublicIp();
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('check_access_ban', {
+        p_ip: ip,
+        p_device_id: deviceId,
+      });
+      if (!error && data && typeof data === 'object') {
+        const res = data as { banned?: boolean; type?: 'ip' | 'device'; reason?: string };
+        if (res.banned) {
+          return {
+            banned: true,
+            type: res.type ?? 'device',
+            reason: res.reason,
+          };
+        }
+      }
+    } catch {
+      // RPC ещё не создана
+    }
+    return { banned: false };
+  }
+
+  // Local fallback
+  if (ip) {
+    const ipHit = loadLocalBannedIps().find((b) => b.ip === ip);
+    if (ipHit) {
+      return { banned: true, type: 'ip', reason: ipHit.reason };
+    }
+  }
+  const devHit = loadLocalBannedDevices().find((b) => b.deviceId === deviceId);
+  if (devHit) {
+    return { banned: true, type: 'device', reason: devHit.reason };
+  }
+  return { banned: false };
 }
 
 // =====================================================================
 // PUBLIC AUTH & PERSISTENCE API
 // =====================================================================
 
-export async function getCurrentSessionProfile(): Promise<PlayerProfile | null> {
+export async function getCurrentSessionProfile(): Promise<{
+  profile: PlayerProfile | null;
+  accessBan: AccessBanInfo;
+}> {
+  const deviceId = getDeviceFingerprintId();
   const sb = getSupabaseClient();
+
   if (sb && isSupabaseConfigured()) {
-    const { data: sessionData } = await sb.auth.getSession();
+    const [{ data: sessionData }, accessBan] = await Promise.all([
+      sb.auth.getSession(),
+      checkCurrentClientBan(),
+    ]);
+
     const user = sessionData.session?.user;
-    if (!user) return null;
+    if (!user) return { profile: null, accessBan };
 
-    const { data: prof, error } = await sb
-      .from('profiles')
-      .select('id, username, role, unlocked_state, created_at, last_login_at')
-      .eq('id', user.id)
-      .single();
+    const prof = await fetchProfileRowSafe(user.id);
+    if (!prof) return { profile: null, accessBan };
 
-    if (error || !prof) return null;
+    // Обновляем IP и устройство в фоне
+    void fetchPublicIp().then((ip) => touchClientMeta(prof.id, ip, deviceId));
 
-    return {
-      id: prof.id,
-      username: prof.username,
-      role: prof.role === 'admin' ? 'admin' : 'player',
-      createdAt: prof.created_at,
-      lastLoginAt: prof.last_login_at,
-      unlockedState: normalizeUnlockState(prof.unlocked_state),
-    };
+    if (prof.role !== 'admin' && prof.isBanned) {
+      return {
+        profile: prof,
+        accessBan: {
+          banned: true,
+          type: 'account',
+          reason: prof.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+        },
+      };
+    }
+
+    if (prof.role === 'admin') {
+      return { profile: prof, accessBan: { banned: false } };
+    }
+
+    return { profile: prof, accessBan };
   }
 
   // Local fallback
+  const accessBan = await checkCurrentClientBan();
   try {
     const uid = localStorage.getItem(LOCAL_SESSION_KEY);
-    if (!uid) return null;
+    if (!uid) return { profile: null, accessBan };
     const found = loadLocalPlayers().find((p) => p.id === uid);
-    return found ? toPublicProfile(found) : null;
+    if (!found) return { profile: null, accessBan };
+    const prof = toPublicProfile(found);
+    if (prof.role !== 'admin' && prof.isBanned) {
+      return {
+        profile: prof,
+        accessBan: {
+          banned: true,
+          type: 'account',
+          reason: prof.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+        },
+      };
+    }
+    return { profile: prof, accessBan: prof.role === 'admin' ? { banned: false } : accessBan };
   } catch {
-    return null;
+    return { profile: null, accessBan };
   }
 }
 
 export async function registerPlayer(
   rawUsername: string,
   rawPassword: string
-): Promise<{ profile?: PlayerProfile; error?: string }> {
+): Promise<{ profile?: PlayerProfile; accessBan?: AccessBanInfo; error?: string }> {
   const username = rawUsername.trim();
   const password = rawPassword.trim();
 
@@ -263,9 +502,18 @@ export async function registerPlayer(
     return { error: 'Пароль должен содержать минимум 6 символов.' };
   }
 
+  const deviceId = getDeviceFingerprintId();
+  const ip = await fetchPublicIp();
+  const accessBan = await checkCurrentClientBan();
+  if (accessBan.banned) {
+    return {
+      accessBan,
+      error: accessBan.reason ?? 'Регистрация с этого устройства или IP заблокирована.',
+    };
+  }
+
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    // Проверим доступность логина (необязательно, но даёт понятную ошибку на русском)
     const { data: available } = await sb.rpc('check_username_available', {
       p_username: username,
     });
@@ -277,14 +525,14 @@ export async function registerPlayer(
     const { data, error } = await sb.auth.signUp({
       email,
       password,
-      options: {
-        data: { username },
-      },
+      options: { data: { username } },
     });
 
     if (error) {
       if (error.message.toLowerCase().includes('already registered')) {
-        return { error: `Позывной «${username}» уже зарегистрирован. Переключитесь на вкладку «Вход».` };
+        return {
+          error: `Позывной «${username}» уже зарегистрирован. Переключитесь на вкладку «Вход».`,
+        };
       }
       return { error: `Ошибка регистрации: ${error.message}` };
     }
@@ -292,64 +540,46 @@ export async function registerPlayer(
     if (!data.session || !data.user) {
       return {
         error:
-          'Аккаунт создан, но в Supabase включено подтверждение Email. Отключите "Confirm email" в Authentication -> Providers -> Email.',
+          'Аккаунт создан, но в Supabase включено подтверждение Email. Отключите "Confirm email" в Authentication -> Sign In / Providers.',
       };
     }
 
-    // Небольшая пауза/чтение профиля (создаётся триггером handle_new_user)
-    let profileRow: {
-      id: string;
-      username: string;
-      role: string;
-      unlocked_state: unknown;
-      created_at: string;
-      last_login_at: string;
-    } | null = null;
-
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { data: prof } = await sb
-        .from('profiles')
-        .select('id, username, role, unlocked_state, created_at, last_login_at')
-        .eq('id', data.user.id)
-        .single();
-      if (prof) {
-        profileRow = prof;
-        break;
-      }
+    let prof: PlayerProfile | null = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      prof = await fetchProfileRowSafe(data.user.id);
+      if (prof) break;
       await new Promise((r) => setTimeout(r, 250));
     }
 
-    const profile: PlayerProfile = profileRow
-      ? {
-          id: profileRow.id,
-          username: profileRow.username,
-          role: profileRow.role === 'admin' ? 'admin' : 'player',
-          createdAt: profileRow.created_at,
-          lastLoginAt: profileRow.last_login_at,
-          unlockedState: normalizeUnlockState(profileRow.unlocked_state),
-        }
-      : {
-          id: data.user.id,
-          username,
-          role: 'player',
-          createdAt: new Date().toISOString(),
-          lastLoginAt: new Date().toISOString(),
-          unlockedState: createEmptyUnlockState(),
-        };
+    const profile: PlayerProfile = prof ?? {
+      id: data.user.id,
+      username,
+      role: 'player',
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+      unlockedState: createEmptyUnlockState(),
+      isBanned: false,
+      banReason: null,
+      bannedAt: null,
+      lastIp: ip,
+      lastDeviceId: deviceId,
+      warnings: [],
+    };
 
+    await touchClientMeta(profile.id, ip, deviceId);
     await logPasswordEvent({
       userId: profile.id,
       username: profile.username,
       eventType: 'register',
       targetKey: 'ACCOUNT',
-      enteredPassword: '—',
+      enteredPassword: `IP: ${ip ?? 'скрыт'} | ${deviceId}`,
       success: true,
     });
 
     return { profile };
   }
 
-  // Local fallback registration
+  // Local fallback
   const players = loadLocalPlayers();
   if (players.some((p) => p.username.toLowerCase() === username.toLowerCase())) {
     return { error: `Позывной «${username}» уже занят. Переключитесь на вкладку «Вход».` };
@@ -364,6 +594,12 @@ export async function registerPlayer(
     createdAt: now,
     lastLoginAt: now,
     unlockedState: createEmptyUnlockState(),
+    isBanned: false,
+    banReason: null,
+    bannedAt: null,
+    lastIp: ip,
+    lastDeviceId: deviceId,
+    warnings: [],
   };
   saveLocalPlayers([created, ...players]);
   try {
@@ -377,7 +613,7 @@ export async function registerPlayer(
     username: created.username,
     eventType: 'register',
     targetKey: 'ACCOUNT',
-    enteredPassword: '—',
+    enteredPassword: `IP: ${ip ?? 'локально'} | ${deviceId}`,
     success: true,
   });
 
@@ -387,13 +623,16 @@ export async function registerPlayer(
 export async function loginPlayer(
   rawUsername: string,
   rawPassword: string
-): Promise<{ profile?: PlayerProfile; error?: string }> {
+): Promise<{ profile?: PlayerProfile; accessBan?: AccessBanInfo; error?: string }> {
   const username = rawUsername.trim();
   const password = rawPassword.trim();
 
   if (!username || !password) {
     return { error: 'Введите логин/позывной и пароль.' };
   }
+
+  const deviceId = getDeviceFingerprintId();
+  const ip = await fetchPublicIp();
 
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
@@ -407,41 +646,44 @@ export async function loginPlayer(
       return { error: 'Неверный логин/позывной или пароль.' };
     }
 
-    const nowIso = new Date().toISOString();
-    await sb.from('profiles').update({ last_login_at: nowIso }).eq('id', data.user.id);
-
-    const { data: prof } = await sb
-      .from('profiles')
-      .select('id, username, role, unlocked_state, created_at, last_login_at')
-      .eq('id', data.user.id)
-      .single();
-
+    const prof = await fetchProfileRowSafe(data.user.id);
     if (!prof) {
       return { error: 'Профиль игрока не найден в базе данных.' };
     }
 
-    const profile: PlayerProfile = {
-      id: prof.id,
-      username: prof.username,
-      role: prof.role === 'admin' ? 'admin' : 'player',
-      createdAt: prof.created_at,
-      lastLoginAt: prof.last_login_at,
-      unlockedState: normalizeUnlockState(prof.unlocked_state),
-    };
+    // Админ всегда может войти, даже если тестирует бан
+    if (prof.role !== 'admin') {
+      if (prof.isBanned) {
+        return {
+          profile: prof,
+          accessBan: {
+            banned: true,
+            type: 'account',
+            reason: prof.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+          },
+        };
+      }
+      const envBan = await checkCurrentClientBan();
+      if (envBan.banned) {
+        await sb.auth.signOut();
+        return { accessBan: envBan, error: envBan.reason };
+      }
+    }
 
+    await touchClientMeta(prof.id, ip, deviceId);
     await logPasswordEvent({
-      userId: profile.id,
-      username: profile.username,
+      userId: prof.id,
+      username: prof.username,
       eventType: 'login',
       targetKey: 'ACCOUNT',
-      enteredPassword: '—',
+      enteredPassword: `IP: ${ip ?? 'скрыт'} | ${deviceId}`,
       success: true,
     });
 
-    return { profile };
+    return { profile: { ...prof, lastIp: ip ?? prof.lastIp, lastDeviceId: deviceId } };
   }
 
-  // Local fallback login
+  // Local fallback
   const players = loadLocalPlayers();
   const idx = players.findIndex(
     (p) => p.username.toLowerCase() === username.toLowerCase()
@@ -450,11 +692,34 @@ export async function loginPlayer(
     return { error: 'Неверный логин/позывной или пароль.' };
   }
 
+  const found = players[idx];
+  if (found.role !== 'admin') {
+    if (found.isBanned) {
+      return {
+        profile: toPublicProfile(found),
+        accessBan: {
+          banned: true,
+          type: 'account',
+          reason: found.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+        },
+      };
+    }
+    const envBan = await checkCurrentClientBan();
+    if (envBan.banned) {
+      return { accessBan: envBan, error: envBan.reason };
+    }
+  }
+
   const now = new Date().toISOString();
-  players[idx] = { ...players[idx], lastLoginAt: now };
+  players[idx] = {
+    ...found,
+    lastLoginAt: now,
+    lastIp: ip ?? found.lastIp,
+    lastDeviceId: deviceId,
+  };
   saveLocalPlayers(players);
   try {
-    localStorage.setItem(LOCAL_SESSION_KEY, players[idx].id);
+    localStorage.setItem(LOCAL_SESSION_KEY, found.id);
   } catch {
     // ignore
   }
@@ -465,7 +730,7 @@ export async function loginPlayer(
     username: profile.username,
     eventType: 'login',
     targetKey: 'ACCOUNT',
-    enteredPassword: '—',
+    enteredPassword: `IP: ${ip ?? 'локально'} | ${deviceId}`,
     success: true,
   });
 
@@ -540,7 +805,7 @@ export async function logPasswordEvent(input: {
 }
 
 // =====================================================================
-// ADMIN API
+// ADMIN API (ДОСТУПЫ + ВЫГОВОРЫ + БАНЫ АККАУНТА / IP / УСТРОЙСТВА)
 // =====================================================================
 
 export async function fetchAllPlayersAdmin(): Promise<{
@@ -549,24 +814,30 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const { data, error } = await sb
+    const full = await sb
       .from('profiles')
-      .select('id, username, role, unlocked_state, created_at, last_login_at')
+      .select(FULL_PROFILE_SELECT)
       .order('last_login_at', { ascending: false });
 
-    if (error) {
-      return { players: [], error: error.message };
+    if (!full.error && full.data) {
+      return {
+        players: full.data.map((r) =>
+          mapDbRowToProfile(r as unknown as Record<string, unknown>)
+        ),
+      };
     }
 
+    // Fallback если миграция moderation ещё не применена
+    const basic = await sb
+      .from('profiles')
+      .select(BASIC_PROFILE_SELECT)
+      .order('last_login_at', { ascending: false });
+
+    if (basic.error) return { players: [], error: basic.error.message };
     return {
-      players: (data ?? []).map((row) => ({
-        id: row.id,
-        username: row.username,
-        role: row.role === 'admin' ? 'admin' : 'player',
-        createdAt: row.created_at,
-        lastLoginAt: row.last_login_at,
-        unlockedState: normalizeUnlockState(row.unlocked_state),
-      })),
+      players: (basic.data ?? []).map((r) =>
+        mapDbRowToProfile(r as unknown as Record<string, unknown>)
+      ),
     };
   }
 
@@ -588,9 +859,7 @@ export async function fetchAllEventsAdmin(limit = 300): Promise<{
       .order('created_at', { ascending: false })
       .limit(limit);
 
-    if (error) {
-      return { events: [], error: error.message };
-    }
+    if (error) return { events: [], error: error.message };
 
     return {
       events: (data ?? []).map((row) => ({
@@ -629,5 +898,174 @@ export async function adminUpdatePlayerUnlocks(
     players[idx] = { ...players[idx], unlockedState: normalized };
     saveLocalPlayers(players);
   }
+  return {};
+}
+
+export async function adminUpdatePlayerWarnings(
+  targetUserId: string,
+  warnings: PlayerWarning[]
+): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb
+      .from('profiles')
+      .update({ warnings })
+      .eq('id', targetUserId);
+    return error ? { error: error.message } : {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], warnings };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function adminSetAccountBan(
+  targetUserId: string,
+  banned: boolean,
+  reason: string | null
+): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb
+      .from('profiles')
+      .update({
+        is_banned: banned,
+        ban_reason: banned ? reason || 'Заблокирован администратором.' : null,
+        banned_at: banned ? new Date().toISOString() : null,
+      })
+      .eq('id', targetUserId);
+    return error ? { error: error.message } : {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = {
+      ...players[idx],
+      isBanned: banned,
+      banReason: banned ? reason || 'Заблокирован администратором.' : null,
+      bannedAt: banned ? new Date().toISOString() : null,
+    };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function fetchBansAdmin(): Promise<{
+  ips: BannedIpEntry[];
+  devices: BannedDeviceEntry[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const [ipRes, devRes] = await Promise.all([
+      sb.from('banned_ips').select('ip, reason, banned_by, created_at').order('created_at', { ascending: false }),
+      sb.from('banned_devices').select('device_id, reason, banned_by, created_at').order('created_at', { ascending: false }),
+    ]);
+    if (ipRes.error || devRes.error) {
+      return {
+        ips: [],
+        devices: [],
+        error: ipRes.error?.message || devRes.error?.message,
+      };
+    }
+    return {
+      ips: (ipRes.data ?? []).map((r) => ({
+        ip: r.ip,
+        reason: r.reason ?? '',
+        bannedBy: r.banned_by ?? 'Админ',
+        createdAt: r.created_at,
+      })),
+      devices: (devRes.data ?? []).map((r) => ({
+        deviceId: r.device_id,
+        reason: r.reason ?? '',
+        bannedBy: r.banned_by ?? 'Админ',
+        createdAt: r.created_at,
+      })),
+    };
+  }
+
+  return { ips: loadLocalBannedIps(), devices: loadLocalBannedDevices() };
+}
+
+export async function adminBanIp(
+  ip: string,
+  reason: string,
+  bannedBy: string
+): Promise<{ error?: string }> {
+  const cleanIp = ip.trim();
+  if (!cleanIp) return { error: 'IP-адрес не указан.' };
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('banned_ips').upsert({
+      ip: cleanIp,
+      reason: reason.trim() || 'Бан по IP-адресу.',
+      banned_by: bannedBy,
+    });
+    return error ? { error: error.message } : {};
+  }
+
+  const list = loadLocalBannedIps().filter((b) => b.ip !== cleanIp);
+  list.unshift({
+    ip: cleanIp,
+    reason: reason.trim() || 'Бан по IP-адресу.',
+    bannedBy,
+    createdAt: new Date().toISOString(),
+  });
+  saveLocalBannedIps(list);
+  return {};
+}
+
+export async function adminUnbanIp(ip: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('banned_ips').delete().eq('ip', ip);
+    return error ? { error: error.message } : {};
+  }
+  saveLocalBannedIps(loadLocalBannedIps().filter((b) => b.ip !== ip));
+  return {};
+}
+
+export async function adminBanDevice(
+  deviceId: string,
+  reason: string,
+  bannedBy: string
+): Promise<{ error?: string }> {
+  const cleanId = deviceId.trim();
+  if (!cleanId) return { error: 'ID устройства не определён.' };
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('banned_devices').upsert({
+      device_id: cleanId,
+      reason: reason.trim() || 'Бан устройства/браузера.',
+      banned_by: bannedBy,
+    });
+    return error ? { error: error.message } : {};
+  }
+
+  const list = loadLocalBannedDevices().filter((b) => b.deviceId !== cleanId);
+  list.unshift({
+    deviceId: cleanId,
+    reason: reason.trim() || 'Бан устройства/браузера.',
+    bannedBy,
+    createdAt: new Date().toISOString(),
+  });
+  saveLocalBannedDevices(list);
+  return {};
+}
+
+export async function adminUnbanDevice(deviceId: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('banned_devices').delete().eq('device_id', deviceId);
+    return error ? { error: error.message } : {};
+  }
+  saveLocalBannedDevices(loadLocalBannedDevices().filter((b) => b.deviceId !== deviceId));
   return {};
 }
