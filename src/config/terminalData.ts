@@ -104,6 +104,7 @@ export const TERMINAL_CONFIG = {
   passwords: {
     terminal: ['STAG-2025', 'GAGARIN-2025', 'MEZHMIR'],
     audio: ['AUDIO-1332'],
+    photos: ['PHOTO-0412'],
     dossierSpecial: ['SPEC-1332'],
     dossierPatients: ['PAT-0847'],
     dossierStaff: ['STAFF-99'],
