@@ -78,6 +78,11 @@ export function IslandMapView({
   const [draftType, setDraftType] = useState<MapMarkerType>('supply');
   const [markerError, setMarkerError] = useState('');
   const [savingMarker, setSavingMarker] = useState(false);
+  const [hoverCoord, setHoverCoord] = useState<{
+    x: number;
+    y: number;
+    sector: string;
+  } | null>(null);
 
   const scaleRef = useRef(1);
   const offsetRef = useRef({ x: 0, y: 0 });
@@ -297,6 +302,25 @@ export function IslandMapView({
     setMarkerError('');
   };
 
+  const handleMapMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!mapBoxRef.current) return;
+    const rect = mapBoxRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    if (x < 0 || x > 100 || y < 0 || y > 100) {
+      setHoverCoord(null);
+      return;
+    }
+    const colIdx = Math.min(9, Math.max(0, Math.floor(x / 10)));
+    const rowIdx = Math.min(9, Math.max(0, Math.floor(y / 10))) + 1;
+    const letter = String.fromCharCode(65 + colIdx);
+    setHoverCoord({
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      sector: `${letter}-${rowIdx}`,
+    });
+  };
+
   const handleCreateMarker = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftCoord || !draftTitle.trim()) return;
@@ -481,6 +505,8 @@ export function IslandMapView({
           <div
             ref={mapBoxRef}
             onClick={handleMapClickForMarker}
+            onMouseMove={handleMapMouseMove}
+            onMouseLeave={() => setHoverCoord(null)}
             className="relative aspect-[1031/1029] h-full max-h-full w-auto max-w-full"
           >
             <img
@@ -494,6 +520,7 @@ export function IslandMapView({
             {markers.map((m) => {
               const meta = MARKER_META[m.markerType];
               const isSelected = selectedMarkerId === m.id;
+              const isPulse = m.markerType === 'danger' || m.markerType === 'radio';
               return (
                 <button
                   key={m.id}
@@ -512,7 +539,14 @@ export function IslandMapView({
                     isSelected ? 'ring-2 ring-white' : ''
                   }`}
                 >
-                  {renderMarkerIcon(m.markerType)}
+                  {isPulse && (
+                    <span
+                      className={`pointer-events-none absolute -inset-2 animate-ping rounded-full opacity-45 ${
+                        m.markerType === 'danger' ? 'bg-red-500' : 'bg-sky-400'
+                      }`}
+                    />
+                  )}
+                  <span className="relative z-10">{renderMarkerIcon(m.markerType)}</span>
                 </button>
               );
             })}
@@ -543,11 +577,21 @@ export function IslandMapView({
               {placingMode ? 'Тапните на точку карты' : 'Щипок / «+ / −» • Тап по метке'}
             </span>
           </div>
-          {scale > 1 && (
-            <div className="font-mono-tech rounded border border-emerald-500/40 bg-black/85 px-2 py-1 text-[10px] text-emerald-300 backdrop-blur-sm">
-              x{scale.toFixed(2)}
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {hoverCoord && (
+              <div className="font-mono-tech hidden items-center gap-1.5 rounded border border-emerald-500/40 bg-black/85 px-2.5 py-1 text-[10px] text-emerald-300 backdrop-blur-sm sm:inline-flex">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                <span>
+                  X:{hoverCoord.x.toFixed(1)}% · Y:{hoverCoord.y.toFixed(1)}% // СЕКТОР {hoverCoord.sector}
+                </span>
+              </div>
+            )}
+            {scale > 1 && (
+              <div className="font-mono-tech rounded border border-emerald-500/40 bg-black/85 px-2 py-1 text-[10px] text-emerald-300 backdrop-blur-sm">
+                x{scale.toFixed(2)}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

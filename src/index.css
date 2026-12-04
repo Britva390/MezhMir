@@ -552,3 +552,18 @@ a {
   animation: stag-red-strobe 0.42s ease-in-out infinite;
 }
 
+@keyframes stag-tab-scan {
+  0% {
+    opacity: 0.75;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(160px);
+  }
+}
+
+.stag-tab-scan {
+  animation: stag-tab-scan 0.36s ease-out forwards;
+}
+

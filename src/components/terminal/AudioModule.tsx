@@ -14,6 +14,7 @@ import {
 import { AudioLog, TERMINAL_CONFIG } from '../../config/terminalData';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { SectionLockGate } from './SectionLockGate';
+import { ScrambleText } from './ScrambleText';
 
 interface AudioModuleProps {
   logs: AudioLog[];
@@ -54,6 +55,15 @@ export function AudioModule({
   const [duration, setDuration] = useState(activeLog?.durationSec ?? 45);
   const [volume, setVolume] = useState(0.6);
   const [muted, setMuted] = useState(false);
+  const [spectrumTick, setSpectrumTick] = useState(0);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = window.setInterval(() => {
+      setSpectrumTick((t) => (t + 1) % 10000);
+    }, 90);
+    return () => window.clearInterval(id);
+  }, [isPlaying]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
@@ -291,7 +301,7 @@ export function AudioModule({
               </div>
 
               <h3 className="font-display mt-2 text-2xl font-bold tracking-wide text-white uppercase">
-                {activeLog.title}
+                <ScrambleText text={activeLog.title} durationMs={420} />
               </h3>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-300">
@@ -315,18 +325,43 @@ export function AudioModule({
             </div>
 
             <div className="mt-5 rounded border border-slate-800 bg-black/55 p-4">
+              <div className="mb-2 flex items-center justify-between font-mono-tech text-[10px]">
+                <span
+                  className={`inline-flex items-center gap-1.5 font-bold uppercase ${
+                    isPlaying ? 'text-red-400' : 'text-slate-500'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isPlaying ? 'animate-pulse bg-red-500 shadow-[0_0_8px_#ef4444]' : 'bg-slate-600'
+                    }`}
+                  />
+                  {isPlaying ? 'REC ● ВОСПРОИЗВЕДЕНИЕ СИГНАЛА' : 'ОЖИДАНИЕ КАНАЛА'}
+                </span>
+                <span className="text-slate-500">44.1 kHz // МОНО-ЛЕНТА</span>
+              </div>
               <div className="mb-4 flex h-14 items-end justify-between gap-1 overflow-hidden rounded border border-slate-800/80 bg-[#05080b] px-3 py-2">
                 {Array.from({ length: 36 }).map((_, idx) => {
                   const seed = ((idx * 17 + activeLog.title.length * 7) % 10) / 10;
                   const activeBar = (idx / 36) * 100 <= progressPct;
+                  const phase = spectrumTick * 0.45 + currentTime * 6;
+                  const wave =
+                    (Math.sin(phase + idx * 0.55) * 0.5 + 0.5) * 0.65 +
+                    (Math.cos(phase * 1.3 - idx * 0.3) * 0.5 + 0.5) * 0.35;
                   const dynamicHeight = isPlaying
-                    ? 22 + Math.round(((Math.sin(currentTime * 6 + idx) + 1) / 2) * 72)
-                    : 18 + Math.round(seed * 48);
+                    ? 16 + Math.round(wave * 78)
+                    : 14 + Math.round(seed * 42);
                   return (
                     <div
                       key={idx}
-                      className={`w-full rounded-sm transition-all duration-150 ${
-                        activeBar ? 'bg-emerald-400' : 'bg-slate-700/70'
+                      className={`w-full rounded-sm transition-all duration-100 ${
+                        isPlaying
+                          ? activeBar
+                            ? 'bg-emerald-400 shadow-[0_0_6px_rgba(16,185,129,0.5)]'
+                            : 'bg-emerald-500/45'
+                          : activeBar
+                            ? 'bg-emerald-400'
+                            : 'bg-slate-700/70'
                       }`}
                       style={{ height: `${dynamicHeight}%` }}
                     />
