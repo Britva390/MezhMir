@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard, LogOut, User } from 'lucide-react';
+import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard, LogOut, User, Palette } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
+import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
+import { ThemePickerModal } from './ThemePickerModal';
 
 interface LockScreenProps {
   onUnlock: () => void;
@@ -16,6 +18,8 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
   const [attempts, setAttempts] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [pdaTheme, setPdaTheme] = useState<PdaThemeId>(() => getSavedPdaTheme());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -98,6 +102,14 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
           )}
           <span className="hidden sm:inline">{TERMINAL_CONFIG.sector}</span>
           <span className="text-emerald-400">{clock}</span>
+          <button
+            type="button"
+            onClick={() => setThemeOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/50 px-2 py-0.5 text-[10px] text-cyan-300 hover:border-cyan-500/60"
+          >
+            <Palette className="h-3 w-3" />
+            <span>Стиль</span>
+          </button>
           {profile && (
             <button
               type="button"
@@ -278,6 +290,16 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
       <div className="relative z-10 mx-auto w-full max-w-4xl border-t border-slate-800/80 pt-3 text-center font-mono-tech text-[10px] tracking-wider text-slate-500 uppercase">
         ВНИМАНИЕ: НЕСАНКЦИОНИРОВАННЫЙ ДОСТУП РАССМАТРИВАЕТСЯ ОТДЕЛОМ БЕЗОПАСНОСТИ И СПЕЦГРУППОЙ S.T.A.G. INDUSTRIES
       </div>
+
+      <ThemePickerModal
+        open={themeOpen}
+        currentTheme={pdaTheme}
+        onSelectTheme={(next) => {
+          applyPdaTheme(next);
+          setPdaTheme(next);
+        }}
+        onClose={() => setThemeOpen(false)}
+      />
     </div>
   );
 }
