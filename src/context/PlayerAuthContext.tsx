@@ -94,6 +94,23 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     void refreshProfile();
   }, [refreshProfile]);
 
+  useEffect(() => {
+    if (!profile?.id) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshProfile();
+      }
+    }, 25_000);
+    const onFocus = () => {
+      void refreshProfile();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [profile?.id, refreshProfile]);
+
   const login = useCallback(
     async (username: string, password: string) => {
       const res = await loginPlayer(username, password);

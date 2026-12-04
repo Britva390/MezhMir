@@ -2045,4 +2045,73 @@ export async function adminSetTimedBan(
   return { banUntil: until };
 }
 
+export async function adminSetPlayerStagTrace(
+  targetUserId: string,
+  nextStep: number,
+  currentTags: string[]
+): Promise<{
+  hackerFlag: boolean;
+  hackerAttempts: number;
+  lastHackerAt: string | null;
+  tags: string[];
+  error?: string;
+}> {
+  const clampedStep = Math.max(0, Math.min(4, Math.round(nextStep)));
+  const nextHackerFlag = clampedStep > 0;
+  const cleanTags = Array.isArray(currentTags) ? currentTags : [];
+  const nextTags = nextHackerFlag
+    ? cleanTags.includes('ВЗЛОМЩИК')
+      ? cleanTags
+      : [...cleanTags, 'ВЗЛОМЩИК']
+    : cleanTags.filter((t) => t !== 'ВЗЛОМЩИК');
+  const nextLastHackerAt = nextHackerFlag ? new Date().toISOString() : null;
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb
+      .from('profiles')
+      .update({
+        hacker_flag: nextHackerFlag,
+        hacker_attempts: clampedStep,
+        last_hacker_at: nextLastHackerAt,
+        tags: nextTags,
+      })
+      .eq('id', targetUserId);
+
+    if (error) {
+      return {
+        hackerFlag: nextHackerFlag,
+        hackerAttempts: clampedStep,
+        lastHackerAt: nextLastHackerAt,
+        tags: nextTags,
+        error: error.message,
+      };
+    }
+    return {
+      hackerFlag: nextHackerFlag,
+      hackerAttempts: clampedStep,
+      lastHackerAt: nextLastHackerAt,
+      tags: nextTags,
+    };
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = {
+      ...players[idx],
+      hackerFlag: nextHackerFlag,
+      hackerAttempts: clampedStep,
+      lastHackerAt: nextLastHackerAt,
+      tags: nextTags,
+    };
+    saveLocalPlayers(players);
+  }
+  return {
+    hackerFlag: nextHackerFlag,
+    hackerAttempts: clampedStep,
+    lastHackerAt: nextLastHackerAt,
+    tags: nextTags,
+  };
+}
 
