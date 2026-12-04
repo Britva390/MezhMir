@@ -1,4 +1,4 @@
-export const STAG_DECAY_INTERVAL_SEC = 180; // -25% каждые 3 минуты без подозрительной активности
+export const STAG_DECAY_INTERVAL_SEC = 86400; // -25% каждые 24 часа (сутки) без подозрительной активности
 
 export interface StagTraceInfo {
   percent: number;
@@ -14,8 +14,12 @@ export interface StagTraceInfo {
 
 export function formatTraceCountdown(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
-  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const hh = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
   const ss = String(s % 60).padStart(2, '0');
+  if (hh > 0) {
+    return `${String(hh).padStart(2, '0')}:${mm}:${ss}`;
+  }
   return `${mm}:${ss}`;
 }
 

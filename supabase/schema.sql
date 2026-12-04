@@ -674,7 +674,7 @@ begin
   end if;
 
   if v_flag and v_last is not null then
-    v_decayed := greatest(0, floor(extract(epoch from (now() - v_last)) / 180)::int);
+    v_decayed := greatest(0, floor(extract(epoch from (now() - v_last)) / 86400)::int);
   end if;
 
   if v_flag then
@@ -757,7 +757,7 @@ begin
     return jsonb_build_object('ok', true, 'changed', false, 'hacker_flag', v_flag, 'hacker_attempts', least(4, greatest(1, v_attempts)));
   end if;
 
-  v_decayed := greatest(0, floor(extract(epoch from (now() - v_last)) / 180)::int);
+  v_decayed := greatest(0, floor(extract(epoch from (now() - v_last)) / 86400)::int);
   if v_decayed <= 0 then
     return jsonb_build_object('ok', true, 'changed', false, 'hacker_flag', v_flag, 'hacker_attempts', least(4, greatest(1, v_attempts)), 'last_hacker_at', v_last);
   end if;
@@ -784,7 +784,7 @@ begin
     );
   end if;
 
-  v_new_last := v_last + make_interval(secs => v_decayed * 180);
+  v_new_last := v_last + make_interval(secs => v_decayed * 86400);
 
   update public.profiles
   set hacker_attempts = v_effective,
