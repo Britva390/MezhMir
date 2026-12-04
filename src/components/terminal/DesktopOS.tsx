@@ -51,6 +51,7 @@ const UNLOCK_STORAGE_KEY = 'mezhmer_unlocked_sections';
 
 interface UnlockState {
   audio: boolean;
+  photos: boolean;
   staff: boolean;
   patients: boolean;
   special: boolean;
@@ -71,6 +72,7 @@ function loadUnlockState(): UnlockState {
     const allStashes = Object.fromEntries(ISLAND_STASHES.map((s) => [s.id, true]));
     return {
       audio: true,
+      photos: true,
       staff: true,
       patients: true,
       special: true,
@@ -88,6 +90,7 @@ function loadUnlockState(): UnlockState {
       const parsed = JSON.parse(raw) as Partial<UnlockState>;
       return {
         audio: Boolean(parsed.audio),
+        photos: Boolean(parsed.photos),
         staff: Boolean(parsed.staff),
         patients: Boolean(parsed.patients),
         special: Boolean(parsed.special),
@@ -104,6 +107,7 @@ function loadUnlockState(): UnlockState {
   }
   return {
     audio: false,
+    photos: false,
     staff: false,
     patients: false,
     special: false,
@@ -145,7 +149,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
   }, []);
 
   const updateUnlock = (
-    key: 'audio' | 'staff' | 'patients' | 'special' | 'docs' | 'island' | 'stashes',
+    key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'island' | 'stashes',
     val: boolean
   ) => {
     setUnlocks((prev) => {
@@ -225,7 +229,8 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     {
       id: 'photos',
       label: 'Фотоархив',
-      badge: `${allPhotos.length}`,
+      badge: unlocks.photos ? `${allPhotos.length}` : 'LOCK',
+      locked: !unlocks.photos,
       icon: ImageIcon,
     },
     {
@@ -449,6 +454,12 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                 </span>
               </div>
               <div className="flex justify-between">
+                <span>Фотоархив:</span>
+                <span className={unlocks.photos ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.photos ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span>Документы:</span>
                 <span className={unlocks.docs ? 'text-emerald-400' : 'text-red-400'}>
                   {unlocks.docs ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
@@ -518,6 +529,9 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             <PhotosModule
               photos={allPhotos}
               initialPhotoId={selectedPhotoId}
+              isUnlocked={unlocks.photos}
+              onUnlock={() => updateUnlock('photos', true)}
+              onLock={() => updateUnlock('photos', false)}
               onOpenPerson={openPersonById}
             />
           )}

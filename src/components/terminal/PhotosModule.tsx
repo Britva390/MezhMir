@@ -1,19 +1,54 @@
-import { useState } from 'react';
-import { X, MapPin, Calendar, Camera, User, Maximize2 } from 'lucide-react';
-import { PhotoRecord } from '../../config/terminalData';
+import { useEffect, useState } from 'react';
+import {
+  X,
+  MapPin,
+  Calendar,
+  Camera,
+  User,
+  Maximize2,
+  Lock,
+  Unlock,
+} from 'lucide-react';
+import { PhotoRecord, TERMINAL_CONFIG } from '../../config/terminalData';
+import { SectionLockGate } from './SectionLockGate';
 
 interface PhotosModuleProps {
   photos: PhotoRecord[];
   initialPhotoId?: string | null;
+  isUnlocked: boolean;
+  onUnlock: () => void;
+  onLock: () => void;
   onOpenPerson: (personId: string) => void;
 }
 
 export function PhotosModule({
   photos,
   initialPhotoId,
+  isUnlocked,
+  onUnlock,
+  onLock,
   onOpenPerson,
 }: PhotosModuleProps) {
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId ?? null);
+
+  useEffect(() => {
+    if (initialPhotoId) {
+      setSelectedPhotoId(initialPhotoId);
+    }
+  }, [initialPhotoId]);
+
+  if (!isUnlocked) {
+    return (
+      <SectionLockGate
+        title="Фотоархив полевых материалов"
+        subtitle="Закрытый фонд фотографий и сканов плёнки с Оленьего острова. Требуется отдельный ключ доступа."
+        badge="ФОТОАРХИВ // СЕКРЕТНО"
+        expectedPasswords={TERMINAL_CONFIG.passwords.photos}
+        hintCode={TERMINAL_CONFIG.passwords.photos[0]}
+        onUnlock={onUnlock}
+      />
+    );
+  }
 
   const activePhoto = photos.find((p) => p.id === selectedPhotoId) ?? null;
 
@@ -24,9 +59,21 @@ export function PhotosModule({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0a0f14] px-4 py-3 font-mono-tech text-xs text-slate-400">
-        <span>ФОТОАРХИВ ПОЛЕВЫХ МАТЕРИАЛОВ ({photos.length} КАДРОВ)</span>
-        <span className="text-emerald-400">ФОРМАТ: RAW / 35MM SCAN</span>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0a0f14] px-4 py-2.5">
+        <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
+          <Unlock className="h-3.5 w-3.5" />
+          <span>ФОТОАРХИВ РАСШИФРОВАН ({photos.length} КАДРОВ · RAW / 35MM)</span>
+        </div>
+        <button
+          onClick={() => {
+            setSelectedPhotoId(null);
+            onLock();
+          }}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+        >
+          <Lock className="h-3 w-3" />
+          <span>Закрыть фотоархив</span>
+        </button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
