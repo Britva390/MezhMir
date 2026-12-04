@@ -5,6 +5,7 @@ import {
   recordClientPasswordResult,
   sanitizeInputText,
 } from '../utils/securityGuard';
+import { getStagTraceInfo, STAG_DECAY_INTERVAL_SEC } from '../utils/stagTrace';
 
 export interface PersistedUnlockState {
   terminal: boolean;
@@ -1697,7 +1698,11 @@ export async function reportCmdHackFail(
   userId: string,
   username: string,
   reason: string
-): Promise<boolean> {
+): Promise<{
+  ok: boolean;
+  hackerAttempts?: number;
+  lastHackerAt?: string;
+}> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
     try {
@@ -1705,36 +1710,140 @@ export async function reportCmdHackFail(
         p_reason: reason,
       });
       if (!error && data && (data as { ok?: boolean }).ok) {
-        return true;
+        const res = data as {
+          hacker_attempts?: number;
+          last_hacker_at?: string;
+        };
+        return {
+          ok: true,
+          hackerAttempts:
+            typeof res.hacker_attempts === 'number'
+              ? res.hacker_attempts
+              : undefined,
+          lastHackerAt: res.last_hacker_at,
+        };
       }
     } catch {
       // fallback ниже
     }
   }
 
+  const nowIso = new Date().toISOString();
   const players = loadLocalPlayers();
   const idx = players.findIndex((p) => p.id === userId);
+  let nextAttempts = 1;
   if (idx !== -1) {
-    const prevTags = Array.isArray(players[idx].tags) ? players[idx].tags : [];
+    const cur = players[idx];
+    const currentTrace = getStagTraceInfo(
+      Boolean(cur.hackerFlag),
+      cur.hackerAttempts ?? 0,
+      cur.lastHackerAt
+    );
+    nextAttempts = Math.min(4, currentTrace.attempts + 1);
+    const prevTags = Array.isArray(cur.tags) ? cur.tags : [];
     const nextTags = prevTags.includes('ВЗЛОМЩИК') ? prevTags : [...prevTags, 'ВЗЛОМЩИК'];
     players[idx] = {
-      ...players[idx],
+      ...cur,
       hackerFlag: true,
-      hackerAttempts: (players[idx].hackerAttempts ?? 0) + 1,
-      lastHackerAt: new Date().toISOString(),
+      hackerAttempts: nextAttempts,
+      lastHackerAt: nowIso,
       tags: nextTags,
     };
     saveLocalPlayers(players);
   }
+  const targetKey = reason.startsWith('ПАРОЛЬ')
+    ? 'WRONG_PASSWORD'
+    : reason.startsWith('ФАЙЛЫ')
+      ? 'RAPID_FILES'
+      : 'CMD_HACK_FAIL';
   await logPasswordEvent({
     userId,
     username,
     eventType: 'failed_password',
-    targetKey: 'CMD_HACK_FAIL',
+    targetKey,
     enteredPassword: reason,
     success: false,
   });
-  return true;
+  return { ok: true, hackerAttempts: nextAttempts, lastHackerAt: nowIso };
+}
+
+export async function syncStagTraceDecay(userId: string): Promise<{
+  changed: boolean;
+  hackerFlag?: boolean;
+  hackerAttempts?: number;
+  lastHackerAt?: string | null;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('sync_stag_trace_decay');
+      if (!error && data) {
+        const res = data as {
+          changed?: boolean;
+          hacker_flag?: boolean;
+          hacker_attempts?: number;
+          last_hacker_at?: string | null;
+        };
+        return {
+          changed: Boolean(res.changed),
+          hackerFlag: res.hacker_flag,
+          hackerAttempts: res.hacker_attempts,
+          lastHackerAt: res.last_hacker_at ?? null,
+        };
+      }
+    } catch {
+      // migration_stag_trace_v4.sql может быть ещё не применена
+    }
+    return { changed: false };
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === userId);
+  if (idx === -1) return { changed: false };
+  const cur = players[idx];
+  if (!cur.hackerFlag || !cur.lastHackerAt) return { changed: false };
+
+  const trace = getStagTraceInfo(
+    Boolean(cur.hackerFlag),
+    cur.hackerAttempts ?? 0,
+    cur.lastHackerAt
+  );
+  if (trace.decayedSteps <= 0) return { changed: false };
+
+  if (trace.attempts <= 0) {
+    players[idx] = {
+      ...cur,
+      hackerFlag: false,
+      hackerAttempts: 0,
+      lastHackerAt: null,
+      tags: (cur.tags ?? []).filter((t) => t !== 'ВЗЛОМЩИК'),
+    };
+    saveLocalPlayers(players);
+    return {
+      changed: true,
+      hackerFlag: false,
+      hackerAttempts: 0,
+      lastHackerAt: null,
+    };
+  }
+
+  const shiftedMs =
+    new Date(cur.lastHackerAt).getTime() +
+    trace.decayedSteps * STAG_DECAY_INTERVAL_SEC * 1000;
+  const newLast = new Date(shiftedMs).toISOString();
+  players[idx] = {
+    ...cur,
+    hackerFlag: true,
+    hackerAttempts: trace.attempts,
+    lastHackerAt: newLast,
+  };
+  saveLocalPlayers(players);
+  return {
+    changed: true,
+    hackerFlag: true,
+    hackerAttempts: trace.attempts,
+    lastHackerAt: newLast,
+  };
 }
 
 export async function fetchMyFailCount(userId: string): Promise<number> {

@@ -1,4 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   AccessBanInfo,
   createEmptyUnlockState,
@@ -15,11 +22,19 @@ import {
   reportCmdHackFail,
   saveMyUnlocks,
   SiteSettings,
+  syncStagTraceDecay,
   UnlockEventType,
   UnlockScope,
   verifyAndUnlockPassword,
   VerifyUnlockResult,
 } from '../services/playerAuthService';
+import { getStagTraceInfo } from '../utils/stagTrace';
+
+export interface SuspicionToast {
+  id: number;
+  message: string;
+  percent: number;
+}
 
 interface PlayerAuthContextValue {
   profile: PlayerProfile | null;
@@ -30,6 +45,8 @@ interface PlayerAuthContextValue {
   setAdminPreviewAsPlayer: (val: boolean) => void;
   effectiveIsAdmin: boolean;
   loading: boolean;
+  suspicionToast: SuspicionToast | null;
+  dismissSuspicionToast: () => void;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   register: (username: string, password: string) => Promise<{ error?: string }>;
   logout: () => Promise<void>;
@@ -53,7 +70,12 @@ interface PlayerAuthContextValue {
     success: boolean;
   }) => void;
   flagCmdHackerFail: (reason: string) => Promise<void>;
+  trackFileOpen: (fileKey: string, label?: string) => void;
 }
+
+const FILE_BURST_WINDOW_MS = 12_000;
+const FILE_BURST_THRESHOLD = 5;
+const FILE_BURST_COOLDOWN_MS = 10_000;
 
 const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
 
@@ -64,6 +86,26 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [failCount, setFailCount] = useState(0);
   const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [suspicionToast, setSuspicionToast] = useState<SuspicionToast | null>(null);
+
+  const recentFileOpensRef = useRef<{ key: string; ts: number }[]>([]);
+  const lastOpenedFileKeyRef = useRef<string | null>(null);
+  const lastBurstFlagAtRef = useRef<number>(0);
+  const lastDecaySyncAtRef = useRef<number>(0);
+
+  const effectiveIsAdmin = profile?.role === 'admin' && !adminPreviewAsPlayer;
+
+  const dismissSuspicionToast = useCallback(() => {
+    setSuspicionToast(null);
+  }, []);
+
+  useEffect(() => {
+    if (!suspicionToast) return;
+    const t = window.setTimeout(() => {
+      setSuspicionToast((prev) => (prev?.id === suspicionToast.id ? null : prev));
+    }, 6500);
+    return () => window.clearTimeout(t);
+  }, [suspicionToast]);
 
   const refreshSiteSettings = useCallback(async () => {
     const s = await fetchSiteSettings();
@@ -111,6 +153,41 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     };
   }, [profile?.id, refreshProfile]);
 
+  // Автоматическая синхронизация остывания пеленгации с сервером, когда таймер шага истекает
+  useEffect(() => {
+    if (!profile?.id || !profile.hackerFlag || !profile.lastHackerAt) return;
+    const checkDecay = async () => {
+      const trace = getStagTraceInfo(
+        profile.hackerFlag,
+        profile.hackerAttempts,
+        profile.lastHackerAt
+      );
+      if (trace.decayedSteps <= 0) return;
+      const now = Date.now();
+      if (now - lastDecaySyncAtRef.current < 8_000) return;
+      lastDecaySyncAtRef.current = now;
+      const res = await syncStagTraceDecay(profile.id);
+      if (res.changed) {
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                hackerFlag: Boolean(res.hackerFlag),
+                hackerAttempts: res.hackerAttempts ?? 0,
+                lastHackerAt: res.lastHackerAt ?? null,
+                tags: res.hackerFlag
+                  ? prev.tags
+                  : prev.tags.filter((t) => t !== 'ВЗЛОМЩИК'),
+              }
+            : prev
+        );
+      }
+    };
+    void checkDecay();
+    const id = window.setInterval(() => void checkDecay(), 10_000);
+    return () => window.clearInterval(id);
+  }, [profile?.id, profile?.hackerFlag, profile?.hackerAttempts, profile?.lastHackerAt]);
+
   const login = useCallback(
     async (username: string, password: string) => {
       const res = await loginPlayer(username, password);
@@ -123,6 +200,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setAccessBan({ banned: false });
         setProfile(res.profile);
         setAdminPreviewAsPlayer(false);
+        recentFileOpensRef.current = [];
+        lastOpenedFileKeyRef.current = null;
         void refreshSiteSettings();
         void fetchMyFailCount(res.profile.id).then(setFailCount);
         return {};
@@ -142,6 +221,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       setAccessBan({ banned: false });
       setProfile(res.profile);
       setFailCount(0);
+      recentFileOpensRef.current = [];
+      lastOpenedFileKeyRef.current = null;
       return {};
     }
     return { error: res.error ?? 'Ошибка регистрации' };
@@ -152,6 +233,9 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     setProfile(null);
     setFailCount(0);
     setAdminPreviewAsPlayer(false);
+    setSuspicionToast(null);
+    recentFileOpensRef.current = [];
+    lastOpenedFileKeyRef.current = null;
     const res = await getCurrentSessionProfile();
     setAccessBan(res.accessBan);
   }, []);
@@ -169,6 +253,62 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       });
     },
     []
+  );
+
+  const flagCmdHackerFail = useCallback(
+    async (reason: string) => {
+      if (!profile) return;
+      const nowIso = new Date().toISOString();
+      const curTrace = getStagTraceInfo(
+        profile.hackerFlag,
+        profile.hackerAttempts,
+        profile.lastHackerAt
+      );
+      const nextStep = Math.min(4, curTrace.attempts + 1);
+      const nextPct = nextStep * 25;
+
+      setFailCount((c) => c + 1);
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const nextTags = prev.tags.includes('ВЗЛОМЩИК')
+          ? prev.tags
+          : [...prev.tags, 'ВЗЛОМЩИК'];
+        return {
+          ...prev,
+          hackerFlag: true,
+          hackerAttempts: nextStep,
+          lastHackerAt: nowIso,
+          tags: nextTags,
+        };
+      });
+
+      const alertLabel = reason.startsWith('ПАРОЛЬ')
+        ? `НЕВЕРНЫЙ ПАРОЛЬ: тревога S.T.A.G.! Пеленгация повышена до ${nextPct}%`
+        : reason.startsWith('ФАЙЛЫ')
+          ? `ПОДОЗРИТЕЛЬНОЕ СКАЧИВАНИЕ ФАЙЛОВ: слишком быстрый перебор архива! Пеленгация ${nextPct}%`
+          : `ПРОВАЛ ВЗЛОМА CMD: сработал протокол S.T.A.G.! Пеленгация ${nextPct}%`;
+
+      setSuspicionToast({
+        id: Date.now(),
+        message: alertLabel,
+        percent: nextPct,
+      });
+
+      const serverRes = await reportCmdHackFail(profile.id, profile.username, reason);
+      if (serverRes.ok && typeof serverRes.hackerAttempts === 'number') {
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                hackerFlag: true,
+                hackerAttempts: serverRes.hackerAttempts!,
+                lastHackerAt: serverRes.lastHackerAt ?? prev.lastHackerAt,
+              }
+            : prev
+        );
+      }
+    },
+    [profile]
   );
 
   const verifyUnlock = useCallback(
@@ -199,10 +339,13 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         );
       } else if (!res.ok) {
         setFailCount((c) => c + 1);
+        if (!effectiveIsAdmin) {
+          void flagCmdHackerFail(`ПАРОЛЬ: неверный ключ (${input.logTargetKey})`);
+        }
       }
       return res;
     },
-    [profile]
+    [profile, effectiveIsAdmin, flagCmdHackerFail]
   );
 
   const recordAttempt = useCallback(
@@ -228,29 +371,32 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
-  const flagCmdHackerFail = useCallback(
-    async (reason: string) => {
-      if (!profile) return;
-      setFailCount((c) => c + 1);
-      setProfile((prev) => {
-        if (!prev) return prev;
-        const nextTags = prev.tags.includes('ВЗЛОМЩИК')
-          ? prev.tags
-          : [...prev.tags, 'ВЗЛОМЩИК'];
-        return {
-          ...prev,
-          hackerFlag: true,
-          hackerAttempts: prev.hackerAttempts + 1,
-          lastHackerAt: new Date().toISOString(),
-          tags: nextTags,
-        };
-      });
-      await reportCmdHackFail(profile.id, profile.username, reason);
-    },
-    [profile]
-  );
+  const trackFileOpen = useCallback(
+    (fileKey: string, label?: string) => {
+      if (!profile || effectiveIsAdmin) return;
+      if (!fileKey || fileKey === lastOpenedFileKeyRef.current) return;
+      lastOpenedFileKeyRef.current = fileKey;
 
-  const effectiveIsAdmin = profile?.role === 'admin' && !adminPreviewAsPlayer;
+      const now = Date.now();
+      const recent = recentFileOpensRef.current.filter(
+        (entry) => now - entry.ts <= FILE_BURST_WINDOW_MS && entry.key !== fileKey
+      );
+      recent.push({ key: fileKey, ts: now });
+      recentFileOpensRef.current = recent;
+
+      if (
+        recent.length >= FILE_BURST_THRESHOLD &&
+        now - lastBurstFlagAtRef.current >= FILE_BURST_COOLDOWN_MS
+      ) {
+        lastBurstFlagAtRef.current = now;
+        recentFileOpensRef.current = [];
+        void flagCmdHackerFail(
+          `ФАЙЛЫ: быстрая выгрузка (${recent.length} за ${Math.round(FILE_BURST_WINDOW_MS / 1000)}с — ${label ?? fileKey})`
+        );
+      }
+    },
+    [profile, effectiveIsAdmin, flagCmdHackerFail]
+  );
 
   return (
     <PlayerAuthContext.Provider
@@ -263,6 +409,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setAdminPreviewAsPlayer,
         effectiveIsAdmin,
         loading,
+        suspicionToast,
+        dismissSuspicionToast,
         login,
         register,
         logout,
@@ -272,6 +420,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         verifyUnlock,
         recordAttempt,
         flagCmdHackerFail,
+        trackFileOpen,
       }}
     >
       {children}

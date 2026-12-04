@@ -34,6 +34,7 @@ import {
   SERUMS_DATA,
   STAG_RECONSTRUCTION,
 } from '../../config/archiveRegistryData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface ArchiveRegistryModuleProps {
   onOpenPerson: (personId: string) => void;
@@ -74,6 +75,7 @@ export function ArchiveRegistryModule({
   onOpenPerson,
   initialSection = 'overview',
 }: ArchiveRegistryModuleProps) {
+  const { trackFileOpen } = usePlayerAuth();
   const [activeSection, setActiveSection] = useState<RegistrySectionId>(initialSection);
   const [expGroup, setExpGroup] = useState<ExperimentGroupId | 'all'>('all');
   const [sealedNoticeOpen, setSealedNoticeOpen] = useState(false);
@@ -119,7 +121,10 @@ export function ArchiveRegistryModule({
             return (
               <button
                 key={sec.id}
-                onClick={() => setActiveSection(sec.id)}
+                onClick={() => {
+                  setActiveSection(sec.id);
+                  trackFileOpen(`registry:${sec.id}`, sec.label);
+                }}
                 className={`flex cursor-pointer items-center justify-between gap-2 rounded border px-3 py-2 text-left transition-all ${
                   active
                     ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
