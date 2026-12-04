@@ -66,7 +66,7 @@ function makeBalloon(id: number): Balloon {
 }
 
 export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
-  const { verifyUnlock } = usePlayerAuth();
+  const { verifyUnlock, flagCmdHackerFail } = usePlayerAuth();
   // Method 1: Admin Password
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
@@ -140,6 +140,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
     } else {
       tapeSynth.playClick(210);
       setCmdError('ОШИБКА: НЕВЕРНЫЙ НОМЕР ФЛЕШ-НАКОПИТЕЛЯ');
+      void flagCmdHackerFail(`CMD: неверный код USB (${usbInput.trim() || 'пусто'})`);
     }
   };
 
@@ -160,6 +161,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
     } else {
       tapeSynth.playClick(210);
       setCmdError('НЕИЗВЕСТНАЯ КОМАНДА. Введите /unlock');
+      void flagCmdHackerFail(`CMD: неверная команда (${cmdInput.trim() || 'пусто'})`);
     }
   };
 
@@ -185,6 +187,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
     } else {
       tapeSynth.playClick(210);
       setCmdError('ОТКАЗ: ФИО директора не совпадает с архивом личного дела Д-01');
+      void flagCmdHackerFail(`CMD: неверное ФИО директора (${directorInput.trim() || 'пусто'})`);
     }
   };
 
@@ -254,6 +257,9 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
           setStage('robocop_win');
         } else {
           tapeSynth.playClick(190);
+          void flagCmdHackerFail(
+            `CMD: провал ПРОТОКОЛ РОБОКОП (${poppedRef.current}/${TARGET_BALLOONS})`
+          );
           setStage('robocop_fail');
         }
         return;

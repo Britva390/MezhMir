@@ -10,6 +10,8 @@
 --    UPDATE public.profiles SET role = 'admin' WHERE lower(username) = lower('ВАШ_ЛОГИН');
 -- ============================================================
 
+create extension if not exists pgcrypto with schema extensions;
+
 -- 1. Таблица профилей игроков и их сохранённых паролей/доступов
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -19,9 +21,16 @@ create table if not exists public.profiles (
   is_banned boolean not null default false,
   ban_reason text,
   banned_at timestamptz,
+  ban_until timestamptz,
   last_ip text,
   last_device_id text,
   warnings jsonb not null default '[]'::jsonb,
+  admin_note text,
+  personal_message text,
+  tags text[] not null default '{}',
+  hacker_flag boolean not null default false,
+  hacker_attempts int not null default 0,
+  last_hacker_at timestamptz,
   created_at timestamptz not null default now(),
   last_login_at timestamptz not null default now()
 );
@@ -103,8 +112,19 @@ begin
        or new.is_banned is distinct from old.is_banned
        or new.ban_reason is distinct from old.ban_reason
        or new.banned_at is distinct from old.banned_at
-       or new.warnings is distinct from old.warnings then
+       or new.ban_until is distinct from old.ban_until
+       or new.warnings is distinct from old.warnings
+       or new.admin_note is distinct from old.admin_note
+       or new.personal_message is distinct from old.personal_message then
       raise exception 'Недостаточно прав для изменения модерационных полей';
+    end if;
+
+    if (new.tags is distinct from old.tags
+        or new.hacker_flag is distinct from old.hacker_flag
+        or new.hacker_attempts is distinct from old.hacker_attempts
+        or new.last_hacker_at is distinct from old.last_hacker_at)
+       and current_setting('app.allow_hacker_flag', true) is distinct from '1' then
+      raise exception 'Прямое изменение меток безопасности запрещено';
     end if;
 
     if new.unlocked_state is distinct from old.unlocked_state
@@ -593,5 +613,294 @@ begin
   return jsonb_build_object('ok', true, 'deleted', v_deleted);
 end;
 $$;
+
+-- 11. Расширение v3: одноразовые ключи, скрытие вкладок, смена логина/пароля, временный бан, лычка ВЗЛОМЩИК, лидерборд
+alter table public.site_settings
+  add column if not exists hidden_tabs text[] not null default '{}';
+
+create table if not exists public.one_time_keys (
+  code text primary key,
+  scope text not null check (scope in ('section', 'faction', 'member', 'stash')),
+  target_id text not null,
+  max_uses int not null default 1 check (max_uses >= 1),
+  uses_count int not null default 0 check (uses_count >= 0),
+  note text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz
+);
+
+alter table public.one_time_keys enable row level security;
+
+drop policy if exists "Only admin manages one_time_keys" on public.one_time_keys;
+create policy "Only admin manages one_time_keys"
+  on public.one_time_keys
+  for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
+create or replace function public.report_cmd_hack_fail(
+  p_reason text default 'Провал взлома CMD'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_username text;
+  v_tags text[];
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false);
+  end if;
+
+  select username, coalesce(tags, '{}') into v_username, v_tags
+  from public.profiles
+  where id = v_uid;
+
+  if not found then
+    return jsonb_build_object('ok', false);
+  end if;
+
+  if not ('ВЗЛОМЩИК' = any(v_tags)) then
+    v_tags := array_append(v_tags, 'ВЗЛОМЩИК');
+  end if;
+
+  perform set_config('app.allow_hacker_flag', '1', true);
+
+  update public.profiles
+  set hacker_flag = true,
+      hacker_attempts = coalesce(hacker_attempts, 0) + 1,
+      last_hacker_at = now(),
+      tags = v_tags
+  where id = v_uid;
+
+  insert into public.unlock_events (
+    user_id, username, event_type, target_key, entered_password, success
+  ) values (
+    v_uid,
+    v_username,
+    'failed_password',
+    'CMD_HACK_FAIL',
+    left(coalesce(nullif(trim(p_reason), ''), 'Провал взлома CMD'), 120),
+    false
+  );
+
+  return jsonb_build_object('ok', true, 'hacker_flag', true);
+end;
+$$;
+
+create or replace function public.admin_rename_player(
+  p_user_id uuid,
+  p_new_username text,
+  p_new_email text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_clean_name text := trim(coalesce(p_new_username, ''));
+  v_clean_email text := lower(trim(coalesce(p_new_email, '')));
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('error', 'Недостаточно прав.');
+  end if;
+
+  if length(v_clean_name) < 2 or length(v_clean_name) > 32 then
+    return jsonb_build_object('error', 'Логин должен быть от 2 до 32 символов.');
+  end if;
+
+  if exists (
+    select 1 from public.profiles
+    where lower(username) = lower(v_clean_name) and id <> p_user_id
+  ) then
+    return jsonb_build_object('error', 'Такой логин уже занят другим игроком.');
+  end if;
+
+  update auth.users
+  set email = v_clean_email,
+      raw_user_meta_data = jsonb_set(
+        coalesce(raw_user_meta_data, '{}'::jsonb),
+        '{username}',
+        to_jsonb(v_clean_name),
+        true
+      ),
+      updated_at = now()
+  where id = p_user_id;
+
+  update public.profiles
+  set username = v_clean_name
+  where id = p_user_id;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_reset_player_password(
+  p_user_id uuid,
+  p_new_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, extensions
+as $$
+declare
+  v_clean_pass text := trim(coalesce(p_new_password, ''));
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('error', 'Недостаточно прав.');
+  end if;
+
+  if length(v_clean_pass) < 4 then
+    return jsonb_build_object('error', 'Пароль должен содержать минимум 4 символа.');
+  end if;
+
+  update auth.users
+  set encrypted_password = extensions.crypt(v_clean_pass, extensions.gen_salt('bf')),
+      updated_at = now()
+  where id = p_user_id;
+
+  if not found then
+    return jsonb_build_object('error', 'Пользователь не найден.');
+  end if;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_delete_player(
+  p_user_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('error', 'Недостаточно прав.');
+  end if;
+
+  if p_user_id = auth.uid() then
+    return jsonb_build_object('error', 'Нельзя удалить свой собственный аккаунт.');
+  end if;
+
+  delete from auth.users where id = p_user_id;
+  if not found then
+    return jsonb_build_object('error', 'Аккаунт не найден.');
+  end if;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_update_player_meta(
+  p_user_id uuid,
+  p_admin_note text,
+  p_personal_message text,
+  p_tags text[],
+  p_hacker_flag boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('error', 'Недостаточно прав.');
+  end if;
+
+  update public.profiles
+  set admin_note = nullif(trim(coalesce(p_admin_note, '')), ''),
+      personal_message = nullif(trim(coalesce(p_personal_message, '')), ''),
+      tags = coalesce(p_tags, '{}'),
+      hacker_flag = coalesce(p_hacker_flag, false)
+  where id = p_user_id;
+
+  if not found then
+    return jsonb_build_object('error', 'Профиль не найден.');
+  end if;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_set_timed_ban(
+  p_user_id uuid,
+  p_banned boolean,
+  p_reason text,
+  p_hours int default 0
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_until timestamptz := null;
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('error', 'Недостаточно прав.');
+  end if;
+
+  if p_banned and coalesce(p_hours, 0) > 0 then
+    v_until := now() + make_interval(hours => p_hours);
+  end if;
+
+  update public.profiles
+  set is_banned = coalesce(p_banned, false),
+      ban_reason = case
+        when p_banned then coalesce(nullif(trim(p_reason), ''), 'Аккаунт заблокирован администратором.')
+        else null
+      end,
+      banned_at = case when p_banned then now() else null end,
+      ban_until = case when p_banned then v_until else null end
+  where id = p_user_id;
+
+  if not found then
+    return jsonb_build_object('error', 'Профиль не найден.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'ban_until', v_until);
+end;
+$$;
+
+create or replace function public.get_leaderboard()
+returns table (
+  id uuid,
+  username text,
+  role text,
+  unlocked_state jsonb,
+  hacker_flag boolean,
+  tags text[],
+  fail_count bigint
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    p.id,
+    p.username,
+    p.role,
+    p.unlocked_state,
+    coalesce(p.hacker_flag, false) as hacker_flag,
+    coalesce(p.tags, '{}') as tags,
+    coalesce((
+      select count(*)
+      from public.unlock_events e
+      where e.user_id = p.id and e.success = false
+    ), 0) as fail_count
+  from public.profiles p
+  where not (p.is_banned and (p.ban_until is null or p.ban_until > now()));
+$$;
+
 
 
