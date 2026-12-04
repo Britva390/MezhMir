@@ -18,6 +18,8 @@ import {
   logPasswordEvent,
   PersistedUnlockState,
   PlayerProfile,
+  recordHackCascadeStats,
+  reduceStagTraceViaHack,
   registerPlayer,
   reportCmdHackFail,
   saveMyPlayerNotes,
@@ -26,6 +28,7 @@ import {
   syncStagTraceDecay,
   UnlockEventType,
   UnlockScope,
+  unlockSectionViaHack,
   verifyAndUnlockPassword,
   VerifyUnlockResult,
 } from '../services/playerAuthService';
@@ -100,6 +103,15 @@ interface PlayerAuthContextValue {
     success: boolean;
   }) => void;
   flagCmdHackerFail: (reason: string) => Promise<void>;
+  unlockSectionByHack: (
+    sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes',
+    opts?: { perfect?: boolean; isGhost?: boolean }
+  ) => Promise<{ reducedSteps: number; newTracePercent: number }>;
+  rewardStagTraceMasking: (
+    steps: number,
+    reason: string,
+    opts?: { isGhost?: boolean }
+  ) => Promise<{ newTracePercent: number }>;
   trackFileOpen: (fileKey: string, label?: string) => void;
   savePlayerNotes: (notes: string) => Promise<{ error?: string }>;
 }
@@ -541,6 +553,111 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
+  const rewardStagTraceMasking = useCallback(
+    async (steps: number, reason: string, opts?: { isGhost?: boolean }) => {
+      if (!profile) return { newTracePercent: 0 };
+      recordHackCascadeStats({
+        cascades: 1,
+        ghost: opts?.isGhost ? 1 : 0,
+        cleanMasking: 1,
+      });
+
+      const curTrace = getStagTraceInfo(
+        Boolean(profile.hackerFlag),
+        profile.hackerAttempts ?? 0,
+        profile.lastHackerAt
+      );
+      if (curTrace.attempts <= 0) {
+        return { newTracePercent: 0 };
+      }
+
+      const res = await reduceStagTraceViaHack(profile.id, profile.username, steps, reason);
+      const nextPct = res.hackerFlag ? Math.min(4, Math.max(1, res.hackerAttempts)) * 25 : 0;
+
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              hackerFlag: res.hackerFlag,
+              hackerAttempts: res.hackerAttempts,
+              lastHackerAt: res.hackerFlag ? new Date().toISOString() : null,
+              tags: res.tags ?? (res.hackerFlag ? prev.tags : prev.tags.filter((t) => t !== 'ВЗЛОМЩИК')),
+            }
+          : prev
+      );
+
+      setSuspicionToast({
+        id: Date.now(),
+        message:
+          nextPct === 0
+            ? 'Цифровые следы зачищены! Пеленгация S.T.A.G. полностью снята (0%).'
+            : `Следы замаскированы: пеленгация S.T.A.G. снижена до ${nextPct}%.`,
+        percent: nextPct,
+      });
+
+      return { newTracePercent: nextPct };
+    },
+    [profile]
+  );
+
+  const unlockSectionByHack = useCallback(
+    async (
+      sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes',
+      opts?: { perfect?: boolean; isGhost?: boolean }
+    ) => {
+      if (!profile) return { reducedSteps: 0, newTracePercent: 0 };
+      const res = await unlockSectionViaHack(profile.id, sectionId, profile.unlockedState);
+      setProfile((prev) =>
+        prev ? { ...prev, unlockedState: res.unlockedState } : prev
+      );
+
+      recordHackCascadeStats({
+        cascades: 1,
+        ghost: opts?.isGhost ? 1 : 0,
+        cleanMasking: opts?.perfect || opts?.isGhost ? 1 : 0,
+      });
+
+      let reducedSteps = 0;
+      let newTracePercent = getStagTraceInfo(
+        Boolean(profile.hackerFlag),
+        profile.hackerAttempts ?? 0,
+        profile.lastHackerAt
+      ).percent;
+
+      if (opts?.isGhost || opts?.perfect) {
+        const stepsToDrop = opts?.isGhost ? 2 : 1;
+        if ((profile.hackerAttempts ?? 0) > 0) {
+          const drop = await reduceStagTraceViaHack(
+            profile.id,
+            profile.username,
+            stepsToDrop,
+            opts?.isGhost
+              ? `Операция «Призрак» (${sectionId})`
+              : `Безупречный взлом (${sectionId})`
+          );
+          reducedSteps = drop.reducedBy;
+          newTracePercent = drop.hackerFlag ? Math.min(4, Math.max(1, drop.hackerAttempts)) * 25 : 0;
+          setProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  hackerFlag: drop.hackerFlag,
+                  hackerAttempts: drop.hackerAttempts,
+                  lastHackerAt: drop.hackerFlag ? new Date().toISOString() : null,
+                  tags:
+                    drop.tags ??
+                    (drop.hackerFlag ? prev.tags : prev.tags.filter((t) => t !== 'ВЗЛОМЩИК')),
+                }
+              : prev
+          );
+        }
+      }
+
+      return { reducedSteps, newTracePercent };
+    },
+    [profile]
+  );
+
   return (
     <PlayerAuthContext.Provider
       value={{
@@ -563,6 +680,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         verifyUnlock,
         recordAttempt,
         flagCmdHackerFail,
+        unlockSectionByHack,
+        rewardStagTraceMasking,
         trackFileOpen,
         savePlayerNotes,
       }}

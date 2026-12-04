@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   Terminal,
   Lock,
@@ -9,16 +9,20 @@ import {
   ArrowLeft,
   CheckCircle2,
   Cpu,
-  Radio,
+  ShieldCheck,
   Zap,
 } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
+import { CascadeCompleteResult, HackCascadeRunner } from './games/HackCascadeRunner';
+import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
 
 interface DocsLockGateProps {
   onUnlock: () => void;
+  counterTraceOnly?: boolean;
+  onCloseCounterTrace?: () => void;
 }
 
 type CmdStage =
@@ -27,86 +31,63 @@ type CmdStage =
   | 'cmd_unlock'
   | 'cmd_director'
   | 'hacking_dump'
-  | 'firewall_nodes'
-  | 'signal_sync'
+  | 'cascade_select'
+  | 'cascade_running'
   | 'root_inject'
-  | 'hack_win'
-  | 'hack_fail';
-
-interface PortNode {
-  id: string;
-  port: string;
-  protocol: string;
-  latency: string;
-  signature: string;
-  isClean: boolean;
-}
+  | 'hack_win';
 
 const HEX_LINES = [
   '0x004F10: 4A 91 E2 08 [DECRYPT_HDR] -> STAG_BLOCK_A',
   '0x004F48: FF 00 A1 7C [AUTH_TOKEN]  -> BYPASS_STAGE_1',
   '0x005012: 88 C3 19 D4 [MEM_ALLOC]   -> 2048KB BUFFER OK',
   '0x00509A: 12 7F 44 01 [KEY_DERIVE]  -> SHA256_STAG_SALT',
-  '0x00512C: E9 33 B0 55 [NET_PROBE]   -> SCANNING PORTS...',
-  '0x0051F0: 0A 8E 22 9B [FIREWALL]    -> TRAP SENSORS ACTIVE',
+  '0x00512C: E9 33 B0 55 [NET_PROBE]   -> SCANNING FIREWALL...',
+  '0x0051F0: 0A 8E 22 9B [FIREWALL]    -> 6 ACTIVE SUBSYSTEMS DETECTED',
 ];
 
-function generatePortNodes(): PortNode[] {
-  const cleanIdx = Math.floor(Math.random() * 4);
-  const ports = ['PORT :4432', 'PORT :8089', 'PORT :9114', 'PORT :2701'];
-  const protos = ['SSH-STAG', 'TLS-RAW', 'RPC-ALP', 'HORIZON-BUS'];
-  const traps = ['TRAP // CRC_ERR', 'HONEYPOT // TRACE', 'BLOCKED // IDS'];
-  let trapCursor = 0;
-
-  return ports.map((port, idx) => {
-    const isClean = idx === cleanIdx;
-    return {
-      id: `node-${idx}-${Date.now()}`,
-      port,
-      protocol: protos[idx],
-      latency: isClean ? `${14 + idx * 3} ms` : `${140 + idx * 45} ms`,
-      signature: isClean ? 'CRC: OK // CLEAN CHANNEL' : traps[trapCursor++ % traps.length],
-      isClean,
-    };
-  });
+function pickGameIds(count: 3 | 6): HackGameId[] {
+  const all = HACK_GAMES_CATALOG.map((g) => g.id).sort(() => Math.random() - 0.5);
+  return all.slice(0, count);
 }
 
-const TARGET_CAPTURES = 3;
-const SYNC_DURATION_SEC = 25;
-const MAX_MISSES = 3;
+export function DocsLockGate({
+  onUnlock,
+  counterTraceOnly = false,
+  onCloseCounterTrace,
+}: DocsLockGateProps) {
+  const {
+    profile,
+    verifyUnlock,
+    flagCmdHackerFail,
+    unlockSectionByHack,
+    rewardStagTraceMasking,
+  } = usePlayerAuth();
 
-export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
-  const { profile, verifyUnlock, flagCmdHackerFail } = usePlayerAuth();
   // Way 1: Admin Password
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
   const [adminShake, setAdminShake] = useState(false);
 
-  // Way 2: Realistic CMD Hack Flow
-  const [stage, setStage] = useState<CmdStage>('closed');
+  // Way 2: Realistic Multi-Game CMD Hack Flow
+  const [stage, setStage] = useState<CmdStage>(counterTraceOnly ? 'cascade_select' : 'closed');
   const [usbInput, setUsbInput] = useState('');
   const [cmdInput, setCmdInput] = useState('');
   const [directorInput, setDirectorInput] = useState('');
   const [cmdError, setCmdError] = useState('');
-  const [cmdLogs, setCmdLogs] = useState<string[]>([]);
-  const [hackProgress, setHackProgress] = useState(0);
-
-  // Stage: Firewall Node Selection
-  const [portNodes, setPortNodes] = useState<PortNode[]>(() => generatePortNodes());
-  const [nodeTrapMsg, setNodeTrapMsg] = useState('');
-
-  // Stage: Signal Frequency Capture
-  const [cursorPos, setCursorPos] = useState(15);
-  const [zoneRange, setZoneRange] = useState<[number, number]>([35, 65]);
-  const [captures, setCaptures] = useState(0);
-  const [misses, setMisses] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(SYNC_DURATION_SEC);
-  const [flashHit, setFlashHit] = useState<'ok' | 'miss' | null>(null);
-
-  const cursorPosRef = useRef(15);
-  const dirRef = useRef(1);
-  const capturesRef = useRef(0);
-  const missesRef = useRef(0);
+  const [cmdLogs, setCmdLogs] = useState<string[]>(() =>
+    counterTraceOnly
+      ? [
+          'C:\\STAG\\COUNTER_TRACE> init --mode anti-peleng',
+          '[NET] Подключение к контуру маскировки S.T.A.G. установлено.',
+          '[ACTION] Выберите протокол зачистки следов:',
+        ]
+      : []
+  );
+  const [hackProgress, setHackProgress] = useState(counterTraceOnly ? 42 : 0);
+  const [selectedGameIds, setSelectedGameIds] = useState<HackGameId[]>([]);
+  const [isGhostMode, setIsGhostMode] = useState(false);
+  const [lastResult, setLastResult] = useState<CascadeCompleteResult | null>(null);
+  const [maskingDropPct, setMaskingDropPct] = useState(0);
 
   const handleAdminSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +120,6 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
     setUsbInput('');
     setCmdError('');
     setCmdLogs([]);
-    setNodeTrapMsg('');
   };
 
   const handleUsbSubmit = (e: FormEvent) => {
@@ -151,7 +131,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       setCmdLogs([
         `C:\\STAG\\BLOCK_ALPHA> mount USB_KEY_${TERMINAL_CONFIG.passwords.docsUsbCode}`,
         `[USB] Флеш-накопитель #${TERMINAL_CONFIG.passwords.docsUsbCode} смонтирован... OK`,
-        '[BOOT] Инициализация локального эксплойта HORIZON_CMD v3.0...',
+        '[BOOT] Инициализация локального эксплойта HORIZON_CMD v4.0...',
         '[CRYPT] Обнаружен зашифрованный том DOCUMENTS [ГРИФ: ОМЕГА]',
         '[WAIT] Требуется ручная команда перехвата: введите /unlock',
       ]);
@@ -179,7 +159,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       setStage('cmd_director');
     } else {
       tapeSynth.playClick(210);
-      setCmdError('НЕИЗВЕСТНАЯ КОМАНДА. Введите /unlock');
+      setCmdError('НЕИЗВЕСТНАЯ КОММАНДА. Введите /unlock');
       void flagCmdHackerFail(`CMD: неверная команда (${cmdInput.trim() || 'пусто'})`);
     }
   };
@@ -199,7 +179,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       setCmdLogs((prev) => [
         ...prev,
         `> ${directorInput.trim()}`,
-        '[SIGN] Цифровая подпись Д-01 принята. Подготовка инъекции...',
+        '[SIGN] Цифровая подпись Д-01 принята. Подготовка каскадного перехвата...',
       ]);
       setStage('hacking_dump');
     } else {
@@ -209,7 +189,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
     }
   };
 
-  // Phase 1: Hex Dump Stream -> pauses at 42% on S.T.A.G. Firewall
+  // Phase 1: Hex Dump Stream -> pauses at 42% for Protocol Mode Selection
   useEffect(() => {
     if (stage !== 'hacking_dump') return;
     let tick = 0;
@@ -222,652 +202,500 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       }
       if (tick >= 6) {
         window.clearInterval(interval);
-        setPortNodes(generatePortNodes());
-        setNodeTrapMsg('');
         setCmdLogs((prev) => [
           ...prev,
-          '[WARN] S.T.A.G. FIREWALL заблокировал прямой канал на 42%!',
-          '[ACTION] Выберите чистый порт без ловушки TRACE/HONEYPOT:',
+          '[WARN] Обнаружен многоуровневый заслон S.T.A.G. (6 крипто-барьеров)!',
+          '[ACTION] Выберите протокол взлома для обхода защиты:',
         ]);
-        setStage('firewall_nodes');
+        setStage('cascade_select');
       }
-    }, 360);
+    }, 320);
 
     return () => window.clearInterval(interval);
   }, [stage]);
 
-  const startSignalSync = () => {
+  const startCascade = (count: 3 | 6) => {
+    const picked = pickGameIds(count);
+    const ghost = count === 6;
     tapeSynth.playTabSwitch();
-    capturesRef.current = 0;
-    missesRef.current = 0;
-    cursorPosRef.current = 12;
-    dirRef.current = 1;
-    setCaptures(0);
-    setMisses(0);
-    setCursorPos(12);
-    setZoneRange([34, 66]);
-    setTimeLeft(SYNC_DURATION_SEC);
-    setFlashHit(null);
-    setStage('signal_sync');
+    setSelectedGameIds(picked);
+    setIsGhostMode(ghost);
+    setCmdLogs((prev) => [
+      ...prev,
+      ghost
+        ? '> exec --operation GHOST_PROTOCOL (6/6 протоколов)'
+        : '> exec --cascade STANDARD_BREACH (3/6 протокола)',
+      `[INIT] Сформирована очередь модулей: ${picked.join(' -> ')}`,
+    ]);
+    setStage('cascade_running');
   };
 
-  const handleSelectPortNode = (node: PortNode) => {
-    if (node.isClean) {
-      tapeSynth.playAlertBeep();
-      setCmdLogs((prev) => [
-        ...prev,
-        `> route --port ${node.port}`,
-        `[OK] Канал ${node.port} (${node.protocol}) чист! Начинаем перехват пакетов...`,
-      ]);
-      setHackProgress(58);
-      startSignalSync();
-    } else {
-      tapeSynth.playClick(190);
-      setNodeTrapMsg(
-        `СРАБОТАЛА ЛОВУШКА НА ${node.port} (${node.signature})! Пеленг S.T.A.G. повышен на +25%! Выберите чистый канал (CRC: OK).`
-      );
-      void flagCmdHackerFail(`CMD: ловушка порта ${node.port}`);
-    }
+  const handleCascadeComplete = (result: CascadeCompleteResult) => {
+    setLastResult(result);
+    setHackProgress(80);
+    setCmdLogs((prev) => [
+      ...prev,
+      `[OK] Каскад (${result.stagesCount} этапов) завершён за ${result.elapsedSec}с (сбоев: ${result.failsInRun}).`,
+      '[EXEC] Инъекция root-токена и пересборка дескрипторов...',
+    ]);
+    setStage('root_inject');
+
+    window.setTimeout(async () => {
+      setHackProgress(100);
+      const beforeTrace = getStagTraceInfo(
+        Boolean(profile?.hackerFlag),
+        profile?.hackerAttempts ?? 0,
+        profile?.lastHackerAt
+      ).percent;
+
+      if (counterTraceOnly) {
+        const steps = isGhostMode ? 2 : result.perfect ? 1 : 0;
+        if (steps > 0) {
+          const res = await rewardStagTraceMasking(
+            steps,
+            isGhostMode
+              ? 'Операция «Призрак» (6/6 протоколов)'
+              : 'Чистая контр-пеленгация (3/3)',
+            { isGhost: isGhostMode }
+          );
+          setMaskingDropPct(Math.max(0, beforeTrace - res.newTracePercent));
+        } else {
+          setMaskingDropPct(0);
+        }
+      } else {
+        const res = await unlockSectionByHack('docs', {
+          perfect: result.perfect,
+          isGhost: isGhostMode,
+        });
+        setMaskingDropPct(res.reducedSteps * 25);
+      }
+
+      tapeSynth.playTabSwitch();
+      setStage('hack_win');
+    }, 1150);
   };
 
-  // Phase 3: Signal Frequency Sync Loop
-  useEffect(() => {
-    if (stage !== 'signal_sync') return;
-    const startMs = performance.now();
-    let lastFrame = startMs;
-    let rafId = 0;
+  const currentTrace = getStagTraceInfo(
+    Boolean(profile?.hackerFlag),
+    profile?.hackerAttempts ?? 0,
+    profile?.lastHackerAt
+  );
 
-    const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - lastFrame) / 1000);
-      lastFrame = now;
-
-      const elapsed = (now - startMs) / 1000;
-      const remaining = Math.max(0, SYNC_DURATION_SEC - elapsed);
-      setTimeLeft(remaining);
-
-      if (remaining <= 0) {
-        tapeSynth.playClick(190);
-        void flagCmdHackerFail(
-          `CMD: истекло время перехвата пакетов (${capturesRef.current}/${TARGET_CAPTURES})`
-        );
-        setStage('hack_fail');
-        return;
-      }
-
-      const speed = 78 + capturesRef.current * 14;
-      let next = cursorPosRef.current + dirRef.current * speed * dt;
-      if (next >= 96) {
-        next = 96;
-        dirRef.current = -1;
-      } else if (next <= 4) {
-        next = 4;
-        dirRef.current = 1;
-      }
-      cursorPosRef.current = next;
-      setCursorPos(next);
-
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
-  }, [stage, flagCmdHackerFail]);
-
-  const handleCapturePulse = () => {
-    if (stage !== 'signal_sync') return;
-    const pos = cursorPosRef.current;
-    const [zMin, zMax] = zoneRange;
-
-    if (pos >= zMin && pos <= zMax) {
-      const nextCap = capturesRef.current + 1;
-      capturesRef.current = nextCap;
-      setCaptures(nextCap);
-      setFlashHit('ok');
-      tapeSynth.playClick(820 + nextCap * 70);
-      window.setTimeout(() => setFlashHit(null), 260);
-
-      if (nextCap >= TARGET_CAPTURES) {
-        setHackProgress(82);
-        setCmdLogs((prev) => [
-          ...prev,
-          '[SYNC] Все 3 крипто-кадра перехвачены! Запускаем инъекцию ROOT-токена...',
-        ]);
-        setStage('root_inject');
-        return;
-      }
-
-      // Сдвигаем зелёный сектор для следующего кадра
-      const nextStart = 18 + Math.floor(Math.random() * 38);
-      const width = 28 - nextCap * 3;
-      setZoneRange([nextStart, nextStart + width]);
-    } else {
-      const nextMiss = missesRef.current + 1;
-      missesRef.current = nextMiss;
-      setMisses(nextMiss);
-      setFlashHit('miss');
-      tapeSynth.playClick(200);
-      window.setTimeout(() => setFlashHit(null), 320);
-
-      if (nextMiss >= MAX_MISSES) {
-        void flagCmdHackerFail('CMD: превышен лимит сбоев синхронизации сигнала (3/3)');
-        setStage('hack_fail');
-      }
-    }
-  };
-
-  // Keyboard Spacebar support during signal sync
-  useEffect(() => {
-    if (stage !== 'signal_sync') return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        handleCapturePulse();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  // Phase 4: Final Root Injection -> Hack Win
-  useEffect(() => {
-    if (stage !== 'root_inject') return;
-    let step = 0;
-    const lines = [
-      '0xFF0010: injecting token [D-01_OVERRIDE] -> 88%',
-      '0xFF00A4: disabling read-lock on /MNT/DOCS -> 95%',
-      '[ROOT] ROOT ACCESS GRANTED // ДОКУМЕНТЫ РАСШИФРОВАНЫ (100%)',
-    ];
-    const t = window.setInterval(() => {
-      step += 1;
-      setHackProgress(Math.min(100, 82 + step * 6));
-      if (step <= lines.length) {
-        setCmdLogs((prev) => [...prev, lines[step - 1]]);
-        tapeSynth.playClick(760 + step * 60);
-      }
-      if (step >= 3) {
-        window.clearInterval(t);
-        tapeSynth.playAlertBeep();
-        setStage('hack_win');
-      }
-    }, 380);
-    return () => window.clearInterval(t);
-  }, [stage]);
-
-  const [zMin, zMax] = zoneRange;
-  const activeSignalStatus = useMemo(() => {
-    return cursorPos >= zMin && cursorPos <= zMax;
-  }, [cursorPos, zMin, zMax]);
+  const isWideMode = stage === 'cascade_running';
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      {stage === 'closed' ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          {/* Way 1: Admin Password */}
-          <div
-            className={`rounded-md border border-slate-800 bg-[#0a0f14] p-6 shadow-xl ${
-              adminShake ? 'animate-shake border-red-500/70' : ''
-            }`}
-          >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[10px] font-semibold text-red-300 uppercase">
-                <Lock className="h-3 w-3" />
-                <span>СПОСОБ 1 // ОБЫЧНЫЙ ВХОД</span>
-              </span>
-              <KeyRound className="h-4 w-4 text-slate-500" />
-            </div>
-
-            <h3 className="font-display text-xl font-bold tracking-wide text-white uppercase">
-              Пароль администратора
-            </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              Раздел «Документы» зашифрован. Введите пароль администратора базы для прямого открытия
-              архива.
-            </p>
-
-            <form onSubmit={handleAdminSubmit} className="mt-5 space-y-3">
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(e) => {
-                  setAdminPassword(e.target.value);
-                  setAdminError('');
-                }}
-                placeholder="Пароль администратора..."
-                className="font-mono-tech w-full rounded border border-slate-700 bg-black/60 px-3.5 py-2.5 text-sm text-emerald-300 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
-              />
-              {adminError && (
-                <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 font-mono-tech text-[11px] text-red-300">
-                  {adminError}
-                </div>
-              )}
-              <button
-                type="submit"
-                className="w-full cursor-pointer rounded bg-emerald-600 py-2.5 font-mono-tech text-xs font-bold tracking-widest text-white uppercase transition-colors hover:bg-emerald-500"
-              >
-                Открыть паролем
-              </button>
-            </form>
-          </div>
-
-          {/* Way 2: Realistic CMD Terminal Hack */}
-          <div className="flex flex-col justify-between rounded-md border border-emerald-500/30 bg-[#080d11] p-6 shadow-xl">
+    <div
+      className={`mx-auto my-4 space-y-5 transition-all ${
+        isWideMode ? 'max-w-4xl' : 'max-w-2xl'
+      }`}
+    >
+      {/* Card 1: Official Admin Password (hidden during active CMD hack or counter-trace) */}
+      {!counterTraceOnly && stage === 'closed' && (
+        <div
+          className={`rounded-md border border-slate-800 bg-[#0a0f14] p-5 shadow-xl sm:p-6 ${
+            adminShake ? 'animate-shake' : ''
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 uppercase">
-                  <Terminal className="h-3 w-3" />
-                  <span>СПОСОБ 2 // ВЗЛОМ СИСТЕМЫ</span>
-                </span>
-                <Usb className="h-4 w-4 text-emerald-400" />
-              </div>
-
-              <h3 className="font-display text-xl font-bold tracking-wide text-white uppercase">
-                Взлом через командную строку
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                Если пароль администратора утерян — запустите терминал{' '}
-                <strong className="text-emerald-300">CMD</strong>, подключите аварийную флешку,
-                подтвердите подпись директора, обойдите сетевой экран S.T.A.G. и перехватите 3
-                пакета расшифровки.
+              <span className="font-mono-tech text-[10px] tracking-[0.2em] text-red-400 uppercase">
+                ДОСТУП ОГРАНИЧЕН // УРОВЕНЬ «ОМЕГА»
+              </span>
+              <h2 className="font-display mt-1 text-2xl font-bold tracking-wide text-white uppercase">
+                Секретные документы закрыты
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Вскрытие возможно либо по личному паролю администратора базы, либо через
+                аварийный многоэтапный взлом CMD с флеш-накопителя.
               </p>
             </div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-red-500/40 bg-red-500/10 text-red-400">
+              <Lock className="h-5 w-5" />
+            </div>
+          </div>
 
+          <form onSubmit={handleAdminSubmit} className="mt-5 space-y-3">
+            <label className="font-mono-tech block text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+              Способ 1 — Пароль администратора комплекса
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-emerald-400" />
+                <input
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => {
+                    setAdminPassword(e.target.value);
+                    if (adminError) setAdminError('');
+                  }}
+                  placeholder="Введите пароль администратора..."
+                  className="font-mono-tech w-full rounded border border-slate-700 bg-[#05080b] py-2.5 pr-4 pl-10 text-xs tracking-wider text-emerald-300 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="font-mono-tech cursor-pointer rounded bg-emerald-600 px-5 py-2.5 text-xs font-bold tracking-wider text-white uppercase transition-colors hover:bg-emerald-500"
+              >
+                Открыть
+              </button>
+            </div>
+            {adminError && (
+              <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 font-mono-tech text-[11px] text-red-300">
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                <span>{adminError}</span>
+              </div>
+            )}
+          </form>
+
+          <div className="mt-5 border-t border-slate-800 pt-5">
+            <div className="font-mono-tech mb-2 text-[11px] font-semibold tracking-wider text-amber-400 uppercase">
+              Способ 2 — Многоэтапный взлом CMD (Серия из 3 или 6 мини-игр)
+            </div>
             <button
+              type="button"
               onClick={openCmdUsb}
-              className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded border border-emerald-500/60 bg-emerald-950/60 py-3 font-mono-tech text-sm font-bold tracking-widest text-emerald-300 uppercase transition-all hover:bg-emerald-600 hover:text-white"
+              className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-xs font-bold tracking-wider text-amber-300 uppercase transition-all hover:bg-amber-500/20"
             >
               <Terminal className="h-4 w-4" />
-              <span>CMD // ЗАПУСТИТЬ ВЗЛОМ</span>
+              <span>Открыть консоль взлома (CMD)</span>
             </button>
           </div>
         </div>
-      ) : (
-        /* Active CMD Terminal Window */
-        <div className="overflow-hidden rounded-md border border-emerald-500/45 bg-[#040706] shadow-[0_0_50px_rgba(16,185,129,0.12)]">
-          {/* CMD Title Bar */}
-          <div className="flex items-center justify-between border-b border-emerald-500/25 bg-[#09120e] px-4 py-2.5 font-mono-tech text-xs">
-            <div className="flex items-center gap-2 text-emerald-300">
+      )}
+
+      {/* Card 2: CMD Terminal Window */}
+      {stage !== 'closed' && stage !== 'cascade_running' && (
+        <div className="overflow-hidden rounded-md border border-emerald-500/40 bg-[#04070a] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-emerald-500/30 bg-[#0b1319] px-4 py-2.5">
+            <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
               <Terminal className="h-4 w-4" />
-              <span>CMD.EXE // АРМ-04 «ГОРИЗОНТ» — МОДУЛЬ ДЕШИФРОВКИ ДОКУМЕНТОВ</span>
+              <span>
+                {counterTraceOnly
+                  ? 'КОНСОЛЬ КОНТР-ПЕЛЕНГАЦИИ S.T.A.G. [ANTI-TRACE]'
+                  : 'АВАРИЙНАЯ КОНСОЛЬ ВЗЛОМА // HORIZON_CMD.EXE'}
+              </span>
             </div>
             <button
-              onClick={() => setStage('closed')}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+              type="button"
+              onClick={() => {
+                if (counterTraceOnly && onCloseCounterTrace) {
+                  onCloseCounterTrace();
+                } else {
+                  setStage('closed');
+                }
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-slate-800/70 px-2 py-1 font-mono-tech text-[10px] text-slate-300 hover:text-white"
             >
               <ArrowLeft className="h-3 w-3" />
-              <span>Отмена</span>
+              <span>Назад</span>
             </button>
           </div>
 
-          <div className="p-5 sm:p-6">
-            {/* Step 1: USB Flash Drive Code */}
+          <div className="p-5 font-mono-tech text-xs">
+            {/* Step 1: USB Key */}
             {stage === 'usb' && (
-              <div className="mx-auto max-w-md py-4">
-                <div className="mb-3 flex items-center gap-2 font-mono-tech text-xs text-emerald-400 uppercase">
-                  <Usb className="h-4 w-4" />
-                  <span>ШАГ 1 // ПОДКЛЮЧЕНИЕ ФЛЕШ-НАКОПИТЕЛЯ</span>
-                </div>
-                <p className="mb-4 text-sm text-slate-300">
-                  Вставьте служебную флешку в терминал и введите цифровой код с корпуса носителя:
-                </p>
-                <form onSubmit={handleUsbSubmit} className="space-y-3">
-                  <input
-                    type="text"
-                    value={usbInput}
-                    onChange={(e) => {
-                      setUsbInput(e.target.value);
-                      setCmdError('');
-                    }}
-                    placeholder="Код с флешки (4 цифры)..."
-                    autoFocus
-                    className="font-mono-tech w-full rounded border border-emerald-500/40 bg-black px-4 py-3 text-center text-lg tracking-[0.35em] text-emerald-300 placeholder:tracking-normal placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none"
-                  />
-                  {cmdError && (
-                    <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 font-mono-tech text-xs text-red-300">
-                      {cmdError}
+              <form onSubmit={handleUsbSubmit} className="space-y-4">
+                <div className="flex items-start gap-3 rounded border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-200">
+                  <Usb className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                  <div>
+                    <div className="font-bold uppercase">
+                      Требуется аппаратный USB-токен взлома
                     </div>
-                  )}
-                  <button
-                    type="submit"
-                    className="w-full cursor-pointer rounded bg-emerald-600 py-2.5 font-mono-tech text-xs font-bold tracking-widest text-white uppercase hover:bg-emerald-500"
-                  >
-                    Смонтировать флешку
-                  </button>
-                </form>
-              </div>
+                    <div className="mt-1 text-[11px] text-amber-100/80">
+                      Введите 4-значный серийный номер флеш-накопителя для монтирования консоли.
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] text-slate-400 uppercase">
+                    Номер флешки (USB ID):
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={usbInput}
+                      onChange={(e) => {
+                        setUsbInput(e.target.value);
+                        if (cmdError) setCmdError('');
+                      }}
+                      placeholder="Например: 0000"
+                      maxLength={8}
+                      autoFocus
+                      className="flex-1 rounded border border-slate-700 bg-black px-3.5 py-2.5 text-sm tracking-[0.25em] text-emerald-300 placeholder:tracking-normal placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="cursor-pointer rounded bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white uppercase hover:bg-emerald-500"
+                    >
+                      Подключить
+                    </button>
+                  </div>
+                </div>
+
+                {cmdError && (
+                  <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+                    {cmdError}
+                  </div>
+                )}
+              </form>
             )}
 
-            {/* Terminal Log Console (all active hacking stages except USB/win/fail) */}
-            {stage !== 'usb' && stage !== 'hack_win' && stage !== 'hack_fail' && (
+            {/* Terminal Log Stream */}
+            {stage !== 'usb' && (
               <div className="space-y-4">
-                <div className="max-h-56 space-y-1.5 overflow-y-auto rounded border border-emerald-900/60 bg-black/85 p-4 font-mono-tech text-xs">
-                  {cmdLogs.map((line, i) => {
-                    const isErr =
-                      line.includes('ОШИБКА') ||
-                      line.includes('ERROR') ||
-                      line.includes('ЛОВУШКА');
-                    const isWarn = line.includes('WARN') || line.includes('WAIT') || line.includes('ACTION');
-                    const isRoot = line.includes('ROOT ACCESS');
-                    return (
-                      <div
-                        key={i}
-                        className={
-                          isErr
-                            ? 'font-bold text-red-400'
-                            : isRoot
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded border border-slate-800 bg-black/80 p-3 text-[11px] leading-relaxed text-emerald-300/90">
+                  {cmdLogs.map((line, i) => (
+                    <div
+                      key={i}
+                      className={
+                        line.startsWith('[WARN]') || line.startsWith('ОТКАЗ')
+                          ? 'text-amber-300'
+                          : line.startsWith('[ERR]')
+                            ? 'text-red-400'
+                            : line.startsWith('[OK]')
                               ? 'font-bold text-emerald-300'
-                              : isWarn
-                                ? 'text-amber-300'
-                                : 'text-emerald-300/90'
-                        }
-                      >
-                        {line}
-                      </div>
-                    );
-                  })}
+                              : ''
+                      }
+                    >
+                      {line}
+                    </div>
+                  ))}
                 </div>
 
-                {/* Step 2: Type /unlock */}
+                {/* Step 2: /unlock */}
                 {stage === 'cmd_unlock' && (
                   <form onSubmit={handleCmdUnlockSubmit} className="space-y-2.5">
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <div className="flex flex-1 items-center gap-2 rounded border border-emerald-500/50 bg-black px-3 py-2.5 font-mono-tech text-sm text-emerald-300">
-                        <span className="text-emerald-500">&gt;</span>
-                        <input
-                          type="text"
-                          value={cmdInput}
-                          onChange={(e) => {
-                            setCmdInput(e.target.value);
-                            setCmdError('');
-                          }}
-                          placeholder="Введите команду /unlock"
-                          autoFocus
-                          className="w-full bg-transparent text-emerald-200 placeholder:text-slate-600 focus:outline-none"
-                        />
-                      </div>
+                    <div className="text-[11px] text-amber-300">
+                      Введите команду перехвата (<code>/unlock</code>):
+                    </div>
+                    <div className="flex gap-2">
+                      <span className="flex items-center rounded border border-slate-800 bg-black px-2.5 text-emerald-400">
+                        &gt;
+                      </span>
+                      <input
+                        type="text"
+                        value={cmdInput}
+                        onChange={(e) => {
+                          setCmdInput(e.target.value);
+                          if (cmdError) setCmdError('');
+                        }}
+                        placeholder="/unlock"
+                        autoFocus
+                        className="flex-1 rounded border border-slate-700 bg-black px-3 py-2 text-xs text-emerald-300 focus:border-emerald-500 focus:outline-none"
+                      />
                       <button
                         type="submit"
-                        className="cursor-pointer rounded bg-emerald-600 px-5 py-2.5 font-mono-tech text-xs font-bold tracking-wider text-white uppercase hover:bg-emerald-500"
+                        className="cursor-pointer rounded bg-emerald-600 px-4 py-2 text-xs font-bold text-white uppercase hover:bg-emerald-500"
                       >
-                        Выполнить
+                        Ввод
                       </button>
                     </div>
-                    {cmdError && (
-                      <div className="font-mono-tech text-xs text-red-400">{cmdError}</div>
-                    )}
+                    {cmdError && <div className="text-[11px] text-red-400">{cmdError}</div>}
                   </form>
                 )}
 
                 {/* Step 3: Director Name */}
                 {stage === 'cmd_director' && (
                   <form onSubmit={handleDirectorSubmit} className="space-y-2.5">
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <div className="flex flex-1 items-center gap-2 rounded border border-emerald-500/50 bg-black px-3 py-2.5 font-mono-tech text-sm text-emerald-300">
-                        <span className="text-emerald-500">Д-01&gt;</span>
-                        <input
-                          type="text"
-                          value={directorInput}
-                          onChange={(e) => {
-                            setDirectorInput(e.target.value);
-                            setCmdError('');
-                          }}
-                          placeholder="Введите полное имя директора..."
-                          autoFocus
-                          className="w-full bg-transparent text-emerald-200 placeholder:text-slate-600 focus:outline-none"
-                        />
-                      </div>
+                    <div className="text-[11px] text-amber-300">
+                      Идентификация владельца комплекса — введите полное ФИО директора базы:
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={directorInput}
+                        onChange={(e) => {
+                          setDirectorInput(e.target.value);
+                          if (cmdError) setCmdError('');
+                        }}
+                        placeholder="Фамилия Имя Отчество"
+                        autoFocus
+                        className="flex-1 rounded border border-slate-700 bg-black px-3 py-2 text-xs text-emerald-300 focus:border-emerald-500 focus:outline-none"
+                      />
                       <button
                         type="submit"
-                        className="cursor-pointer rounded bg-emerald-600 px-5 py-2.5 font-mono-tech text-xs font-bold tracking-wider text-white uppercase hover:bg-emerald-500"
+                        className="cursor-pointer rounded bg-emerald-600 px-4 py-2 text-xs font-bold text-white uppercase hover:bg-emerald-500"
                       >
-                        Подтвердить
+                        Подписать
                       </button>
                     </div>
-                    {cmdError && (
-                      <div className="font-mono-tech text-xs text-red-400">{cmdError}</div>
-                    )}
+                    {cmdError && <div className="text-[11px] text-red-400">{cmdError}</div>}
                   </form>
                 )}
 
-                {/* Progress Bar during active cyber stages */}
-                {(stage === 'hacking_dump' ||
-                  stage === 'firewall_nodes' ||
-                  stage === 'signal_sync' ||
-                  stage === 'root_inject') && (
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between font-mono-tech text-[11px] text-emerald-400">
-                      <span className="flex items-center gap-1.5">
-                        <Cpu className="h-3.5 w-3.5 animate-spin" />
+                {/* Step 4: Hacking Dump & Root Inject Progress */}
+                {(stage === 'hacking_dump' || stage === 'root_inject') && (
+                  <div className="space-y-3 rounded border border-emerald-500/30 bg-emerald-950/10 p-4">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+                      <span className="flex items-center gap-2">
+                        <Cpu className="h-4 w-4 animate-spin" />
                         <span>
                           {stage === 'hacking_dump'
-                            ? 'СЧИТЫВАНИЕ ДАМПА ПАМЯТИ...'
-                            : stage === 'firewall_nodes'
-                              ? 'ОЖИДАНИЕ ВЫБОРА ПОРТА ОБХОДА...'
-                              : stage === 'signal_sync'
-                                ? 'ПЕРЕХВАТ КРИПТО-ПАКЕТОВ...'
-                                : 'ИНЪЕКЦИЯ ROOT-ТОКЕНА...'}
+                            ? 'ДАМП ПАМЯТИ S.T.A.G. // СКАНИРОВАНИЕ БАРЬЕРОВ...'
+                            : 'ИНЪЕКЦИЯ ROOT-ТОКЕНА И ЗАЧИСТКА ЛОГОВ...'}
                         </span>
                       </span>
                       <span>{hackProgress}%</span>
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded border border-emerald-500/40 bg-black">
+                    <div className="h-2.5 overflow-hidden rounded bg-black">
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-600 to-cyan-400 transition-all duration-200"
+                        className="h-full bg-emerald-500 transition-all duration-300"
                         style={{ width: `${hackProgress}%` }}
                       />
                     </div>
                   </div>
                 )}
 
-                {/* Stage: Firewall Clean Node Selection */}
-                {stage === 'firewall_nodes' && (
-                  <div className="space-y-3 rounded border border-amber-500/40 bg-[#08100d] p-4">
-                    <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-amber-300 uppercase">
-                      <ShieldAlert className="h-4 w-4 text-amber-400" />
-                      <span>ОБХОД БРАНДМАУЭРА S.T.A.G. — ВЫБЕРИТЕ ЧИСТЫЙ КАНАЛ (CRC: OK)</span>
+                {/* Step 5: Cascade Mode Selector */}
+                {stage === 'cascade_select' && (
+                  <div className="space-y-3 rounded border border-emerald-500/35 bg-[#060c11] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold text-emerald-300 uppercase">
+                        <Zap className="h-4 w-4" />
+                        <span>Выберите протокол каскадного взлома</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400">
+                        Текущий розыск S.T.A.G.:{' '}
+                        <strong
+                          className={
+                            currentTrace.percent >= 50 ? 'text-red-400' : 'text-emerald-300'
+                          }
+                        >
+                          {currentTrace.percent}%
+                        </strong>
+                      </span>
                     </div>
 
-                    {nodeTrapMsg && (
-                      <div className="animate-shake rounded border border-red-500/60 bg-red-950/60 px-3 py-2 font-mono-tech text-xs text-red-200">
-                        {nodeTrapMsg}
-                      </div>
-                    )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => startCascade(3)}
+                        className="group cursor-pointer rounded border border-emerald-500/50 bg-emerald-500/10 p-4 text-left transition-all hover:bg-emerald-500/20"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-emerald-300 uppercase">
+                            [1] Стандартный каскад (3 игры)
+                          </span>
+                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-200">
+                            ~3–5 МИН
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-slate-300">
+                          3 случайных крипто-протокола подряд.{' '}
+                          {counterTraceOnly
+                            ? 'При прохождении без единого сбоя снижает розыск S.T.A.G. на −25%.'
+                            : 'Открывает секретные документы. При прохождении без сбоев — бонус −25% к розыску S.T.A.G.'}
+                        </p>
+                      </button>
 
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {portNodes.map((node) => (
-                        <button
-                          key={node.id}
-                          type="button"
-                          onClick={() => handleSelectPortNode(node)}
-                          className="group cursor-pointer rounded border border-slate-700 bg-black/70 p-3 text-left font-mono-tech transition-all hover:border-emerald-400 hover:bg-emerald-950/30"
-                        >
-                          <div className="flex items-center justify-between text-xs font-bold">
-                            <span className="text-emerald-300">{node.port}</span>
-                            <span className="text-[10px] text-slate-400">{node.latency}</span>
-                          </div>
-                          <div className="mt-1 text-[11px] text-slate-300">
-                            ПРОТОКОЛ: {node.protocol}
-                          </div>
-                          <div
-                            className={`mt-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                              node.isClean
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-red-500/15 text-red-300'
-                            }`}
-                          >
-                            {node.signature}
-                          </div>
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={() => startCascade(6)}
+                        className="group cursor-pointer rounded border border-cyan-500/50 bg-cyan-500/10 p-4 text-left transition-all hover:bg-cyan-500/20"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-cyan-300 uppercase">
+                            [2] Операция «Призрак» (Все 6 игр)
+                          </span>
+                          <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] text-cyan-200">
+                            ~8–12 МИН
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-slate-300">
+                          Полная серия из всех 6 испытаний: Матрица, Плата, Био-сапёр, Дешифратор,
+                          Осциллограф и Радиошифр. Снижает розыск S.T.A.G. до{' '}
+                          <strong className="text-cyan-200">−50%</strong> + открывает достижение!
+                        </p>
+                      </button>
+                    </div>
+
+                    <div className="rounded border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[10px] text-amber-200">
+                      ВНИМАНИЕ (RP-ставки): Каждый провал отдельной мини-игры немедленно фиксируется
+                      как тревога и добавляет <strong>+25%</strong> к шкале пеленгации S.T.A.G.
                     </div>
                   </div>
                 )}
 
-                {/* Stage: Signal Frequency Sync */}
-                {stage === 'signal_sync' && (
-                  <div
-                    className={`space-y-4 rounded border p-4 transition-colors ${
-                      flashHit === 'ok'
-                        ? 'border-emerald-400 bg-emerald-950/40'
-                        : flashHit === 'miss'
-                          ? 'animate-shake border-red-500 bg-red-950/40'
-                          : 'border-cyan-500/40 bg-[#060d12]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech text-xs">
-                      <div className="flex items-center gap-2 font-bold text-cyan-300 uppercase">
-                        <Radio className="h-4 w-4 animate-pulse" />
-                        <span>СИНХРОНИЗАЦИЯ ЧАСТОТЫ ДЕШИФРОВКИ</span>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-emerald-300">
-                          ПАКЕТЫ: <strong>{captures}</strong> / {TARGET_CAPTURES}
-                        </span>
-                        <span className="text-red-300">
-                          СБОИ: <strong>{misses}</strong> / {MAX_MISSES}
-                        </span>
-                        <span
-                          className={`font-bold ${
-                            timeLeft <= 6 ? 'text-red-400' : 'text-amber-300'
-                          }`}
-                        >
-                          {timeLeft.toFixed(1)}с
-                        </span>
-                      </div>
+                {/* Step 6: Win Screen */}
+                {stage === 'hack_win' && (
+                  <div className="space-y-4 rounded border border-emerald-500/50 bg-emerald-950/20 p-5 text-center">
+                    <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
+                    <div className="text-base font-bold text-emerald-300 uppercase">
+                      {counterTraceOnly
+                        ? 'ОПЕРАЦИЯ КОНТР-ПЕЛЕНГАЦИИ ЗАВЕРШЕНА'
+                        : 'ВЗЛОМ ЗАВЕРШЁН — ДОСТУП К ДОКУМЕНТАМ ПОЛУЧЕН'}
                     </div>
-
-                    <p className="text-xs text-slate-300">
-                      Нажимайте кнопку <strong className="text-emerald-300">«Перехватить кадр»</strong>{' '}
-                      (или клавишу <kbd className="rounded border border-slate-700 bg-black px-1.5 py-0.5 text-[10px]">ПРОБЕЛ</kbd>), когда бегущий маркер окажется в{' '}
-                      <strong className="text-emerald-300">зелёном секторе</strong>.
-                    </p>
-
-                    {/* Signal Track */}
-                    <div className="relative h-12 w-full overflow-hidden rounded border border-slate-700 bg-black">
-                      {/* Green Capture Zone */}
-                      <div
-                        style={{
-                          left: `${zMin}%`,
-                          width: `${zMax - zMin}%`,
-                        }}
-                        className="absolute inset-y-0 border-x-2 border-emerald-400 bg-emerald-500/25 shadow-[inset_0_0_18px_rgba(16,185,129,0.4)]"
-                      />
-                      {/* Moving Pulse Cursor */}
-                      <div
-                        style={{ left: `${cursorPos}%` }}
-                        className={`absolute inset-y-1 w-2 -translate-x-1/2 rounded-full transition-colors ${
-                          activeSignalStatus
-                            ? 'bg-emerald-300 shadow-[0_0_14px_#34d399]'
-                            : 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
-                        }`}
-                      />
-                    </div>
-
+                    {lastResult && (
+                      <div className="flex flex-wrap justify-center gap-2 text-[11px]">
+                        <span className="rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-slate-300">
+                          Этапов пройдено: <strong>{lastResult.stagesCount}</strong>
+                        </span>
+                        <span className="rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-slate-300">
+                          Время: <strong>{lastResult.elapsedSec} сек</strong>
+                        </span>
+                        <span className="rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-slate-300">
+                          Сбоев: <strong>{lastResult.failsInRun}</strong>
+                        </span>
+                        {maskingDropPct > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/20 px-2.5 py-1 font-bold text-emerald-200">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>Розыск S.T.A.G. снижен на −{maskingDropPct}%</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
-                      onClick={handleCapturePulse}
-                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded bg-cyan-600 py-3 font-mono-tech text-xs font-bold tracking-widest text-slate-950 uppercase transition-colors hover:bg-cyan-500 active:scale-[0.99]"
+                      onClick={() => {
+                        tapeSynth.playClick(780);
+                        if (counterTraceOnly && onCloseCounterTrace) {
+                          onCloseCounterTrace();
+                        } else {
+                          onUnlock();
+                        }
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white uppercase hover:bg-emerald-500"
                     >
-                      <Zap className="h-4 w-4" />
-                      <span>Перехватить кадр ({captures}/{TARGET_CAPTURES})</span>
+                      <span>
+                        {counterTraceOnly ? 'Вернуться в документы' : 'Открыть секретные документы'}
+                      </span>
                     </button>
                   </div>
                 )}
               </div>
             )}
-
-            {/* Win Screen */}
-            {stage === 'hack_win' && (
-              <div className="rounded border border-emerald-500/50 bg-emerald-950/35 p-6 text-center">
-                <CheckCircle2 className="mx-auto mb-2 h-11 w-11 text-emerald-400" />
-                <div className="font-display text-2xl font-bold text-white uppercase">
-                  ROOT-ДОСТУП ПОЛУЧЕН — ШИФР СНЯТ!
-                </div>
-                <p className="mt-1.5 font-mono-tech text-xs text-emerald-300">
-                  Обход брандмауэра и перехват {TARGET_CAPTURES} крипто-пакетов завершены успешно.
-                </p>
-                <button
-                  onClick={async () => {
-                    await verifyUnlock({
-                      scope: 'docs_cmd',
-                      targetId: 'docs',
-                      enteredPassword: 'CMD_EXPLOIT_BYPASS',
-                      logTargetKey: 'DOCS (CMD + ВЗЛОМ)',
-                    });
-                    tapeSynth.playClick(820);
-                    onUnlock();
-                  }}
-                  className="mt-5 cursor-pointer rounded bg-emerald-600 px-6 py-2.5 font-mono-tech text-xs font-bold tracking-widest text-white uppercase hover:bg-emerald-500"
-                >
-                  Открыть документы
-                </button>
-              </div>
-            )}
-
-            {/* Fail Screen */}
-            {stage === 'hack_fail' && (
-              <div className="rounded border border-red-500/50 bg-red-950/35 p-6 text-center">
-                <ShieldAlert className="mx-auto mb-2 h-11 w-11 text-red-400" />
-                <div className="font-display text-2xl font-bold text-red-200 uppercase">
-                  СБОЙ ПЕРЕХВАТА — КАНАЛ ЗАБЛОКИРОВАН
-                </div>
-                <p className="mt-1.5 font-mono-tech text-xs text-red-300">
-                  Синхронизация сорвана (пакетов: {captures}/{TARGET_CAPTURES}, сбоев: {misses}/
-                  {MAX_MISSES}).
-                </p>
-                <div className="mx-auto mt-3 max-w-md rounded border border-red-500/60 bg-black/50 px-3 py-2.5 font-mono-tech text-[11px] text-red-200">
-                  {(() => {
-                    const tr = getStagTraceInfo(
-                      Boolean(profile?.hackerFlag),
-                      profile?.hackerAttempts ?? 1,
-                      profile?.lastHackerAt
-                    );
-                    return (
-                      <>
-                        <div>
-                          [S.T.A.G. ALERT] Сигнатура взлома перехвачена! Метка{' '}
-                          <strong>«ВЗЛОМЩИК»</strong> активна.
-                        </div>
-                        <div className="mt-1 font-bold text-amber-300">
-                          Пеленг вашего местоположения: {tr.percent}%{' '}
-                          {tr.isDispatched
-                            ? '— 100%! Отряд S.T.A.G. на сервере выдвинулся за вами!'
-                            : `(на 100% отряд S.T.A.G. придёт за вами; спад −25% через ${tr.countdownText})`}
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-                <button
-                  onClick={() => {
-                    setPortNodes(generatePortNodes());
-                    setNodeTrapMsg('');
-                    setStage('firewall_nodes');
-                  }}
-                  className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded bg-red-600 px-6 py-2.5 font-mono-tech text-xs font-bold tracking-widest text-white uppercase hover:bg-red-500"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Повторить обход защиты</span>
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      {/* Optional Demo Sticky Note (hidden when showDemoStickyNote = false) */}
-      {TERMINAL_CONFIG.showDemoStickyNote && (
-        <div className="mx-auto max-w-xl rounded border border-amber-400/30 bg-amber-400/10 p-3 font-mono-tech text-[11px] text-amber-200/90">
-          <div className="font-bold text-amber-300">
-            [ТЕСТОВАЯ ПОДСКАЗКА — скрывается через showDemoStickyNote: false]
-          </div>
-          <div className="mt-1">
-            Пароль администратора: <span className="font-bold text-white">456456Aaa</span> · Код
-            флешки (CMD): <span className="font-bold text-white">4412</span> · Команда:{' '}
-            <span className="font-bold text-white">/unlock</span> · Директор:{' '}
-            <span className="font-bold text-white">Леонид Петрович Громов</span>
-          </div>
-        </div>
+      {/* Active Multi-Game Cascade Runner */}
+      {stage === 'cascade_running' && (
+        <HackCascadeRunner
+          title={
+            isGhostMode
+              ? 'CMD // ОПЕРАЦИЯ «ПРИЗРАК» (6 ПРОТОКОЛОВ)'
+              : 'CMD // КАСКАДНЫЙ ВЗЛОМ S.T.A.G. (3 ПРОТОКОЛА)'
+          }
+          subtitle={
+            counterTraceOnly
+              ? 'Зачистка цифровых следов и подавление пеленгации S.T.A.G.'
+              : 'Последовательный взлом подсистем защиты тома DOCUMENTS'
+          }
+          gameIds={selectedGameIds}
+          onStageFail={(reason) => {
+            void flagCmdHackerFail(reason);
+          }}
+          onComplete={handleCascadeComplete}
+          onAbort={() => {
+            tapeSynth.playClick(420);
+            setStage('cascade_select');
+          }}
+        />
       )}
     </div>
   );
 }
+
+// Вспомогательная кнопка повторного сброса для случаев с внешним вызовом
+export { RotateCcw };

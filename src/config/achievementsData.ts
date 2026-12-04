@@ -1,5 +1,5 @@
 import { ISLAND_FACTIONS, ISLAND_STASHES } from './islandFactionsData';
-import { PersistedUnlockState } from '../services/playerAuthService';
+import { getHackCascadeStats, PersistedUnlockState } from '../services/playerAuthService';
 
 export type AchievementTier = 'common' | 'rare' | 'epic' | 'legendary' | 'funny';
 
@@ -288,6 +288,37 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       c.unlockedState.docs &&
       c.unlockedState.island &&
       c.unlockedState.stashes,
+  },
+  {
+    id: 'ach-cmd-cascade',
+    title: 'Цифровой диверсант',
+    description: 'Вскрыл закрытый сектор или документы через многоэтапный каскад мини-игр CMD.',
+    codeHint: 'Каскадный взлом CMD',
+    tier: 'rare',
+    points: 35,
+    icon: '🧩',
+    isUnlocked: (c) =>
+      c.unlockedState.docsVia === 'cmd' || getHackCascadeStats().cascadesCompleted >= 1,
+  },
+  {
+    id: 'ach-cmd-masking',
+    title: 'Холодный след',
+    description: 'Прошёл каскад взлома без единого сбоя, снизив пеленгацию S.T.A.G.',
+    codeHint: 'Безупречный взлом (0 сбоев)',
+    tier: 'epic',
+    points: 60,
+    icon: '🕶️',
+    isUnlocked: () => getHackCascadeStats().cleanMaskings >= 1,
+  },
+  {
+    id: 'ach-cmd-ghost',
+    title: 'Призрак в сети S.T.A.G.',
+    description: 'Прошёл полную операцию «Призрак» — все 6 крипто-протоколов подряд!',
+    codeHint: 'Операция «Призрак» (6/6)',
+    tier: 'legendary',
+    points: 100,
+    icon: '👾',
+    isUnlocked: () => getHackCascadeStats().ghostCompleted >= 1,
   },
   {
     id: 'ach-legend',

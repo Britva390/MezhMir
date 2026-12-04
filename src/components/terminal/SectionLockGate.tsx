@@ -1,7 +1,19 @@
 import { useState } from 'react';
-import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, StickyNote } from 'lucide-react';
+import {
+  Lock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ShieldAlert,
+  StickyNote,
+  Terminal,
+  ShieldCheck,
+} from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { tapeSynth } from '../../utils/tapeSynth';
+import { CascadeCompleteResult, HackCascadeRunner } from './games/HackCascadeRunner';
+import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
 
 interface SectionLockGateProps {
   title: string;
@@ -14,6 +26,12 @@ interface SectionLockGateProps {
   onUnlock: () => void;
 }
 
+function pickSectionGames(count: number): HackGameId[] {
+  return HACK_GAMES_CATALOG.map((g) => g.id)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, count);
+}
+
 export function SectionLockGate({
   title,
   subtitle,
@@ -24,12 +42,16 @@ export function SectionLockGate({
   hintCode,
   onUnlock,
 }: SectionLockGateProps) {
-  const { verifyUnlock } = usePlayerAuth();
+  const { verifyUnlock, flagCmdHackerFail, unlockSectionByHack } = usePlayerAuth();
   const [input, setInput] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [shaking, setShaking] = useState(false);
   const [checking, setChecking] = useState(false);
+
+  const [hackMode, setHackMode] = useState(false);
+  const [hackGames, setHackGames] = useState<HackGameId[]>([]);
+  const stageCount = sectionKey === 'special' ? 4 : 3;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,6 +82,41 @@ export function SectionLockGate({
       setChecking(false);
     }
   };
+
+  const startSectionHack = () => {
+    tapeSynth.playTabSwitch();
+    setHackGames(pickSectionGames(stageCount));
+    setHackMode(true);
+  };
+
+  const handleCascadeComplete = async (res: CascadeCompleteResult) => {
+    await unlockSectionByHack(sectionKey, {
+      perfect: res.perfect,
+      isGhost: false,
+    });
+    setHackMode(false);
+    onUnlock();
+  };
+
+  if (hackMode) {
+    return (
+      <div className="mx-auto my-4 max-w-4xl">
+        <HackCascadeRunner
+          title={`CMD // ВЗЛОМ СЕКТОРА: ${title.toUpperCase()} (${stageCount} ПРОТОКОЛА)`}
+          subtitle={`Обход криптозащиты ${badge}. Чистое прохождение снижает розыск S.T.A.G. на −25%.`}
+          gameIds={hackGames}
+          onStageFail={(reason) => {
+            void flagCmdHackerFail(`[${sectionKey.toUpperCase()}] ${reason}`);
+          }}
+          onComplete={handleCascadeComplete}
+          onAbort={() => {
+            tapeSynth.playClick(420);
+            setHackMode(false);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -122,6 +179,32 @@ export function SectionLockGate({
           <span>{checking ? 'ПРОВЕРКА...' : 'Разблокировать раздел'}</span>
         </button>
       </form>
+
+      {/* Emergency Multi-Game Hack Option */}
+      <div className="mt-5 border-t border-slate-800 pt-4">
+        <div className="mb-2 flex items-center justify-between font-mono-tech text-[10px]">
+          <span className="font-bold text-amber-400 uppercase">
+            Нет пароля? Аварийный взлом ({stageCount} задачи)
+          </span>
+          <span className="inline-flex items-center gap-1 text-emerald-300">
+            <ShieldCheck className="h-3 w-3" />
+            −25% S.T.A.G. при 0 сбоев
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={startSectionHack}
+          className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-amber-500/45 bg-amber-500/10 px-4 py-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase transition-colors hover:bg-amber-500/20"
+        >
+          <Terminal className="h-4 w-4" />
+          <span>Запустить каскадный взлом ({stageCount} протокола)</span>
+        </button>
+
+        <p className="mt-1.5 text-center font-mono-tech text-[10px] text-slate-500">
+          Внимание: сбой на любой из {stageCount} игр повышает пеленгацию S.T.A.G. (+25%).
+        </p>
+      </div>
 
       {TERMINAL_CONFIG.showDemoStickyNote && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-100/85">
