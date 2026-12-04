@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Search,
   User,
@@ -71,6 +71,7 @@ export function PeopleModule({
 }: PeopleModuleProps) {
   const [query, setQuery] = useState('');
   const [staffFilter, setStaffFilter] = useState<'all' | 'scientist' | 'guard'>('all');
+  const detailRef = useRef<HTMLDivElement | null>(null);
 
   const categoryPeople = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -239,7 +240,7 @@ export function PeopleModule({
                 )}
               </div>
 
-              <div className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
+              <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1 lg:max-h-[640px]">
                 {categoryPeople.length === 0 ? (
                   <div className="rounded border border-slate-800 bg-[#0a0f14] p-6 text-center font-mono-tech text-xs text-slate-500">
                     По запросу ничего не найдено.
@@ -251,7 +252,17 @@ export function PeopleModule({
                     return (
                       <button
                         key={person.id}
-                        onClick={() => onSelectPerson(person.id)}
+                        onClick={() => {
+                          onSelectPerson(person.id);
+                          if (window.innerWidth < 1024) {
+                            setTimeout(() => {
+                              detailRef.current?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start',
+                              });
+                            }, 50);
+                          }
+                        }}
                         className={`flex w-full cursor-pointer items-center gap-3.5 rounded border p-3 text-left transition-all ${
                           selected
                             ? 'border-emerald-500/60 bg-emerald-500/10'
@@ -301,7 +312,10 @@ export function PeopleModule({
 
             {/* Right Dossier View */}
             {activePerson && (
-              <div className="rounded border border-slate-800 bg-[#0a0f14] p-5 sm:p-6 lg:col-span-7">
+              <div
+                ref={detailRef}
+                className="scroll-mt-28 rounded border border-slate-800 bg-[#0a0f14] p-4 sm:p-6 lg:col-span-7"
+              >
                 <div className="flex flex-col gap-5 border-b border-slate-800 pb-5 sm:flex-row">
                   <div className="relative h-44 w-full shrink-0 overflow-hidden rounded border border-slate-700 bg-black sm:h-48 sm:w-40">
                     {activePerson.photo ? (

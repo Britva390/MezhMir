@@ -29,6 +29,8 @@ export function IslandMapView({
   const scaleRef = useRef(1);
   const offsetRef = useRef({ x: 0, y: 0 });
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; scale: number } | null>(null);
   const dragStartRef = useRef<{
     clientX: number;
     clientY: number;
@@ -103,7 +105,6 @@ export function IslandMapView({
     setOffset({ x: 0, y: 0 });
   }, []);
 
-  // Native wheel listener with passive: false so mouse wheel zooms map instead of scrolling page
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -118,7 +119,6 @@ export function IslandMapView({
     return () => el.removeEventListener('wheel', handleWheel);
   }, [applyZoom, isFullscreen]);
 
-  // Close fullscreen with Escape
   useEffect(() => {
     if (!isFullscreen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -129,40 +129,90 @@ export function IslandMapView({
   }, [isFullscreen]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setIsDragging(true);
-    dragStartRef.current = {
-      clientX: e.clientX,
-      clientY: e.clientY,
-      origX: offsetRef.current.x,
-      origY: offsetRef.current.y,
-    };
-  };
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !dragStartRef.current || scaleRef.current <= 1) return;
-    const dx = e.clientX - dragStartRef.current.clientX;
-    const dy = e.clientY - dragStartRef.current.clientY;
-    const clamped = clampOffset(
-      dragStartRef.current.origX + dx,
-      dragStartRef.current.origY + dy,
-      scaleRef.current
-    );
-    offsetRef.current = clamped;
-    setOffset(clamped);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDragging) {
+    if (activePointersRef.current.size === 2) {
+      // Начало щипка двумя пальцами
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStartRef.current = { dist, scale: scaleRef.current };
+      dragStartRef.current = null;
+      setIsDragging(true);
       try {
-        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch {
         // ignore
       }
+      return;
     }
-    setIsDragging(false);
-    dragStartRef.current = null;
+
+    if (activePointersRef.current.size === 1 && scaleRef.current > 1) {
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      setIsDragging(true);
+      dragStartRef.current = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (pinchStartRef.current.dist > 10) {
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        const targetScale =
+          pinchStartRef.current.scale * (dist / pinchStartRef.current.dist);
+        applyZoom(targetScale, midX, midY);
+      }
+      return;
+    }
+
+    if (
+      activePointersRef.current.size === 1 &&
+      isDragging &&
+      dragStartRef.current &&
+      scaleRef.current > 1
+    ) {
+      const dx = e.clientX - dragStartRef.current.clientX;
+      const dy = e.clientY - dragStartRef.current.clientY;
+      const clamped = clampOffset(
+        dragStartRef.current.origX + dx,
+        dragStartRef.current.origY + dy,
+        scaleRef.current
+      );
+      offsetRef.current = clamped;
+      setOffset(clamped);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      setIsDragging(false);
+      dragStartRef.current = null;
+    }
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -182,25 +232,25 @@ export function IslandMapView({
       }
     >
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-black/60 px-3.5 py-2.5">
-        <div className="font-mono-tech flex items-center gap-2 text-xs font-semibold text-emerald-300">
-          <MapPin className="h-3.5 w-3.5 text-emerald-400" />
-          <span>{subtitle}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-black/60 px-3 py-2.5 sm:px-3.5">
+        <div className="font-mono-tech flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300 sm:text-xs">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          <span className="truncate">{subtitle}</span>
         </div>
 
-        {/* Zoom Controls */}
+        {/* Zoom Controls (Touch-friendly) */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => applyZoom(scale - ZOOM_STEP)}
             disabled={scale <= MIN_SCALE}
             title="Отдалить"
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-slate-700 bg-[#0b1117] text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-slate-700 bg-[#0b1117] text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
 
-          <span className="font-mono-tech min-w-[54px] rounded border border-slate-800 bg-black/60 px-2 py-1 text-center text-[11px] font-bold text-emerald-300">
+          <span className="font-mono-tech min-w-[50px] rounded border border-slate-800 bg-black/60 px-1.5 py-1 text-center text-[11px] font-bold text-emerald-300">
             {Math.round(scale * 100)}%
           </span>
 
@@ -209,7 +259,7 @@ export function IslandMapView({
             onClick={() => applyZoom(scale + ZOOM_STEP)}
             disabled={scale >= MAX_SCALE}
             title="Приблизить"
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-slate-700 bg-[#0b1117] text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-slate-700 bg-[#0b1117] text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -219,7 +269,7 @@ export function IslandMapView({
             onClick={resetView}
             disabled={scale === 1 && offset.x === 0 && offset.y === 0}
             title="Сбросить масштаб (100%)"
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-slate-700 bg-[#0b1117] px-2 font-mono-tech text-[10px] text-slate-300 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded border border-slate-700 bg-[#0b1117] px-2 font-mono-tech text-[10px] text-slate-300 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7"
           >
             <RotateCcw className="h-3 w-3" />
             <span>1:1</span>
@@ -232,7 +282,7 @@ export function IslandMapView({
               setIsFullscreen((v) => !v);
             }}
             title={fullscreenMode ? 'Свернуть карту' : 'Развернуть карту на весь экран'}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 font-mono-tech text-[10px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 font-mono-tech text-[10px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20 sm:h-7"
           >
             {fullscreenMode ? (
               <>
@@ -242,7 +292,8 @@ export function IslandMapView({
             ) : (
               <>
                 <Maximize2 className="h-3 w-3" />
-                <span>На весь экран</span>
+                <span className="hidden sm:inline">На весь экран</span>
+                <span className="sm:hidden">Экран</span>
               </>
             )}
           </button>
@@ -257,9 +308,15 @@ export function IslandMapView({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
-        className={`relative w-full overflow-hidden bg-[#5c789c]/15 select-none touch-none ${
-          fullscreenMode ? 'flex-1' : 'aspect-square max-h-[620px]'
-        } ${scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'}`}
+        className={`relative w-full overflow-hidden bg-[#5c789c]/15 select-none ${
+          fullscreenMode ? 'flex-1 touch-none' : 'aspect-square max-h-[620px]'
+        } ${
+          scale > 1
+            ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`
+            : fullscreenMode
+              ? 'cursor-zoom-in'
+              : 'touch-pan-y cursor-zoom-in'
+        }`}
       >
         <div
           style={{
@@ -278,11 +335,14 @@ export function IslandMapView({
         </div>
 
         {/* Bottom Interactive Hint */}
-        <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-slate-700/80 bg-black/80 px-2.5 py-1 text-[10px] text-slate-300 backdrop-blur-sm">
-            <Move className="h-3 w-3 text-emerald-400" />
-            <span>
+        <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex flex-wrap items-center justify-between gap-2 sm:right-2.5 sm:bottom-2.5 sm:left-2.5">
+          <div className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-slate-700/80 bg-black/80 px-2 py-1 text-[9px] text-slate-300 backdrop-blur-sm sm:px-2.5 sm:text-[10px]">
+            <Move className="h-3 w-3 shrink-0 text-emerald-400" />
+            <span className="hidden sm:inline">
               Колёсико или «+ / −» для приближения • Двойной клик • Зажмите ЛКМ для сдвига
+            </span>
+            <span className="sm:hidden">
+              Щипок двумя пальцами или «+ / −» • Двойной тап
             </span>
           </div>
           {scale > 1 && (
@@ -301,7 +361,7 @@ export function IslandMapView({
         <div className="rounded-md border border-slate-800 bg-[#070b0f] p-8 text-center font-mono-tech text-xs text-slate-400">
           Карта открыта в полноэкранном режиме (нажмите Esc или «Свернуть» для возврата).
         </div>
-        <div className="fixed inset-0 z-50 bg-black/90 p-3 backdrop-blur-sm sm:p-6">
+        <div className="fixed inset-0 z-50 bg-black/95 p-2 backdrop-blur-sm sm:p-6">
           {renderMapFrame(true)}
         </div>
       </>

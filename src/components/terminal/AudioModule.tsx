@@ -56,6 +56,7 @@ export function AudioModule({
   const [muted, setMuted] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const deckRef = useRef<HTMLDivElement | null>(null);
   const synthTimerRef = useRef<number | null>(null);
 
   const hasRealAudio = Boolean(activeLog?.audioUrl?.trim());
@@ -209,13 +210,23 @@ export function AudioModule({
 
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left Playlist */}
-        <div className="max-h-[680px] space-y-2 overflow-y-auto pr-1 lg:col-span-5">
+        <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1 lg:col-span-5 lg:max-h-[680px]">
           {filteredLogs.map((log) => {
             const selected = activeLog?.id === log.id;
             return (
               <button
                 key={log.id}
-                onClick={() => onSelectLog(log.id)}
+                onClick={() => {
+                  onSelectLog(log.id);
+                  if (window.innerWidth < 1024) {
+                    setTimeout(() => {
+                      deckRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                      });
+                    }, 50);
+                  }
+                }}
                 className={`w-full cursor-pointer rounded border p-3.5 text-left transition-all ${
                   selected
                     ? 'border-emerald-500/60 bg-emerald-500/10'
@@ -244,7 +255,10 @@ export function AudioModule({
 
         {/* Right Tape Deck & Transcript */}
         {activeLog && (
-          <div className="rounded border border-slate-800 bg-[#0a0f14] p-5 sm:p-6 lg:col-span-7">
+          <div
+            ref={deckRef}
+            className="scroll-mt-28 rounded border border-slate-800 bg-[#0a0f14] p-4 sm:p-6 lg:col-span-7"
+          >
             {hasRealAudio && (
               <audio
                 ref={audioRef}
