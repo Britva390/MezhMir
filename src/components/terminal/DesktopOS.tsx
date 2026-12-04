@@ -15,6 +15,8 @@ import {
   LogOut,
   User as UserIcon,
   AlertTriangle,
+  Menu,
+  X,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -84,6 +86,7 @@ export function DesktopOS() {
 
   // Локальное временное сворачивание секции на экране без удаления сохранённых паролей в БД
   const [tempCollapsed, setTempCollapsed] = useState<Record<string, boolean>>({});
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -280,27 +283,28 @@ export function DesktopOS() {
 
       {/* Top OS Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#080c10]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded border border-red-500/40 bg-red-500/10 text-red-400">
-              <Biohazard className="h-5 w-5" />
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-red-500/40 bg-red-500/10 text-red-400 sm:h-9 sm:w-9">
+              <Biohazard className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-display text-base font-bold tracking-wider text-white uppercase">
-                  {TERMINAL_CONFIG.workstationName}
+                <span className="font-display truncate text-sm font-bold tracking-wider text-white uppercase sm:text-base">
+                  <span className="sm:hidden">АРМ-04 «ГОРИЗОНТ»</span>
+                  <span className="hidden sm:inline">{TERMINAL_CONFIG.workstationName}</span>
                 </span>
-                <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-emerald-300 sm:inline-block">
+                <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-emerald-300 md:inline-block">
                   S.T.A.G. INDUSTRIES
                 </span>
               </div>
-              <div className="font-mono-tech text-[10px] text-slate-400">
+              <div className="font-mono-tech hidden truncate text-[10px] text-slate-400 sm:block">
                 {TERMINAL_CONFIG.operatorName} · {TERMINAL_CONFIG.sector}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <div className="hidden items-center gap-2 rounded border border-slate-800 bg-black/40 px-3 py-1.5 font-mono-tech text-xs text-slate-300 md:flex">
               <span className="phosphor-dot h-2 w-2 rounded-full bg-emerald-400" />
               <span>{clock}</span>
@@ -308,33 +312,34 @@ export function DesktopOS() {
 
             {profile && (
               <div
-                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono-tech text-xs ${
+                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[11px] sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                   isAdmin
                     ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                     : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
                 }`}
               >
-                <UserIcon className="h-3.5 w-3.5" />
-                <span>{profile.username}</span>
+                <UserIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <span className="max-w-[82px] truncate sm:max-w-none">{profile.username}</span>
                 {isAdmin && (
                   <span className="rounded bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300">
-                    ADMIN
+                    ADM
                   </span>
                 )}
               </div>
             )}
 
             {profile && profile.warnings.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-2 py-1 font-mono-tech text-[10px] font-bold text-red-300">
+              <span className="inline-flex items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-1.5 py-1 font-mono-tech text-[10px] font-bold text-red-300 sm:px-2">
                 <AlertTriangle className="h-3 w-3 text-red-400" />
-                <span>ВЫГОВОРЫ: {profile.warnings.length}</span>
+                <span className="hidden sm:inline">ВЫГОВОРЫ:</span>
+                <span>{profile.warnings.length}</span>
               </span>
             )}
 
             {isAdmin && (
               <button
                 onClick={() => setActiveTab('admin')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+                className={`hidden cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors lg:inline-flex ${
                   activeTab === 'admin'
                     ? 'border-amber-500 bg-amber-600 text-slate-950'
                     : 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
@@ -347,7 +352,7 @@ export function DesktopOS() {
 
             <button
               onClick={() => setActiveTab('registry')}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+              className={`hidden cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors lg:inline-flex ${
                 activeTab === 'registry'
                   ? 'border-emerald-500 bg-emerald-600 text-white'
                   : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
@@ -359,7 +364,7 @@ export function DesktopOS() {
 
             <button
               onClick={() => setActiveTab('classification')}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+              className={`hidden cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors lg:inline-flex ${
                 activeTab === 'classification'
                   ? 'border-red-500 bg-red-600 text-white'
                   : 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
@@ -371,19 +376,53 @@ export function DesktopOS() {
 
             <button
               onClick={() => void logout()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
+              title="Выйти из аккаунта"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 font-mono-tech text-[11px] font-semibold text-red-300 transition-colors hover:bg-red-500/20 sm:px-3 sm:py-1.5 sm:text-xs"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Выйти</span>
+              <span className="hidden sm:inline">Выйти</span>
             </button>
           </div>
+        </div>
+
+        {/* Mobile / Tablet Quick Horizontal Section Strip */}
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-800/80 bg-[#070a0e] px-3 py-2 lg:hidden">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tech text-[11px] font-medium transition-all ${
+                  active
+                    ? item.adminOnly
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-emerald-500 bg-emerald-500/20 text-white'
+                    : 'border-slate-800 bg-black/50 text-slate-300'
+                }`}
+              >
+                <Icon
+                  className={`h-3.5 w-3.5 ${
+                    active
+                      ? item.adminOnly
+                        ? 'text-amber-300'
+                        : 'text-emerald-400'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <span>{item.label}</span>
+                {item.locked && <Lock className="h-2.5 w-2.5 text-red-400" />}
+              </button>
+            );
+          })}
         </div>
       </header>
 
       {/* Main OS Workspace */}
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row">
-        {/* Left Navigation Dock */}
-        <aside className="w-full shrink-0 lg:w-64">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-3 py-4 pb-24 sm:px-6 sm:py-5 lg:flex-row lg:pb-6">
+        {/* Desktop Left Navigation Dock */}
+        <aside className="hidden w-64 shrink-0 lg:block">
           <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-3">
             <div className="mb-2.5 flex items-center justify-between border-b border-slate-800 pb-2 font-mono-tech text-[10px] tracking-wider text-slate-400 uppercase">
               <span className="flex items-center gap-1.5">
@@ -675,6 +714,122 @@ export function DesktopOS() {
           {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#080c10]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+        <div className="grid grid-cols-5">
+          {[
+            { id: 'people' as AppTab, label: 'Досье', icon: Users },
+            { id: 'island' as AppTab, label: 'Карта', icon: MapIcon },
+            { id: 'stashes' as AppTab, label: 'Схроны', icon: Package },
+            isAdmin
+              ? { id: 'admin' as AppTab, label: 'Админ', icon: ShieldCheck }
+              : { id: 'audio' as AppTab, label: 'Аудио', icon: Headphones },
+          ].map((btn) => {
+            const Icon = btn.icon;
+            const active = activeTab === btn.id;
+            return (
+              <button
+                key={btn.id}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveTab(btn.id);
+                }}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2 font-mono-tech text-[10px] ${
+                  active ? 'text-emerald-400' : 'text-slate-400'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{btn.label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2 font-mono-tech text-[10px] ${
+              mobileMenuOpen ? 'text-amber-300' : 'text-slate-400'
+            }`}
+          >
+            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <span>Меню</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Full Sections Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 flex flex-col justify-end bg-black/75 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="max-h-[82vh] overflow-y-auto rounded-t-xl border-t border-slate-700 bg-[#0a0f14] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <span className="font-mono-tech text-xs font-bold text-emerald-400 uppercase">
+                Все разделы и статусы АРМ-04
+              </span>
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded border border-slate-700 p-1 text-slate-400"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`flex cursor-pointer items-center justify-between rounded border px-3 py-3 text-left text-xs font-medium ${
+                      active
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
+                        : 'border-slate-800 bg-black/40 text-slate-300'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 text-emerald-400" />
+                      <span>{item.label}</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono-tech text-[10px] ${
+                        item.locked
+                          ? 'bg-red-500/15 text-red-300'
+                          : 'bg-black/60 text-slate-300'
+                      }`}
+                    >
+                      {item.locked && <Lock className="h-2.5 w-2.5" />}
+                      <span>{item.badge}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {profile && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void logout();
+                }}
+                className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-red-500/45 bg-red-500/15 py-2.5 font-mono-tech text-xs font-bold text-red-300 uppercase"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Выйти из аккаунта ({profile.username})</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -121,7 +121,7 @@ export function PhotosModule({
           onClick={() => setSelectedPhotoId(null)}
         >
           <div
-            className="lab-panel w-full max-w-4xl overflow-hidden rounded-lg"
+            className="lab-panel max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">

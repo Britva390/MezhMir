@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { FileText, Lock, Unlock } from 'lucide-react';
 import { TerminalDocument } from '../../config/terminalData';
 import { DocsLockGate } from './DocsLockGate';
@@ -27,6 +28,7 @@ export function DocsModule({
   onSelectDoc,
 }: DocsModuleProps) {
   const activeDoc = docs.find((d) => d.id === selectedDocId) ?? docs[0];
+  const readerRef = useRef<HTMLDivElement | null>(null);
 
   if (!isUnlocked) {
     return <DocsLockGate onUnlock={onUnlock} />;
@@ -61,7 +63,17 @@ export function DocsModule({
             return (
               <button
                 key={doc.id}
-                onClick={() => onSelectDoc(doc.id)}
+                onClick={() => {
+                  onSelectDoc(doc.id);
+                  if (window.innerWidth < 1024) {
+                    setTimeout(() => {
+                      readerRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                      });
+                    }, 50);
+                  }
+                }}
                 className={`w-full cursor-pointer rounded border p-3.5 text-left transition-all ${
                   selected
                     ? 'border-emerald-500/60 bg-emerald-500/10'
@@ -92,7 +104,10 @@ export function DocsModule({
 
         {/* Right Document Reader */}
         {activeDoc && (
-          <div className="rounded border border-slate-800 bg-[#0a0f14] p-5 sm:p-7 lg:col-span-8">
+          <div
+            ref={readerRef}
+            className="scroll-mt-28 rounded border border-slate-800 bg-[#0a0f14] p-4 sm:p-7 lg:col-span-8"
+          >
             <div className="border-b border-slate-800 pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono-tech text-[11px] tracking-wider text-emerald-400 uppercase">

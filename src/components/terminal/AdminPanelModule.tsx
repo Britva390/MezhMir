@@ -515,7 +515,7 @@ export function AdminPanelModule() {
       {subTab === 'players' && (
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Players List */}
-          <div className="max-h-[760px] space-y-2 overflow-y-auto pr-1 lg:col-span-5">
+          <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1 lg:col-span-5 lg:max-h-[760px]">
             {filteredPlayers.length === 0 ? (
               <div className="rounded border border-slate-800 bg-[#0a0f14] p-6 text-center font-mono-tech text-xs text-slate-500">
                 Игроки не найдены.
