@@ -29,6 +29,7 @@ import {
 } from '../../config/visibilityRules';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
+import { ScrambleText } from './ScrambleText';
 
 interface PeopleModuleProps {
   people: PersonDossier[];
@@ -369,7 +370,10 @@ export function PeopleModule({
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono-tech text-xs text-emerald-400 uppercase">
-                        {activePerson.code} // {activePerson.callsign}
+                        <ScrambleText
+                          text={`${activePerson.code} // ${activePerson.callsign}`}
+                          durationMs={340}
+                        />
                       </span>
                       <span
                         className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase ${
@@ -381,7 +385,7 @@ export function PeopleModule({
                     </div>
 
                     <h3 className="font-display mt-2 text-2xl font-bold tracking-wide text-white uppercase">
-                      {activePerson.name}
+                      <ScrambleText text={activePerson.name} durationMs={460} />
                     </h3>
 
                     {activePerson.tags.length > 0 && (

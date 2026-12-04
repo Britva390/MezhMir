@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { FileText, Lock, Unlock } from 'lucide-react';
 import { TerminalDocument } from '../../config/terminalData';
 import { DocsLockGate } from './DocsLockGate';
+import { ScrambleText } from './ScrambleText';
 
 interface DocsModuleProps {
   docs: TerminalDocument[];
@@ -116,7 +117,7 @@ export function DocsModule({
                 <span className="font-mono-tech text-xs text-slate-500">{activeDoc.filename}</span>
               </div>
               <h2 className="font-display mt-2 text-2xl font-bold tracking-wide text-white uppercase sm:text-3xl">
-                {activeDoc.title}
+                <ScrambleText text={activeDoc.title} durationMs={460} />
               </h2>
               <div className="mt-2 font-mono-tech text-xs text-slate-400">
                 Автор: {activeDoc.author} · Дата: {activeDoc.date}

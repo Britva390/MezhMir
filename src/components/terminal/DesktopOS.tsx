@@ -28,6 +28,7 @@ import {
   Volume2,
   VolumeX,
   Palette,
+  Activity,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -61,6 +62,8 @@ import { GlobalSearchModal, SearchDestination } from './GlobalSearchModal';
 import { PlayerNotesModal } from './PlayerNotesModal';
 import { ThemePickerModal } from './ThemePickerModal';
 import { StagBrandLogo } from './StagBrandLogo';
+import { PdaTelemetryWidget } from './PdaTelemetryWidget';
+import { PdaDiagnosticsModal } from './PdaDiagnosticsModal';
 
 const ClassificationModule = lazy(() =>
   import('./ClassificationModule').then((m) => ({ default: m.ClassificationModule }))
@@ -152,6 +155,8 @@ export function DesktopOS() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [tabScanKey, setTabScanKey] = useState(0);
   const [pdaTheme, setPdaTheme] = useState<PdaThemeId>(() => getSavedPdaTheme());
   const [soundMuted, setSoundMutedState] = useState(() => tapeSynth.isSoundMuted());
 
@@ -166,6 +171,7 @@ export function DesktopOS() {
     lastTabSoundAtRef.current = Date.now();
     tapeSynth.playTabSwitch();
     setActiveTab(next);
+    setTabScanKey((k) => k + 1);
   };
 
   const handleGlobalUiTap = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -857,10 +863,24 @@ export function DesktopOS() {
               </div>
             </div>
           </div>
+
+          <div className="mt-4 hidden lg:block">
+            <PdaTelemetryWidget
+              tracePercent={myTrace.percent}
+              onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+            />
+          </div>
         </aside>
 
         {/* Active Module Content */}
-        <main className="min-w-0 flex-1 space-y-4">
+        <main className="relative min-w-0 flex-1 space-y-4">
+          {tabScanKey > 0 && (
+            <div
+              key={tabScanKey}
+              aria-hidden="true"
+              className="stag-tab-scan pointer-events-none absolute inset-x-0 top-0 z-30 h-16 bg-gradient-to-b from-emerald-400/20 via-emerald-400/5 to-transparent"
+            />
+          )}
           {siteSettings.maintenanceMode && isAdmin && (
             <div className="rounded border border-amber-500/50 bg-amber-950/30 px-4 py-2.5 font-mono-tech text-xs text-amber-200">
               ВНИМАНИЕ (АДМИН): Включён режим техработ — обычные игроки сейчас видят экран обслуживания.
@@ -1283,13 +1303,24 @@ export function DesktopOS() {
               })}
             </div>
 
+            <button
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setDiagnosticsOpen(true);
+              }}
+              className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-emerald-500/40 bg-emerald-500/10 py-2.5 font-mono-tech text-xs font-bold text-emerald-300 uppercase"
+            >
+              <Activity className="h-4 w-4" />
+              <span>Диагностика и телеметрия КПК</span>
+            </button>
+
             {profile && (
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
                   void logout();
                 }}
-                className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-red-500/45 bg-red-500/15 py-2.5 font-mono-tech text-xs font-bold text-red-300 uppercase"
+                className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-red-500/45 bg-red-500/15 py-2.5 font-mono-tech text-xs font-bold text-red-300 uppercase"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Выйти из аккаунта ({profile.username})</span>
@@ -1317,6 +1348,11 @@ export function DesktopOS() {
         currentTheme={pdaTheme}
         onSelectTheme={handleSelectPdaTheme}
         onClose={() => setThemeOpen(false)}
+      />
+
+      <PdaDiagnosticsModal
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
       />
     </div>
   );
