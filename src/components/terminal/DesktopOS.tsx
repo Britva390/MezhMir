@@ -17,6 +17,10 @@ import {
   AlertTriangle,
   Menu,
   X,
+  Trophy,
+  Eye,
+  EyeOff,
+  Mail,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -30,6 +34,7 @@ import {
   ISLAND_FACTIONS,
   ISLAND_STASHES,
 } from '../../config/islandFactionsData';
+import { ACHIEVEMENTS, computePlayerScore } from '../../config/achievementsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { PersistedUnlockState } from '../../services/playerAuthService';
 import { PeopleModule } from './PeopleModule';
@@ -41,6 +46,7 @@ import { ArchiveRegistryModule } from './ArchiveRegistryModule';
 import { IslandFactionsModule } from './IslandFactionsModule';
 import { StashesModule } from './StashesModule';
 import { AdminPanelModule } from './AdminPanelModule';
+import { AchievementsLeaderboardModule } from './AchievementsLeaderboardModule';
 
 type AppTab =
   | 'people'
@@ -51,6 +57,7 @@ type AppTab =
   | 'registry'
   | 'island'
   | 'stashes'
+  | 'achievements'
   | 'admin';
 
 function makeAllUnlockedState(): PersistedUnlockState {
@@ -73,8 +80,17 @@ function makeAllUnlockedState(): PersistedUnlockState {
 }
 
 export function DesktopOS() {
-  const { profile, siteSettings, logout } = usePlayerAuth();
-  const isAdmin = profile?.role === 'admin';
+  const {
+    profile,
+    siteSettings,
+    failCount,
+    adminPreviewAsPlayer,
+    setAdminPreviewAsPlayer,
+    effectiveIsAdmin,
+    logout,
+  } = usePlayerAuth();
+  const isAdmin = effectiveIsAdmin;
+  const isRealAdmin = profile?.role === 'admin';
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
   const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
@@ -194,7 +210,7 @@ export function DesktopOS() {
     setActiveTab('people');
   };
 
-  const navItems: {
+  const allNavItems: {
     id: AppTab;
     label: string;
     badge: string;
@@ -258,6 +274,18 @@ export function DesktopOS() {
       locked: !unlocks.stashes,
       icon: Package,
     },
+    {
+      id: 'achievements',
+      label: 'Достижения и лидеры',
+      badge: `${
+        computePlayerScore({
+          unlockedState: profile?.unlockedState ?? makeAllUnlockedState(),
+          hackerFlag: Boolean(profile?.hackerFlag),
+          failCount,
+        }).unlockedCount
+      }/${ACHIEVEMENTS.length}`,
+      icon: Trophy,
+    },
     ...(isAdmin
       ? [
           {
@@ -270,6 +298,16 @@ export function DesktopOS() {
         ]
       : []),
   ];
+
+  const navItems = allNavItems.filter(
+    (item) => isAdmin || !siteSettings.hiddenTabs.includes(item.id)
+  );
+
+  useEffect(() => {
+    if (!navItems.some((n) => n.id === activeTab) && navItems.length > 0) {
+      setActiveTab(navItems[0].id);
+    }
+  }, [activeTab, navItems]);
 
   return (
     <div className="relative flex min-h-screen flex-col bg-[#06080a] text-slate-200">
@@ -329,6 +367,36 @@ export function DesktopOS() {
                 <span className="hidden sm:inline">ВЫГОВОРЫ:</span>
                 <span>{profile.warnings.length}</span>
               </span>
+            )}
+
+            {isRealAdmin && (
+              <button
+                onClick={() => {
+                  const next = !adminPreviewAsPlayer;
+                  setAdminPreviewAsPlayer(next);
+                  if (next && activeTab === 'admin') {
+                    setActiveTab('people');
+                  }
+                }}
+                title="Переключить режим просмотра глазами обычного игрока"
+                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[10px] font-semibold transition-colors sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
+                  adminPreviewAsPlayer
+                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-200'
+                    : 'border-slate-700 bg-black/40 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200'
+                }`}
+              >
+                {adminPreviewAsPlayer ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Вернуться в Админа</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Глазами игрока</span>
+                  </>
+                )}
+              </button>
             )}
 
             {isAdmin && (
@@ -565,9 +633,36 @@ export function DesktopOS() {
 
         {/* Active Module Content */}
         <main className="min-w-0 flex-1 space-y-4">
-          {siteSettings.maintenanceMode && profile?.role === 'admin' && (
+          {siteSettings.maintenanceMode && isAdmin && (
             <div className="rounded border border-amber-500/50 bg-amber-950/30 px-4 py-2.5 font-mono-tech text-xs text-amber-200">
               ВНИМАНИЕ (АДМИН): Включён режим техработ — обычные игроки сейчас видят экран обслуживания.
+            </div>
+          )}
+
+          {adminPreviewAsPlayer && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-cyan-500/50 bg-cyan-950/30 px-4 py-2.5 font-mono-tech text-xs text-cyan-200">
+              <span>
+                РЕЖИМ ПРЕДПРОСМОТРА: Вы видите терминал глазами обычного игрока (пароли,
+                блокировки и скрытые вкладки работают как у игрока).
+              </span>
+              <button
+                onClick={() => setAdminPreviewAsPlayer(false)}
+                className="cursor-pointer rounded border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 text-[10px] font-bold text-white uppercase hover:bg-cyan-500/35"
+              >
+                Выйти из предпросмотра
+              </button>
+            </div>
+          )}
+
+          {profile?.personalMessage && (
+            <div className="rounded-md border border-emerald-500/50 bg-emerald-950/25 p-4">
+              <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-emerald-300 uppercase">
+                <Mail className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>Личный приказ / Сообщение от руководства S.T.A.G.</span>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-emerald-100 sm:text-sm">
+                {profile.personalMessage}
+              </p>
             </div>
           )}
 
@@ -738,6 +833,8 @@ export function DesktopOS() {
             />
           )}
 
+          {activeTab === 'achievements' && <AchievementsLeaderboardModule />}
+
           {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
         </main>
       </div>
@@ -751,7 +848,7 @@ export function DesktopOS() {
             { id: 'stashes' as AppTab, label: 'Схроны', icon: Package },
             isAdmin
               ? { id: 'admin' as AppTab, label: 'Админ', icon: ShieldCheck }
-              : { id: 'audio' as AppTab, label: 'Аудио', icon: Headphones },
+              : { id: 'achievements' as AppTab, label: 'Лидеры', icon: Trophy },
           ].map((btn) => {
             const Icon = btn.icon;
             const active = activeTab === btn.id;

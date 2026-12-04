@@ -14,6 +14,7 @@ export interface PersistedUnlockState {
   patients: boolean;
   special: boolean;
   docs: boolean;
+  docsVia?: 'password' | 'cmd';
   island: boolean;
   stashes: boolean;
   factions: Record<string, boolean>;
@@ -43,9 +44,38 @@ export interface PlayerProfile {
   isBanned: boolean;
   banReason: string | null;
   bannedAt: string | null;
+  banUntil: string | null;
   lastIp: string | null;
   lastDeviceId: string | null;
   warnings: PlayerWarning[];
+  adminNote: string | null;
+  personalMessage: string | null;
+  tags: string[];
+  hackerFlag: boolean;
+  hackerAttempts: number;
+  lastHackerAt: string | null;
+}
+
+export interface OneTimeKeyEntry {
+  code: string;
+  scope: 'section' | 'faction' | 'member' | 'stash';
+  targetId: string;
+  maxUses: number;
+  usesCount: number;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  username: string;
+  role: PlayerRole;
+  unlockedState: PersistedUnlockState;
+  hackerFlag: boolean;
+  tags: string[];
+  failCount: number;
 }
 
 export interface AccessBanInfo {
@@ -97,6 +127,7 @@ export interface SiteSettings {
   announcementEnabled: boolean;
   announcementLevel: AnnouncementLevel;
   announcementText: string;
+  hiddenTabs: string[];
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -108,6 +139,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementEnabled: false,
   announcementLevel: 'warning',
   announcementText: '',
+  hiddenTabs: [],
   updatedBy: null,
   updatedAt: null,
 };
@@ -172,6 +204,7 @@ export function normalizeUnlockState(raw: unknown): PersistedUnlockState {
     patients: Boolean(obj.patients),
     special: Boolean(obj.special),
     docs: Boolean(obj.docs),
+    docsVia: obj.docsVia === 'cmd' || obj.docsVia === 'password' ? obj.docsVia : undefined,
     island: Boolean(obj.island),
     stashes: Boolean(obj.stashes),
     factions: obj.factions && typeof obj.factions === 'object' ? { ...obj.factions } : {},
@@ -216,10 +249,27 @@ function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
     isBanned: Boolean(row.is_banned),
     banReason: row.ban_reason ? String(row.ban_reason) : null,
     bannedAt: row.banned_at ? String(row.banned_at) : null,
+    banUntil: row.ban_until ? String(row.ban_until) : null,
     lastIp: row.last_ip ? String(row.last_ip) : null,
     lastDeviceId: row.last_device_id ? String(row.last_device_id) : null,
     warnings: normalizeWarnings(row.warnings),
+    adminNote: row.admin_note ? String(row.admin_note) : null,
+    personalMessage: row.personal_message ? String(row.personal_message) : null,
+    tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+    hackerFlag: Boolean(row.hacker_flag),
+    hackerAttempts: Number(row.hacker_attempts ?? 0),
+    lastHackerAt: row.last_hacker_at ? String(row.last_hacker_at) : null,
   };
+}
+
+export function isAccountBanActive(profile: {
+  isBanned: boolean;
+  banUntil?: string | null;
+}): boolean {
+  if (!profile.isBanned) return false;
+  if (!profile.banUntil) return true;
+  const ts = new Date(profile.banUntil).getTime();
+  return Number.isNaN(ts) || ts > Date.now();
 }
 
 function usernameToSyntheticEmail(username: string): string {
@@ -275,9 +325,16 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
           isBanned: Boolean(p.isBanned),
           banReason: p.banReason ?? null,
           bannedAt: p.bannedAt ?? null,
+          banUntil: p.banUntil ?? null,
           lastIp: p.lastIp ?? null,
           lastDeviceId: p.lastDeviceId ?? null,
           warnings: normalizeWarnings(p.warnings),
+          adminNote: p.adminNote ?? null,
+          personalMessage: p.personalMessage ?? null,
+          tags: Array.isArray(p.tags) ? p.tags : [],
+          hackerFlag: Boolean(p.hackerFlag),
+          hackerAttempts: Number(p.hackerAttempts ?? 0),
+          lastHackerAt: p.lastHackerAt ?? null,
         }));
       }
     }
@@ -300,9 +357,16 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
       isBanned: false,
       banReason: null,
       bannedAt: null,
+      banUntil: null,
       lastIp: null,
       lastDeviceId: getDeviceFingerprintId(),
       warnings: [],
+      adminNote: null,
+      personalMessage: null,
+      tags: [],
+      hackerFlag: false,
+      hackerAttempts: 0,
+      lastHackerAt: null,
     },
   ];
   saveLocalPlayers(initial);
@@ -383,9 +447,16 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     isBanned: Boolean(p.isBanned),
     banReason: p.banReason ?? null,
     bannedAt: p.bannedAt ?? null,
+    banUntil: p.banUntil ?? null,
     lastIp: p.lastIp ?? null,
     lastDeviceId: p.lastDeviceId ?? null,
     warnings: normalizeWarnings(p.warnings),
+    adminNote: p.adminNote ?? null,
+    personalMessage: p.personalMessage ?? null,
+    tags: Array.isArray(p.tags) ? [...p.tags] : [],
+    hackerFlag: Boolean(p.hackerFlag),
+    hackerAttempts: Number(p.hackerAttempts ?? 0),
+    lastHackerAt: p.lastHackerAt ?? null,
   };
 }
 
@@ -393,6 +464,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
 // CLIENT ENVIRONMENT + BAN CHECKS
 // =====================================================================
 
+const V3_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, created_at, last_login_at';
 const FULL_PROFILE_SELECT =
   'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, last_ip, last_device_id, warnings, created_at, last_login_at';
 const BASIC_PROFILE_SELECT =
@@ -401,6 +474,15 @@ const BASIC_PROFILE_SELECT =
 async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
+
+  const v3Res = await sb
+    .from('profiles')
+    .select(V3_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+  if (!v3Res.error && v3Res.data) {
+    return mapDbRowToProfile(v3Res.data as unknown as Record<string, unknown>);
+  }
 
   const fullRes = await sb
     .from('profiles')
@@ -504,13 +586,16 @@ export async function getCurrentSessionProfile(): Promise<{
     // Обновляем IP и устройство в фоне
     void fetchPublicIp().then((ip) => touchClientMeta(prof.id, ip, deviceId));
 
-    if (prof.role !== 'admin' && prof.isBanned) {
+    if (prof.role !== 'admin' && isAccountBanActive(prof)) {
+      const untilTxt = prof.banUntil
+        ? ` (до ${new Date(prof.banUntil).toLocaleString('ru-RU')})`
+        : '';
       return {
         profile: prof,
         accessBan: {
           banned: true,
           type: 'account',
-          reason: prof.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+          reason: `${prof.banReason ?? 'Ваш аккаунт заблокирован администратором.'}${untilTxt}`,
         },
       };
     }
@@ -530,7 +615,7 @@ export async function getCurrentSessionProfile(): Promise<{
     const found = loadLocalPlayers().find((p) => p.id === uid);
     if (!found) return { profile: null, accessBan };
     const prof = toPublicProfile(found);
-    if (prof.role !== 'admin' && prof.isBanned) {
+    if (prof.role !== 'admin' && isAccountBanActive(prof)) {
       return {
         profile: prof,
         accessBan: {
@@ -622,9 +707,16 @@ export async function registerPlayer(
       isBanned: false,
       banReason: null,
       bannedAt: null,
+      banUntil: null,
       lastIp: ip,
       lastDeviceId: deviceId,
       warnings: [],
+      adminNote: null,
+      personalMessage: null,
+      tags: [],
+      hackerFlag: false,
+      hackerAttempts: 0,
+      lastHackerAt: null,
     };
 
     await touchClientMeta(profile.id, ip, deviceId);
@@ -658,9 +750,16 @@ export async function registerPlayer(
     isBanned: false,
     banReason: null,
     bannedAt: null,
+    banUntil: null,
     lastIp: ip,
     lastDeviceId: deviceId,
     warnings: [],
+    adminNote: null,
+    personalMessage: null,
+    tags: [],
+    hackerFlag: false,
+    hackerAttempts: 0,
+    lastHackerAt: null,
   };
   saveLocalPlayers([created, ...players]);
   try {
@@ -714,13 +813,16 @@ export async function loginPlayer(
 
     // Админ всегда может войти, даже если тестирует бан
     if (prof.role !== 'admin') {
-      if (prof.isBanned) {
+      if (isAccountBanActive(prof)) {
+        const untilTxt = prof.banUntil
+          ? ` (до ${new Date(prof.banUntil).toLocaleString('ru-RU')})`
+          : '';
         return {
           profile: prof,
           accessBan: {
             banned: true,
             type: 'account',
-            reason: prof.banReason ?? 'Ваш аккаунт заблокирован администратором.',
+            reason: `${prof.banReason ?? 'Ваш аккаунт заблокирован администратором.'}${untilTxt}`,
           },
         };
       }
@@ -755,7 +857,7 @@ export async function loginPlayer(
 
   const found = players[idx];
   if (found.role !== 'admin') {
-    if (found.isBanned) {
+    if (isAccountBanActive(found)) {
       return {
         profile: toPublicProfile(found),
         accessBan: {
@@ -875,6 +977,19 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
+    const v3 = await sb
+      .from('profiles')
+      .select(V3_PROFILE_SELECT)
+      .order('last_login_at', { ascending: false });
+
+    if (!v3.error && v3.data) {
+      return {
+        players: v3.data.map((r) =>
+          mapDbRowToProfile(r as unknown as Record<string, unknown>)
+        ),
+      };
+    }
+
     const full = await sb
       .from('profiles')
       .select(FULL_PROFILE_SELECT)
@@ -1286,10 +1401,13 @@ export async function verifyAndUnlockPassword(input: {
   if (input.scope === 'section' || input.scope === 'docs_cmd') {
     const k = (matchedId ?? input.targetId) as keyof Omit<
       PersistedUnlockState,
-      'factions' | 'factionMembers' | 'unlockedStashes'
+      'factions' | 'factionMembers' | 'unlockedStashes' | 'docsVia'
     >;
     if (k in next) {
       next[k] = true;
+      if (k === 'docs') {
+        next.docsVia = input.scope === 'docs_cmd' ? 'cmd' : 'password';
+      }
     }
   } else if (input.scope === 'faction' && matchedId) {
     next.factions[matchedId] = true;
@@ -1324,15 +1442,44 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
     try {
-      const { data, error } = await sb
+      let res = await sb
         .from('site_settings')
         .select(
-          'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, updated_by, updated_at'
+          'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, hidden_tabs, updated_by, updated_at'
         )
         .eq('id', 1)
         .maybeSingle();
 
-      if (!error && data) {
+      if (res.error) {
+        // Fallback до запуска migration_v3_ultimate.sql
+        const fallback = await sb
+          .from('site_settings')
+          .select(
+            'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, updated_by, updated_at'
+          )
+          .eq('id', 1)
+          .maybeSingle();
+        if (!fallback.error && fallback.data) {
+          const d = fallback.data;
+          return {
+            maintenanceMode: Boolean(d.maintenance_mode),
+            maintenanceMessage:
+              d.maintenance_message || DEFAULT_SITE_SETTINGS.maintenanceMessage,
+            announcementEnabled: Boolean(d.announcement_enabled),
+            announcementLevel:
+              d.announcement_level === 'info' || d.announcement_level === 'alert'
+                ? d.announcement_level
+                : 'warning',
+            announcementText: d.announcement_text ?? '',
+            hiddenTabs: [],
+            updatedBy: d.updated_by ?? null,
+            updatedAt: d.updated_at ?? null,
+          };
+        }
+      }
+
+      const data = res.data;
+      if (!res.error && data) {
         return {
           maintenanceMode: Boolean(data.maintenance_mode),
           maintenanceMessage:
@@ -1343,6 +1490,7 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
               ? data.announcement_level
               : 'warning',
           announcementText: data.announcement_text ?? '',
+          hiddenTabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs.map(String) : [],
           updatedBy: data.updated_by ?? null,
           updatedAt: data.updated_at ?? null,
         };
@@ -1375,6 +1523,7 @@ export async function adminUpdateSiteSettings(
     announcement_enabled: next.announcementEnabled,
     announcement_level: next.announcementLevel,
     announcement_text: next.announcementText.trim(),
+    hidden_tabs: next.hiddenTabs ?? [],
     updated_by: updatedBy,
     updated_at: new Date().toISOString(),
   };
@@ -1382,6 +1531,11 @@ export async function adminUpdateSiteSettings(
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
     const { error } = await sb.from('site_settings').upsert(payload);
+    if (error && error.message.toLowerCase().includes('hidden_tabs')) {
+      const { hidden_tabs: _drop, ...legacyPayload } = payload;
+      const retry = await sb.from('site_settings').upsert(legacyPayload);
+      return retry.error ? { error: retry.error.message } : {};
+    }
     return error ? { error: error.message } : {};
   }
 
@@ -1532,4 +1686,363 @@ export async function adminClearEvents(
   saveLocalEvents(kept);
   return { deleted: events.length - kept.length };
 }
+
+// =====================================================================
+// V3: CMD HACKER FLAG, ONE-TIME KEYS, ACCOUNT MANAGEMENT, LEADERBOARD
+// =====================================================================
+
+const LOCAL_OTK_KEY = 'stag_local_otk_v1';
+
+export async function reportCmdHackFail(
+  userId: string,
+  username: string,
+  reason: string
+): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('report_cmd_hack_fail', {
+        p_reason: reason,
+      });
+      if (!error && data && (data as { ok?: boolean }).ok) {
+        return true;
+      }
+    } catch {
+      // fallback ниже
+    }
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === userId);
+  if (idx !== -1) {
+    const prevTags = Array.isArray(players[idx].tags) ? players[idx].tags : [];
+    const nextTags = prevTags.includes('ВЗЛОМЩИК') ? prevTags : [...prevTags, 'ВЗЛОМЩИК'];
+    players[idx] = {
+      ...players[idx],
+      hackerFlag: true,
+      hackerAttempts: (players[idx].hackerAttempts ?? 0) + 1,
+      lastHackerAt: new Date().toISOString(),
+      tags: nextTags,
+    };
+    saveLocalPlayers(players);
+  }
+  await logPasswordEvent({
+    userId,
+    username,
+    eventType: 'failed_password',
+    targetKey: 'CMD_HACK_FAIL',
+    enteredPassword: reason,
+    success: false,
+  });
+  return true;
+}
+
+export async function fetchMyFailCount(userId: string): Promise<number> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { count } = await sb
+      .from('unlock_events')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('success', false);
+    return Number(count ?? 0);
+  }
+  return loadLocalEvents().filter((e) => e.userId === userId && !e.success).length;
+}
+
+export async function fetchLeaderboard(): Promise<{
+  entries: LeaderboardEntry[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('get_leaderboard');
+    if (error) {
+      return { entries: [], error: error.message };
+    }
+    const rows = Array.isArray(data) ? data : [];
+    return {
+      entries: rows.map((r: Record<string, unknown>) => ({
+        id: String(r.id),
+        username: String(r.username ?? 'Игрок'),
+        role: r.role === 'admin' ? 'admin' : 'player',
+        unlockedState: normalizeUnlockState(r.unlocked_state),
+        hackerFlag: Boolean(r.hacker_flag),
+        tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+        failCount: Number(r.fail_count ?? 0),
+      })),
+    };
+  }
+
+  const events = loadLocalEvents();
+  const entries: LeaderboardEntry[] = loadLocalPlayers()
+    .filter((p) => !isAccountBanActive(p))
+    .map((p) => ({
+      id: p.id,
+      username: p.username,
+      role: p.role,
+      unlockedState: normalizeUnlockState(p.unlockedState),
+      hackerFlag: Boolean(p.hackerFlag),
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      failCount: events.filter((e) => e.userId === p.id && !e.success).length,
+    }));
+  return { entries };
+}
+
+export async function fetchOneTimeKeysAdmin(): Promise<{
+  keys: OneTimeKeyEntry[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb
+      .from('one_time_keys')
+      .select(
+        'code, scope, target_id, max_uses, uses_count, note, created_by, created_at, expires_at'
+      )
+      .order('created_at', { ascending: false });
+    if (error) return { keys: [], error: error.message };
+    return {
+      keys: (data ?? []).map((r) => ({
+        code: r.code,
+        scope: r.scope as OneTimeKeyEntry['scope'],
+        targetId: r.target_id,
+        maxUses: Number(r.max_uses ?? 1),
+        usesCount: Number(r.uses_count ?? 0),
+        note: r.note ?? null,
+        createdBy: r.created_by ?? null,
+        createdAt: r.created_at,
+        expiresAt: r.expires_at ?? null,
+      })),
+    };
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_OTK_KEY);
+    return { keys: raw ? (JSON.parse(raw) as OneTimeKeyEntry[]) : [] };
+  } catch {
+    return { keys: [] };
+  }
+}
+
+export async function adminCreateOneTimeKey(input: {
+  code: string;
+  scope: 'section' | 'faction' | 'member' | 'stash';
+  targetId: string;
+  maxUses: number;
+  note?: string;
+  createdBy: string;
+}): Promise<{ error?: string }> {
+  const cleanCode = input.code.trim().toUpperCase();
+  if (cleanCode.length < 3) return { error: 'Код должен быть минимум 3 символа.' };
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('one_time_keys').insert({
+      code: cleanCode,
+      scope: input.scope,
+      target_id: input.targetId,
+      max_uses: Math.max(1, input.maxUses),
+      note: input.note?.trim() || null,
+      created_by: input.createdBy,
+    });
+    return error ? { error: error.message } : {};
+  }
+
+  const prev = (await fetchOneTimeKeysAdmin()).keys;
+  const next: OneTimeKeyEntry = {
+    code: cleanCode,
+    scope: input.scope,
+    targetId: input.targetId,
+    maxUses: Math.max(1, input.maxUses),
+    usesCount: 0,
+    note: input.note?.trim() || null,
+    createdBy: input.createdBy,
+    createdAt: new Date().toISOString(),
+    expiresAt: null,
+  };
+  try {
+    localStorage.setItem(LOCAL_OTK_KEY, JSON.stringify([next, ...prev]));
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function adminDeleteOneTimeKey(code: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('one_time_keys').delete().eq('code', code);
+    return error ? { error: error.message } : {};
+  }
+  const prev = (await fetchOneTimeKeysAdmin()).keys.filter((k) => k.code !== code);
+  try {
+    localStorage.setItem(LOCAL_OTK_KEY, JSON.stringify(prev));
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function adminRenamePlayer(
+  targetUserId: string,
+  newUsername: string
+): Promise<{ error?: string }> {
+  const clean = newUsername.trim();
+  if (clean.length < 2 || clean.length > 32) {
+    return { error: 'Логин должен быть от 2 до 32 символов.' };
+  }
+  const newEmail = usernameToSyntheticEmail(clean);
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_rename_player', {
+      p_user_id: targetUserId,
+      p_new_username: clean,
+      p_new_email: newEmail,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { error?: string };
+    return res.error ? { error: res.error } : {};
+  }
+
+  const players = loadLocalPlayers();
+  if (
+    players.some(
+      (p) => p.id !== targetUserId && p.username.toLowerCase() === clean.toLowerCase()
+    )
+  ) {
+    return { error: 'Такой логин уже занят.' };
+  }
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], username: clean };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function adminResetPlayerPassword(
+  targetUserId: string,
+  newPassword: string
+): Promise<{ error?: string }> {
+  const clean = newPassword.trim();
+  if (clean.length < 4) {
+    return { error: 'Пароль должен содержать минимум 4 символа.' };
+  }
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_reset_player_password', {
+      p_user_id: targetUserId,
+      p_new_password: clean,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { error?: string };
+    return res.error ? { error: res.error } : {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], passwordHash: simpleHash(clean) };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function adminDeletePlayer(targetUserId: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_delete_player', {
+      p_user_id: targetUserId,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { error?: string };
+    return res.error ? { error: res.error } : {};
+  }
+
+  const players = loadLocalPlayers().filter((p) => p.id !== targetUserId);
+  saveLocalPlayers(players);
+  return {};
+}
+
+export async function adminUpdatePlayerMeta(
+  targetUserId: string,
+  adminNote: string,
+  personalMessage: string,
+  tags: string[],
+  hackerFlag: boolean
+): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_update_player_meta', {
+      p_user_id: targetUserId,
+      p_admin_note: adminNote,
+      p_personal_message: personalMessage,
+      p_tags: tags,
+      p_hacker_flag: hackerFlag,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { error?: string };
+    return res.error ? { error: res.error } : {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = {
+      ...players[idx],
+      adminNote: adminNote.trim() || null,
+      personalMessage: personalMessage.trim() || null,
+      tags,
+      hackerFlag,
+    };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function adminSetTimedBan(
+  targetUserId: string,
+  banned: boolean,
+  reason: string | null,
+  hours = 0
+): Promise<{ banUntil?: string | null; error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_set_timed_ban', {
+      p_user_id: targetUserId,
+      p_banned: banned,
+      p_reason: reason ?? '',
+      p_hours: hours,
+    });
+    if (!error && data && !(data as { error?: string }).error) {
+      return { banUntil: (data as { ban_until?: string | null }).ban_until ?? null };
+    }
+    // Fallback если v3 RPC ещё не установлена
+    if (hours === 0) {
+      const legacy = await adminSetAccountBan(targetUserId, banned, reason);
+      return legacy.error ? { error: legacy.error } : { banUntil: null };
+    }
+    return { error: error?.message || (data as { error?: string })?.error };
+  }
+
+  const until =
+    banned && hours > 0 ? new Date(Date.now() + hours * 3_600_000).toISOString() : null;
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = {
+      ...players[idx],
+      isBanned: banned,
+      banReason: banned ? reason || 'Заблокирован администратором.' : null,
+      bannedAt: banned ? new Date().toISOString() : null,
+      banUntil: banned ? until : null,
+    };
+    saveLocalPlayers(players);
+  }
+  return { banUntil: until };
+}
+
 

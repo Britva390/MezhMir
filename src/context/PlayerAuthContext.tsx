@@ -3,6 +3,7 @@ import {
   AccessBanInfo,
   createEmptyUnlockState,
   DEFAULT_SITE_SETTINGS,
+  fetchMyFailCount,
   fetchSiteSettings,
   getCurrentSessionProfile,
   loginPlayer,
@@ -11,6 +12,7 @@ import {
   PersistedUnlockState,
   PlayerProfile,
   registerPlayer,
+  reportCmdHackFail,
   saveMyUnlocks,
   SiteSettings,
   UnlockEventType,
@@ -23,6 +25,10 @@ interface PlayerAuthContextValue {
   profile: PlayerProfile | null;
   accessBan: AccessBanInfo;
   siteSettings: SiteSettings;
+  failCount: number;
+  adminPreviewAsPlayer: boolean;
+  setAdminPreviewAsPlayer: (val: boolean) => void;
+  effectiveIsAdmin: boolean;
   loading: boolean;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   register: (username: string, password: string) => Promise<{ error?: string }>;
@@ -46,6 +52,7 @@ interface PlayerAuthContextValue {
     enteredPassword: string;
     success: boolean;
   }) => void;
+  flagCmdHackerFail: (reason: string) => Promise<void>;
 }
 
 const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
@@ -54,6 +61,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [accessBan, setAccessBan] = useState<AccessBanInfo>({ banned: false });
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [failCount, setFailCount] = useState(0);
+  const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const refreshSiteSettings = useCallback(async () => {
@@ -70,6 +79,12 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       setProfile(res.profile);
       setAccessBan(res.accessBan);
       setSiteSettings(s);
+      if (res.profile) {
+        const fc = await fetchMyFailCount(res.profile.id);
+        setFailCount(fc);
+      } else {
+        setFailCount(0);
+      }
     } finally {
       setLoading(false);
     }
@@ -79,21 +94,26 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     void refreshProfile();
   }, [refreshProfile]);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const res = await loginPlayer(username, password);
-    if (res.accessBan?.banned) {
-      setAccessBan(res.accessBan);
-      if (res.profile) setProfile(res.profile);
-      return { error: res.accessBan.reason ?? res.error ?? 'Доступ заблокирован.' };
-    }
-    if (res.profile) {
-      setAccessBan({ banned: false });
-      setProfile(res.profile);
-      void refreshSiteSettings();
-      return {};
-    }
-    return { error: res.error ?? 'Ошибка входа' };
-  }, [refreshSiteSettings]);
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const res = await loginPlayer(username, password);
+      if (res.accessBan?.banned) {
+        setAccessBan(res.accessBan);
+        if (res.profile) setProfile(res.profile);
+        return { error: res.accessBan.reason ?? res.error ?? 'Доступ заблокирован.' };
+      }
+      if (res.profile) {
+        setAccessBan({ banned: false });
+        setProfile(res.profile);
+        setAdminPreviewAsPlayer(false);
+        void refreshSiteSettings();
+        void fetchMyFailCount(res.profile.id).then(setFailCount);
+        return {};
+      }
+      return { error: res.error ?? 'Ошибка входа' };
+    },
+    [refreshSiteSettings]
+  );
 
   const register = useCallback(async (username: string, password: string) => {
     const res = await registerPlayer(username, password);
@@ -104,6 +124,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     if (res.profile) {
       setAccessBan({ banned: false });
       setProfile(res.profile);
+      setFailCount(0);
       return {};
     }
     return { error: res.error ?? 'Ошибка регистрации' };
@@ -112,6 +133,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const logout = useCallback(async () => {
     await logoutPlayer();
     setProfile(null);
+    setFailCount(0);
+    setAdminPreviewAsPlayer(false);
     const res = await getCurrentSessionProfile();
     setAccessBan(res.accessBan);
   }, []);
@@ -157,6 +180,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setProfile((prev) =>
           prev ? { ...prev, unlockedState: res.unlockedState! } : prev
         );
+      } else if (!res.ok) {
+        setFailCount((c) => c + 1);
       }
       return res;
     },
@@ -171,6 +196,9 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       success: boolean;
     }) => {
       if (!profile) return;
+      if (!input.success) {
+        setFailCount((c) => c + 1);
+      }
       void logPasswordEvent({
         userId: profile.id,
         username: profile.username,
@@ -183,12 +211,40 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
+  const flagCmdHackerFail = useCallback(
+    async (reason: string) => {
+      if (!profile) return;
+      setFailCount((c) => c + 1);
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const nextTags = prev.tags.includes('ВЗЛОМЩИК')
+          ? prev.tags
+          : [...prev.tags, 'ВЗЛОМЩИК'];
+        return {
+          ...prev,
+          hackerFlag: true,
+          hackerAttempts: prev.hackerAttempts + 1,
+          lastHackerAt: new Date().toISOString(),
+          tags: nextTags,
+        };
+      });
+      await reportCmdHackFail(profile.id, profile.username, reason);
+    },
+    [profile]
+  );
+
+  const effectiveIsAdmin = profile?.role === 'admin' && !adminPreviewAsPlayer;
+
   return (
     <PlayerAuthContext.Provider
       value={{
         profile,
         accessBan,
         siteSettings,
+        failCount,
+        adminPreviewAsPlayer,
+        setAdminPreviewAsPlayer,
+        effectiveIsAdmin,
         loading,
         login,
         register,
@@ -198,6 +254,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         updateUnlockState,
         verifyUnlock,
         recordAttempt,
+        flagCmdHackerFail,
       }}
     >
       {children}

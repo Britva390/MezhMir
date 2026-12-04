@@ -24,6 +24,13 @@ import {
   UserCog,
   Save,
   Sparkles,
+  Ticket,
+  Radar,
+  Skull,
+  Mail,
+  Tag,
+  Clock,
+  EyeOff,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -33,10 +40,16 @@ import {
   adminBanDevice,
   adminBanIp,
   adminClearEvents,
-  adminSetAccountBan,
+  adminCreateOneTimeKey,
+  adminDeleteOneTimeKey,
+  adminDeletePlayer,
+  adminRenamePlayer,
+  adminResetPlayerPassword,
   adminSetPlayerRole,
+  adminSetTimedBan,
   adminUnbanDevice,
   adminUnbanIp,
+  adminUpdatePlayerMeta,
   adminUpdatePlayerUnlocks,
   adminUpdatePlayerWarnings,
   adminUpdateSiteSettings,
@@ -52,8 +65,11 @@ import {
   fetchAllEventsAdmin,
   fetchAllPlayersAdmin,
   fetchBansAdmin,
+  fetchOneTimeKeysAdmin,
   fetchSiteSettings,
   fetchVaultPasswordsAdmin,
+  isAccountBanActive,
+  OneTimeKeyEntry,
   PersistedUnlockState,
   PlayerProfile,
   PlayerWarning,
@@ -146,8 +162,27 @@ export function AdminPanelModule() {
 
   // Ban form
   const [banReasonInput, setBanReasonInput] = useState('');
+  const [banHours, setBanHours] = useState<number>(0);
   const [manualIpInput, setManualIpInput] = useState('');
   const [manualIpReason, setManualIpReason] = useState('');
+
+  // V3: Account management + RP notes + Tags + Hacker flag
+  const [renameInput, setRenameInput] = useState('');
+  const [newPassInput, setNewPassInput] = useState('');
+  const [adminNoteInput, setAdminNoteInput] = useState('');
+  const [personalMsgInput, setPersonalMsgInput] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
+  const [hackerFlagInput, setHackerFlagInput] = useState(false);
+
+  // V3: One-time keys
+  const [oneTimeKeys, setOneTimeKeys] = useState<OneTimeKeyEntry[]>([]);
+  const [otkScope, setOtkScope] = useState<'section' | 'faction' | 'member' | 'stash'>(
+    'stash'
+  );
+  const [otkTargetId, setOtkTargetId] = useState('stash-01');
+  const [otkCode, setOtkCode] = useState('');
+  const [otkMaxUses, setOtkMaxUses] = useState(1);
+  const [otkNote, setOtkNote] = useState('');
 
   const cloudConnected = isSupabaseConfigured();
 
@@ -155,13 +190,14 @@ export function AdminPanelModule() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, eRes, bRes, secRes, vRes, sRes] = await Promise.all([
+      const [pRes, eRes, bRes, secRes, vRes, sRes, otkRes] = await Promise.all([
         fetchAllPlayersAdmin(),
         fetchAllEventsAdmin(300),
         fetchBansAdmin(),
         checkServerSecurityStatus(),
         fetchVaultPasswordsAdmin(),
         fetchSiteSettings(),
+        fetchOneTimeKeysAdmin(),
       ]);
       if (pRes.error || eRes.error) {
         setErrorMsg(pRes.error || eRes.error || 'Ошибка загрузки данных');
@@ -179,6 +215,7 @@ export function AdminPanelModule() {
       }
       setVaultEdits(draftMap);
       setSiteDraft(sRes);
+      setOneTimeKeys(otkRes.keys);
       if (pRes.players.length > 0) {
         setSelectedPlayerId((prev) =>
           pRes.players.some((p) => p.id === prev) ? prev : pRes.players[0].id
@@ -200,12 +237,24 @@ export function AdminPanelModule() {
       (p) =>
         p.username.toLowerCase().includes(q) ||
         (p.lastIp ?? '').toLowerCase().includes(q) ||
-        (p.lastDeviceId ?? '').toLowerCase().includes(q)
+        (p.lastDeviceId ?? '').toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (q.includes('взлом') && p.hackerFlag)
     );
   }, [players, search]);
 
   const activePlayer =
     players.find((p) => p.id === selectedPlayerId) ?? filteredPlayers[0] ?? null;
+
+  useEffect(() => {
+    if (!activePlayer) return;
+    setRenameInput(activePlayer.username);
+    setNewPassInput('');
+    setAdminNoteInput(activePlayer.adminNote ?? '');
+    setPersonalMsgInput(activePlayer.personalMessage ?? '');
+    setTagsInput(activePlayer.tags.join(', '));
+    setHackerFlagInput(activePlayer.hackerFlag);
+  }, [activePlayer?.id]);
 
   const activePlayerEvents = useMemo(() => {
     if (!activePlayer) return [];
@@ -246,7 +295,7 @@ export function AdminPanelModule() {
     setErrorMsg('');
     const reason =
       banReasonInput.trim() || `Полная блокировка (Аккаунт + IP + Устройство): ${target.username}`;
-    await adminSetAccountBan(target.id, true, reason);
+    await adminSetTimedBan(target.id, true, reason, banHours);
     if (target.lastIp) {
       await adminBanIp(target.lastIp, reason, currentAdmin?.username ?? 'Админ');
     }
@@ -384,6 +433,157 @@ export function AdminPanelModule() {
     void loadData();
   };
 
+  const handleRenamePlayer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePlayer) return;
+    setSavingId(activePlayer.id);
+    setErrorMsg('');
+    const res = await adminRenamePlayer(activePlayer.id, renameInput);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка смены логина (проверьте migration_v3_ultimate.sql): ${res.error}`);
+      return;
+    }
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `СМЕНА ЛОГИНА -> ${activePlayer.username}`,
+      enteredPassword: renameInput.trim(),
+      success: true,
+    });
+    setStatusMsg(`Логин изменён: ${activePlayer.username} → ${renameInput.trim()}`);
+    void loadData();
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePlayer) return;
+    setSavingId(activePlayer.id);
+    setErrorMsg('');
+    const res = await adminResetPlayerPassword(activePlayer.id, newPassInput);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка смены пароля (проверьте migration_v3_ultimate.sql): ${res.error}`);
+      return;
+    }
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `СБРОС ПАРОЛЯ -> ${activePlayer.username}`,
+      enteredPassword: '••••••',
+      success: true,
+    });
+    setNewPassInput('');
+    setStatusMsg(`Новый пароль аккаунта установлен для ${activePlayer.username}.`);
+  };
+
+  const handleDeletePlayer = async (target: PlayerProfile) => {
+    if (
+      !window.confirm(
+        `УДАЛИТЬ АККАУНТ «${target.username}» НАВСЕГДА? Все его данные и прогресс будут стёрты.`
+      )
+    ) {
+      return;
+    }
+    setSavingId(target.id);
+    const res = await adminDeletePlayer(target.id);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка удаления аккаунта: ${res.error}`);
+      return;
+    }
+    setStatusMsg(`Аккаунт ${target.username} удалён.`);
+    void loadData();
+  };
+
+  const handleSavePlayerMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePlayer) return;
+    const parsedTags = tagsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setSavingId(activePlayer.id);
+    setErrorMsg('');
+    const res = await adminUpdatePlayerMeta(
+      activePlayer.id,
+      adminNoteInput,
+      personalMsgInput,
+      parsedTags,
+      hackerFlagInput
+    );
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка сохранения заметок/тегов: ${res.error}`);
+      return;
+    }
+    setStatusMsg(`Заметки, приказ и теги сохранены для ${activePlayer.username}.`);
+    void loadData();
+  };
+
+  const generateRandomOtk = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = 'OTK-';
+    for (let i = 0; i < 6; i += 1) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setOtkCode(code);
+  };
+
+  const handleCreateOtk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingId('otk-create');
+    setErrorMsg('');
+    const res = await adminCreateOneTimeKey({
+      code: otkCode,
+      scope: otkScope,
+      targetId: otkTargetId,
+      maxUses: otkMaxUses,
+      note: otkNote,
+      createdBy: currentAdmin?.username ?? 'Админ',
+    });
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка создания ключа (проверьте migration_v3_ultimate.sql): ${res.error}`);
+      return;
+    }
+    setStatusMsg(`Одноразовый ключ ${otkCode.toUpperCase()} создан.`);
+    setOtkCode('');
+    setOtkNote('');
+    void loadData();
+  };
+
+  const radarPlayers = useMemo(() => {
+    return players
+      .filter((p) => p.role !== 'admin')
+      .map((p) => {
+        const fails = events.filter((e) => e.userId === p.id && !e.success).length;
+        return { player: p, fails };
+      })
+      .filter((x) => x.fails > 0 || x.player.hackerFlag)
+      .sort((a, b) => {
+        if (a.player.hackerFlag !== b.player.hackerFlag) {
+          return a.player.hackerFlag ? -1 : 1;
+        }
+        return b.fails - a.fails;
+      });
+  }, [players, events]);
+
+  const serverStats = useMemo(() => {
+    const nonAdmins = players.filter((p) => p.role !== 'admin');
+    const total = Math.max(1, nonAdmins.length);
+    return {
+      totalPlayers: nonAdmins.length,
+      hackersCount: nonAdmins.filter((p) => p.hackerFlag).length,
+      sections: SECTION_LABELS.map((sec) => {
+        const count = nonAdmins.filter((p) => Boolean(p.unlockedState[sec.key])).length;
+        return {
+          ...sec,
+          count,
+          pct: Math.round((count / total) * 100),
+        };
+      }),
+    };
+  }, [players]);
+
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return events.filter((ev) => {
@@ -480,30 +680,37 @@ export function AdminPanelModule() {
   const handleToggleAccountBan = async (target: PlayerProfile) => {
     setSavingId(target.id);
     setErrorMsg('');
-    const nextBan = !target.isBanned;
+    const nextBan = !isAccountBanActive(target);
     const reason = nextBan
       ? banReasonInput.trim() || 'Нарушение правил терминала S.T.A.G.'
       : null;
-    const res = await adminSetAccountBan(target.id, nextBan, reason);
+    const res = await adminSetTimedBan(target.id, nextBan, reason, nextBan ? banHours : 0);
     setSavingId(null);
     if (res.error) {
-      setErrorMsg(`Ошибка бана аккаунта (проверьте migration_moderation.sql): ${res.error}`);
+      setErrorMsg(`Ошибка бана аккаунта: ${res.error}`);
       return;
     }
     recordAttempt({
       eventType: 'moderation',
       targetKey: `${nextBan ? 'БАН АКК' : 'РАЗБАН АКК'} -> ${target.username}`,
-      enteredPassword: reason ?? '—',
+      enteredPassword: `${reason ?? '—'}${nextBan && banHours > 0 ? ` (${banHours}ч)` : ''}`,
       success: true,
     });
     setPlayers((prev) =>
       prev.map((p) =>
-        p.id === target.id ? { ...p, isBanned: nextBan, banReason: reason } : p
+        p.id === target.id
+          ? {
+              ...p,
+              isBanned: nextBan,
+              banReason: reason,
+              banUntil: res.banUntil ?? null,
+            }
+          : p
       )
     );
     setStatusMsg(
       nextBan
-        ? `Аккаунт ${target.username} заблокирован.`
+        ? `Аккаунт ${target.username} заблокирован${banHours > 0 ? ` на ${banHours} ч.` : ' навсегда'}.`
         : `Аккаунт ${target.username} разблокирован.`
     );
   };
@@ -791,12 +998,29 @@ export function AdminPanelModule() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-bold text-white">{p.username}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {p.hackerFlag && (
+                          <span className="inline-flex items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-red-200">
+                            <Skull className="h-2.5 w-2.5" />
+                            <span>ВЗЛОМЩИК</span>
+                          </span>
+                        )}
+                        {p.tags
+                          .filter((t) => t !== 'ВЗЛОМЩИК')
+                          .slice(0, 2)
+                          .map((t) => (
+                            <span
+                              key={t}
+                              className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] text-cyan-200"
+                            >
+                              {t}
+                            </span>
+                          ))}
                         {p.warnings.length > 0 && (
                           <span className="rounded border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] text-amber-300">
                             ВЫГ: {p.warnings.length}
                           </span>
                         )}
-                        {p.isBanned && (
+                        {isAccountBanActive(p) && (
                           <span className="rounded border border-red-500/60 bg-red-500/20 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-red-300">
                             БАН
                           </span>
@@ -935,6 +1159,144 @@ export function AdminPanelModule() {
                   </div>
                 )}
 
+                {/* ACCOUNT CREDENTIALS & DELETION (RENAME / RESET PASS / DELETE) */}
+                <div className="rounded border border-slate-800 bg-black/40 p-4">
+                  <div className="font-mono-tech mb-3 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300 uppercase">
+                    <span className="flex items-center gap-1.5">
+                      <UserCog className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Логин, пароль и удаление аккаунта</span>
+                    </span>
+                    {activePlayer.id !== currentAdmin?.id && (
+                      <button
+                        type="button"
+                        disabled={savingId === activePlayer.id}
+                        onClick={() => void handleDeletePlayer(activePlayer)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-500/50 bg-red-500/10 px-2.5 py-1 text-[10px] text-red-300 hover:bg-red-500/25"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Удалить аккаунт</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <form onSubmit={handleRenamePlayer} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={renameInput}
+                        onChange={(e) => setRenameInput(e.target.value)}
+                        placeholder="Новый логин..."
+                        className="font-mono-tech min-w-0 flex-1 rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingId === activePlayer.id}
+                        className="cursor-pointer rounded border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 font-mono-tech text-[10px] font-bold text-emerald-300 uppercase hover:bg-emerald-500/25"
+                      >
+                        Сменить логин
+                      </button>
+                    </form>
+
+                    <form onSubmit={handleResetPassword} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newPassInput}
+                        onChange={(e) => setNewPassInput(e.target.value)}
+                        placeholder="Новый пароль (от 4 симв.)..."
+                        className="font-mono-tech min-w-0 flex-1 rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={newPassInput.trim().length < 4 || savingId === activePlayer.id}
+                        className="cursor-pointer rounded border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 font-mono-tech text-[10px] font-bold text-amber-300 uppercase hover:bg-amber-500/25 disabled:opacity-45"
+                      >
+                        Задать пароль
+                      </button>
+                    </form>
+                  </div>
+                </div>
+
+                {/* RP ORDERS, ADMIN NOTES, TAGS & HACKER BADGE */}
+                <form
+                  onSubmit={handleSavePlayerMeta}
+                  className="space-y-3 rounded border border-cyan-500/35 bg-cyan-950/10 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-mono-tech flex items-center gap-1.5 text-[11px] font-bold text-cyan-300 uppercase">
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>Личный приказ, заметка админа, теги и лычка «ВЗЛОМЩИК»</span>
+                    </div>
+                    {activePlayer.hackerFlag && (
+                      <span className="inline-flex items-center gap-1 rounded border border-red-500/60 bg-red-600/25 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-red-200">
+                        <Skull className="h-3 w-3" />
+                        <span>ВЗЛОМЩИК (CMD провалов: {activePlayer.hackerAttempts})</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                        Скрытая заметка (видят только админы)
+                      </label>
+                      <input
+                        type="text"
+                        value={adminNoteInput}
+                        onChange={(e) => setAdminNoteInput(e.target.value)}
+                        placeholder="Например: Лидер «Рассвета», проверить..."
+                        className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-mono-tech mb-1 flex items-center gap-1 text-[10px] text-slate-400 uppercase">
+                        <Tag className="h-3 w-3" />
+                        <span>Теги / звания (через запятую)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={tagsInput}
+                        onChange={(e) => setTagsInput(e.target.value)}
+                        placeholder="Куратор, Разведка, ВЗЛОМЩИК"
+                        className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                      Личный РП-приказ / сообщение (покажется только этому игроку сверху)
+                    </label>
+                    <input
+                      type="text"
+                      value={personalMsgInput}
+                      onChange={(e) => setPersonalMsgInput(e.target.value)}
+                      placeholder="Например: Прибыть в квадрат D-4 к 20:00 без оружия..."
+                      className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-200 focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 font-mono-tech text-[11px] text-red-300">
+                      <input
+                        type="checkbox"
+                        checked={hackerFlagInput}
+                        onChange={(e) => setHackerFlagInput(e.target.checked)}
+                        className="h-4 w-4 accent-red-500"
+                      />
+                      <span>Метка «ВЗЛОМЩИК» (провален взлом CMD)</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingId === activePlayer.id}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-cyan-600 px-3.5 py-1.5 font-mono-tech text-[11px] font-bold text-slate-950 uppercase hover:bg-cyan-500"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      <span>Сохранить данные игрока</span>
+                    </button>
+                  </div>
+                </form>
+
                 {/* WARNINGS / REPRIMANDS SECTION */}
                 <div className="rounded border border-amber-500/35 bg-amber-950/15 p-4">
                   <div className="font-mono-tech mb-2.5 flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase">
@@ -1019,13 +1381,35 @@ export function AdminPanelModule() {
                       <span>Блокировки (Аккаунт / IP / Устройство)</span>
                     </div>
 
-                    <input
-                      type="text"
-                      value={banReasonInput}
-                      onChange={(e) => setBanReasonInput(e.target.value)}
-                      placeholder="Причина бана (покажется игроку на экране блокировки)..."
-                      className="font-mono-tech mb-3 w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-red-400 focus:outline-none"
-                    />
+                    <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={banReasonInput}
+                        onChange={(e) => setBanReasonInput(e.target.value)}
+                        placeholder="Причина бана (покажется игроку на экране блокировки)..."
+                        className="font-mono-tech flex-1 rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-red-400 focus:outline-none"
+                      />
+                      <select
+                        value={banHours}
+                        onChange={(e) => setBanHours(Number(e.target.value))}
+                        className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-amber-200 focus:border-red-400 focus:outline-none"
+                      >
+                        <option value={0}>Навсегда</option>
+                        <option value={1}>На 1 час</option>
+                        <option value={24}>На 24 часа</option>
+                        <option value={72}>На 3 дня</option>
+                        <option value={168}>На 7 дней</option>
+                      </select>
+                    </div>
+
+                    {isAccountBanActive(activePlayer) && activePlayer.banUntil && (
+                      <div className="mb-3 flex items-center gap-1.5 font-mono-tech text-[11px] text-amber-300">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>
+                          Временный бан до: {formatDateTime(activePlayer.banUntil)}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="grid gap-2 sm:grid-cols-3">
                       <button
@@ -1033,12 +1417,12 @@ export function AdminPanelModule() {
                         disabled={savingId === activePlayer.id}
                         onClick={() => void handleToggleAccountBan(activePlayer)}
                         className={`cursor-pointer rounded border px-3 py-2 font-mono-tech text-[11px] font-bold uppercase ${
-                          activePlayer.isBanned
+                          isAccountBanActive(activePlayer)
                             ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                             : 'border-red-500/50 bg-red-600/25 text-red-200 hover:bg-red-600/40'
                         }`}
                       >
-                        {activePlayer.isBanned ? 'Разбанить аккаунт' : 'Бан аккаунта'}
+                        {isAccountBanActive(activePlayer) ? 'Разбанить аккаунт' : 'Бан аккаунта'}
                       </button>
 
                       <button
@@ -1620,7 +2004,159 @@ export function AdminPanelModule() {
 
       {/* PASSWORDS EDITOR TAB */}
       {subTab === 'passwords' && (
-        <div className="space-y-4 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
+        <div className="space-y-5">
+          {/* ONE-TIME KEYS */}
+          <div className="space-y-3 rounded-md border border-purple-500/35 bg-purple-950/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-purple-300 uppercase">
+                  <Ticket className="h-4 w-4" />
+                  <span>Одноразовые ключи доступа (защита от слива в Discord)</span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Сгенерируйте ключ для конкретного схрона, группировки или раздела —
+                  после N активаций он автоматически сгорает.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={generateRandomOtk}
+                className="cursor-pointer rounded border border-purple-500/45 bg-purple-500/15 px-3 py-1.5 font-mono-tech text-[11px] text-purple-200 hover:bg-purple-500/25"
+              >
+                Сгенерировать код
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOtk} className="grid gap-2.5 sm:grid-cols-12">
+              <select
+                value={otkScope}
+                onChange={(e) => {
+                  const s = e.target.value as 'section' | 'faction' | 'member' | 'stash';
+                  setOtkScope(s);
+                  setOtkTargetId(
+                    s === 'stash'
+                      ? 'stash-01'
+                      : s === 'faction'
+                        ? 'faction-01'
+                        : s === 'member'
+                          ? 'f1-m1'
+                          : 'docs'
+                  );
+                }}
+                className="font-mono-tech rounded border border-slate-700 bg-black/70 px-2.5 py-2 text-xs text-slate-200 sm:col-span-2"
+              >
+                <option value="stash">Схрон</option>
+                <option value="section">Раздел</option>
+                <option value="faction">Группировка</option>
+                <option value="member">Боец</option>
+              </select>
+
+              <select
+                value={otkTargetId}
+                onChange={(e) => setOtkTargetId(e.target.value)}
+                className="font-mono-tech rounded border border-slate-700 bg-black/70 px-2.5 py-2 text-xs text-emerald-300 sm:col-span-3"
+              >
+                {otkScope === 'stash' &&
+                  ISLAND_STASHES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} ({s.id})
+                    </option>
+                  ))}
+                {otkScope === 'section' &&
+                  SECTION_LABELS.map((sec) => (
+                    <option key={sec.key} value={sec.key}>
+                      {sec.label} ({sec.key})
+                    </option>
+                  ))}
+                {otkScope === 'faction' &&
+                  ISLAND_FACTIONS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.code} ({f.name})
+                    </option>
+                  ))}
+                {otkScope === 'member' &&
+                  ISLAND_FACTIONS.flatMap((f) => f.members).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.callsign} ({m.id})
+                    </option>
+                  ))}
+              </select>
+
+              <input
+                type="text"
+                value={otkCode}
+                onChange={(e) => setOtkCode(e.target.value)}
+                placeholder="Код (напр. OTK-7X92AB)"
+                required
+                className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-amber-200 uppercase sm:col-span-3"
+              />
+
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={otkMaxUses}
+                onChange={(e) => setOtkMaxUses(Math.max(1, Number(e.target.value)))}
+                title="Макс. использований"
+                className="font-mono-tech rounded border border-slate-700 bg-black/70 px-2.5 py-2 text-xs text-white sm:col-span-1"
+              />
+
+              <input
+                type="text"
+                value={otkNote}
+                onChange={(e) => setOtkNote(e.target.value)}
+                placeholder="Заметка..."
+                className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-300 sm:col-span-2"
+              />
+
+              <button
+                type="submit"
+                disabled={savingId === 'otk-create'}
+                className="cursor-pointer rounded bg-purple-600 px-3 py-2 font-mono-tech text-xs font-bold text-white uppercase hover:bg-purple-500 sm:col-span-1"
+              >
+                +
+              </button>
+            </form>
+
+            {oneTimeKeys.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {oneTimeKeys.map((k) => {
+                  const exhausted = k.usesCount >= k.maxUses;
+                  return (
+                    <div
+                      key={k.code}
+                      className={`flex items-center justify-between gap-2 rounded border p-2.5 font-mono-tech text-[11px] ${
+                        exhausted
+                          ? 'border-slate-800 bg-black/30 opacity-55'
+                          : 'border-purple-500/40 bg-black/55'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-amber-300">{k.code}</div>
+                        <div className="truncate text-[10px] text-slate-400">
+                          {k.scope}:{k.targetId} · Исп: {k.usesCount}/{k.maxUses}
+                        </div>
+                        {k.note && (
+                          <div className="truncate text-[10px] text-slate-500">{k.note}</div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void adminDeleteOneTimeKey(k.code).then(() => void loadData())
+                        }
+                        className="cursor-pointer rounded border border-slate-700 p-1.5 text-slate-400 hover:border-red-500/50 hover:text-red-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
             <div>
               <div className="font-mono-tech text-xs font-bold text-amber-300 uppercase">
@@ -1691,6 +2227,7 @@ export function AdminPanelModule() {
                 })}
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -1790,6 +2327,56 @@ export function AdminPanelModule() {
               </div>
             </div>
 
+            {/* Hidden Tabs */}
+            <div className="rounded border border-purple-500/35 bg-purple-950/15 p-4">
+              <div className="font-mono-tech mb-2 flex items-center gap-2 text-xs font-bold text-purple-300 uppercase">
+                <EyeOff className="h-4 w-4" />
+                <span>Временно скрыть вкладки от обычных игроков</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                {(
+                  [
+                    { id: 'people', label: 'Досье' },
+                    { id: 'audio', label: 'Аудиозаписи' },
+                    { id: 'photos', label: 'Фотоархив' },
+                    { id: 'docs', label: 'Документы' },
+                    { id: 'classification', label: 'Классификация' },
+                    { id: 'registry', label: 'Сводный реестр' },
+                    { id: 'island', label: 'Карта и группировки' },
+                    { id: 'stashes', label: 'Схроны' },
+                    { id: 'achievements', label: 'Достижения и лидеры' },
+                  ] as const
+                ).map((t) => {
+                  const hidden = siteDraft.hiddenTabs.includes(t.id);
+                  return (
+                    <label
+                      key={t.id}
+                      className={`flex cursor-pointer items-center gap-2 rounded border px-2.5 py-2 font-mono-tech text-[11px] ${
+                        hidden
+                          ? 'border-red-500/50 bg-red-500/15 text-red-200'
+                          : 'border-slate-800 bg-black/45 text-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={hidden}
+                        onChange={(e) => {
+                          setSiteDraft((prev) => ({
+                            ...prev,
+                            hiddenTabs: e.target.checked
+                              ? [...prev.hiddenTabs, t.id]
+                              : prev.hiddenTabs.filter((x) => x !== t.id),
+                          }));
+                        }}
+                        className="accent-red-500"
+                      />
+                      <span className="truncate">{t.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
             <button
               type="submit"
               disabled={savingId === 'site-settings'}
@@ -1875,6 +2462,72 @@ export function AdminPanelModule() {
                 <Download className="h-4 w-4" />
                 <span>Скачать таблицу игроков (.csv)</span>
               </button>
+            </div>
+          </div>
+
+          {/* Radar & Server Progress */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-md border border-red-500/35 bg-[#0a0f14] p-4">
+              <div className="font-mono-tech mb-2.5 flex items-center gap-2 text-xs font-bold text-red-300 uppercase">
+                <Radar className="h-4 w-4" />
+                <span>
+                  Радар взломщиков и перебора паролей (ВЗЛОМЩИКОВ: {serverStats.hackersCount})
+                </span>
+              </div>
+              {radarPlayers.length === 0 ? (
+                <div className="py-6 text-center font-mono-tech text-xs text-slate-500">
+                  Подозрительной активности не зафиксировано.
+                </div>
+              ) : (
+                <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+                  {radarPlayers.slice(0, 15).map(({ player, fails }) => (
+                    <button
+                      key={player.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlayerId(player.id);
+                        setSubTab('players');
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded border border-slate-800 bg-black/45 px-3 py-2 text-left font-mono-tech text-xs hover:border-red-500/45"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-white">{player.username}</span>
+                        {player.hackerFlag && (
+                          <span className="inline-flex items-center gap-1 rounded border border-red-500/60 bg-red-600/25 px-1.5 py-0.5 text-[9px] font-bold text-red-200">
+                            <Skull className="h-2.5 w-2.5" />
+                            <span>ВЗЛОМЩИК ({player.hackerAttempts})</span>
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-amber-300">Ошибок: {fails}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-4">
+              <div className="font-mono-tech mb-2.5 text-xs font-bold text-emerald-300 uppercase">
+                Прогресс по серверу (игроков: {serverStats.totalPlayers})
+              </div>
+              <div className="space-y-2">
+                {serverStats.sections.map((sec) => (
+                  <div key={sec.key} className="font-mono-tech text-[11px]">
+                    <div className="flex justify-between text-slate-300">
+                      <span>{sec.label}</span>
+                      <span className="text-emerald-400">
+                        {sec.count} / {serverStats.totalPlayers} ({sec.pct}%)
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-900">
+                      <div
+                        className="h-full bg-emerald-500"
+                        style={{ width: `${sec.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
