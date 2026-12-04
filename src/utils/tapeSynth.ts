@@ -1,5 +1,5 @@
 /**
- * Web Audio синтезатор магнитофонного / радио-фона и звуковых сигналов тревоги терминала.
+ * Web Audio синтезатор магнитофонного / радио-фона и звуковых сигналов КПК.
  */
 const SOUND_MUTE_KEY = 'stag_sound_muted_v1';
 
@@ -9,6 +9,7 @@ class TapeSynthEngine {
   private gainNode: GainNode | null = null;
   private pulseInterval: number | null = null;
   private muted: boolean = false;
+  private autoUnlockBound: boolean = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -17,7 +18,21 @@ class TapeSynthEngine {
       } catch {
         this.muted = false;
       }
+      this.bindAutoUnlock();
     }
+  }
+
+  private bindAutoUnlock() {
+    if (this.autoUnlockBound || typeof window === 'undefined') return;
+    this.autoUnlockBound = true;
+    const unlock = () => {
+      const ctx = this.ensureContextRaw();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
   }
 
   public isSoundMuted(): boolean {
@@ -31,9 +46,12 @@ class TapeSynthEngine {
     } catch {
       // ignore
     }
+    if (!next) {
+      this.playTabSwitch();
+    }
   }
 
-  private ensureContext(): AudioContext | null {
+  private ensureContextRaw(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     const AudioCtx =
       window.AudioContext ||
@@ -42,76 +60,125 @@ class TapeSynthEngine {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
     return this.ctx;
   }
 
-  public playClick(pitch = 620) {
+  private withReadyContext(fn: (ctx: AudioContext) => void) {
     if (this.muted) return;
-    const ctx = this.ensureContext();
+    const ctx = this.ensureContextRaw();
     if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(pitch, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(120, ctx.currentTime + 0.055);
-    g.gain.setValueAtTime(0.08, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.065);
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(() => {
+        if (!this.muted) fn(ctx);
+      });
+      return;
+    }
+    fn(ctx);
   }
 
-  public playAlertBeep() {
-    if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [880, 1175].forEach((freq, idx) => {
-      const start = now + idx * 0.11;
+  /** Лёгкий тактильный щелчок при нажатии на кнопки/элементы внутри разделов */
+  public playClick(pitch = 720) {
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.075, start + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0005, start + 0.1);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
       osc.connect(g);
       g.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.06);
     });
   }
 
+  /** Фирменный двухступенчатый сигнал КПК при переключении вкладок и разделов */
+  public playTabSwitch() {
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+
+      // Короткий первый импульс (580 Hz -> 860 Hz)
+      const osc1 = ctx.createOscillator();
+      const g1 = ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(580, now);
+      osc1.frequency.exponentialRampToValueAtTime(860, now + 0.045);
+      g1.gain.setValueAtTime(0.001, now);
+      g1.gain.linearRampToValueAtTime(0.14, now + 0.006);
+      g1.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc1.connect(g1);
+      g1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.06);
+
+      // Второй кристальный отклик КПК (1040 Hz)
+      const osc2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(1040, now + 0.045);
+      g2.gain.setValueAtTime(0.001, now + 0.045);
+      g2.gain.linearRampToValueAtTime(0.11, now + 0.052);
+      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.115);
+      osc2.connect(g2);
+      g2.connect(ctx.destination);
+      osc2.start(now + 0.045);
+      osc2.stop(now + 0.12);
+    });
+  }
+
+  /** Предупреждающий сигнал (рост розыска S.T.A.G. / новый приказ) */
+  public playAlertBeep() {
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      [880, 1175].forEach((freq, idx) => {
+        const start = now + idx * 0.11;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.18, start + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.11);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.12);
+      });
+    });
+  }
+
+  /** Критическая тревога при 100% пеленгации S.T.A.G. */
   public playCriticalAlarm() {
-    if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [0, 0.22, 0.44].forEach((offset) => {
-      const start = now + offset;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(640, start);
-      osc.frequency.linearRampToValueAtTime(420, start + 0.17);
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.085, start + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0005, start + 0.18);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.19);
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      [0, 0.22, 0.44].forEach((offset) => {
+        const start = now + offset;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(640, start);
+        osc.frequency.linearRampToValueAtTime(420, start + 0.17);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.2, start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.19);
+      });
     });
   }
 
   public startTapeAmbience(volume = 0.5) {
     this.stopTapeAmbience();
-    const ctx = this.ensureContext();
+    const ctx = this.ensureContextRaw();
     if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
 
     this.playClick(540);
 
@@ -150,7 +217,7 @@ class TapeSynthEngine {
     this.pulseInterval = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
       const osc = this.ctx.createOscillator();
-      const g = ctx.createGain();
+      const g = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.value = 980 + Math.random() * 240;
       g.gain.setValueAtTime(0.001, this.ctx.currentTime);
