@@ -681,6 +681,11 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                 <p className="mt-1.5 font-mono-tech text-xs text-red-300">
                   Успели лопнуть: {poppedCount} из {TARGET_BALLOONS} за {GAME_DURATION_SEC} сек.
                 </p>
+                <div className="mx-auto mt-3 max-w-md rounded border border-red-500/60 bg-black/50 px-3 py-2 font-mono-tech text-[11px] text-red-200">
+                  [S.T.A.G. ALERT] Сигнатура взлома перехвачена! На ваш профиль повешена
+                  метка <strong>«ВЗЛОМЩИК»</strong> — отряд зачистки S.T.A.G. уведомлён о
+                  нарушении протокола.
+                </div>
                 <button
                   onClick={startRobocopGame}
                   className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded bg-red-600 px-6 py-2.5 font-mono-tech text-xs font-bold tracking-widest text-white uppercase hover:bg-red-500"

@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   Mail,
+  Skull,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -361,6 +362,16 @@ export function DesktopOS() {
               </div>
             )}
 
+            {profile && profile.hackerFlag && (
+              <span
+                title="Обнаружена попытка несанкционированного взлома через CMD"
+                className="inline-flex animate-pulse items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 sm:px-2"
+              >
+                <Skull className="h-3 w-3 text-red-400" />
+                <span>ВЗЛОМЩИК</span>
+              </span>
+            )}
+
             {profile && profile.warnings.length > 0 && (
               <span className="inline-flex items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-1.5 py-1 font-mono-tech text-[10px] font-bold text-red-300 sm:px-2">
                 <AlertTriangle className="h-3 w-3 text-red-400" />
@@ -651,6 +662,41 @@ export function DesktopOS() {
               >
                 Выйти из предпросмотра
               </button>
+            </div>
+          )}
+
+          {profile?.hackerFlag && (
+            <div className="rounded-md border-2 border-red-500/70 bg-gradient-to-r from-red-950/60 via-[#15080b] to-red-950/40 p-4 shadow-[0_0_25px_rgba(239,68,68,0.18)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-200 uppercase">
+                  <Skull className="h-4 w-4 shrink-0 animate-pulse text-red-400" />
+                  <span>
+                    ТРЕВОГА ПРОТОКОЛА S.T.A.G. // НА ВАС ЗАФИКСИРОВАНА МЕТКА «ВЗЛОМЩИК»
+                  </span>
+                </div>
+                <span className="rounded border border-red-500/60 bg-red-600/30 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-red-100 uppercase">
+                  РИСК ПЕРЕХВАТА:{' '}
+                  {Math.min(95, 25 + Math.max(1, profile.hackerAttempts) * 15)}%
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-red-100/90 sm:text-sm">
+                Система защиты терминала зафиксировала неудачную попытку взлома через
+                CMD-консоль (зафиксировано нарушений:{' '}
+                <strong>{Math.max(1, profile.hackerAttempts)}</strong>). Цифровой след
+                передан службе безопасности.{' '}
+                <strong className="text-red-300">
+                  Имеется реальный шанс быть обнаруженным и пойманным оперативным отрядом
+                  S.T.A.G. за нарушение протокола допуска.
+                </strong>
+              </p>
+              <div className="mt-3 h-2 overflow-hidden rounded bg-black/60">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 via-red-500 to-rose-600 transition-all"
+                  style={{
+                    width: `${Math.min(95, 25 + Math.max(1, profile.hackerAttempts) * 15)}%`,
+                  }}
+                />
+              </div>
             </div>
           )}
 

@@ -366,7 +366,7 @@ export function AchievementsLeaderboardModule({
                     const medal =
                       rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
                     const visibleTags = entry.tags.filter(
-                      (t) => effectiveIsAdmin || t !== 'ВЗЛОМЩИК'
+                      (t) => effectiveIsAdmin || isMe || t !== 'ВЗЛОМЩИК'
                     );
                     return (
                       <tr
