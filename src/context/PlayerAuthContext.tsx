@@ -31,6 +31,34 @@ import {
 } from '../services/playerAuthService';
 import { getStagTraceInfo } from '../utils/stagTrace';
 import { tapeSynth } from '../utils/tapeSynth';
+import {
+  PasswordCheckOverlay,
+  PasswordOverlayState,
+} from '../components/terminal/PasswordCheckOverlay';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const TARGET_LABEL_MAP: Record<string, string> = {
+  terminal: 'Терминал АРМ-04 «Горизонт»',
+  staff: 'Досье: Сотрудники S.T.A.G.',
+  patients: 'Досье: Подопытные',
+  special: 'Досье: Особый надзор',
+  audio: 'Аудиозаписи лаборатории',
+  photos: 'Фотоархив',
+  docs: 'Секретные документы',
+  island: 'Карта и группировки острова',
+  stashes: 'Архив схронов',
+};
+
+function formatTargetLabel(scope: UnlockScope, targetId: string, logTargetKey: string): string {
+  if (TARGET_LABEL_MAP[targetId]) return TARGET_LABEL_MAP[targetId];
+  if (scope === 'stash') return `Схрон (${logTargetKey})`;
+  if (scope === 'faction') return `Группировка (${logTargetKey})`;
+  if (scope === 'member') return `Участник группировки (${logTargetKey})`;
+  if (scope === 'docs_cmd') return 'Документы (CMD)';
+  if (scope === 'stash_global') return 'Раздел схронов';
+  return logTargetKey || targetId;
+}
 
 export interface SuspicionToast {
   id: number;
@@ -90,6 +118,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState(false);
   const [loading, setLoading] = useState(true);
   const [suspicionToast, setSuspicionToast] = useState<SuspicionToast | null>(null);
+  const [passwordOverlay, setPasswordOverlay] = useState<PasswordOverlayState | null>(null);
 
   const recentFileOpensRef = useRef<{ key: string; ts: number }[]>([]);
   const lastOpenedFileKeyRef = useRef<string | null>(null);
@@ -259,7 +288,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   );
 
   const flagCmdHackerFail = useCallback(
-    async (reason: string) => {
+    async (reason: string, suppressToastAndBeep = false) => {
       if (!profile) return;
       const nowIso = new Date().toISOString();
       const curTrace = getStagTraceInfo(
@@ -285,22 +314,24 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         };
       });
 
-      const alertLabel = reason.startsWith('ПАРОЛЬ')
-        ? `НЕВЕРНЫЙ ПАРОЛЬ: тревога S.T.A.G.! Пеленгация повышена до ${nextPct}%`
-        : reason.startsWith('ФАЙЛЫ')
-          ? `ПОДОЗРИТЕЛЬНОЕ СКАЧИВАНИЕ ФАЙЛОВ: слишком быстрый перебор архива! Пеленгация ${nextPct}%`
-          : `ПРОВАЛ ВЗЛОМА CMD: сработал протокол S.T.A.G.! Пеленгация ${nextPct}%`;
+      if (!suppressToastAndBeep) {
+        const alertLabel = reason.startsWith('ПАРОЛЬ')
+          ? `НЕВЕРНЫЙ ПАРОЛЬ: тревога S.T.A.G.! Пеленгация повышена до ${nextPct}%`
+          : reason.startsWith('ФАЙЛЫ')
+            ? `ПОДОЗРИТЕЛЬНОЕ СКАЧИВАНИЕ ФАЙЛОВ: слишком быстрый перебор архива! Пеленгация ${nextPct}%`
+            : `ПРОВАЛ ВЗЛОМА CMD: сработал протокол S.T.A.G.! Пеленгация ${nextPct}%`;
 
-      setSuspicionToast({
-        id: Date.now(),
-        message: alertLabel,
-        percent: nextPct,
-      });
+        setSuspicionToast({
+          id: Date.now(),
+          message: alertLabel,
+          percent: nextPct,
+        });
 
-      if (nextPct >= 100) {
-        tapeSynth.playCriticalAlarm();
-      } else {
-        tapeSynth.playAlertBeep();
+        if (nextPct >= 100) {
+          tapeSynth.playCriticalAlarm();
+        } else {
+          tapeSynth.playAlertBeep();
+        }
       }
 
       const serverRes = await reportCmdHackFail(profile.id, profile.username, reason);
@@ -332,26 +363,120 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       if (!profile) {
         return { ok: false, error: 'Требуется авторизация.' };
       }
-      const res = await verifyAndUnlockPassword({
-        profile,
-        scope: input.scope,
-        targetId: input.targetId,
-        enteredPassword: input.enteredPassword,
-        logTargetKey: input.logTargetKey,
-        fallbackAllowedPasswords: input.fallbackAllowedPasswords,
-        fallbackStashMap: input.fallbackStashMap,
+
+      const targetLabel = formatTargetLabel(
+        input.scope,
+        input.targetId,
+        input.logTargetKey
+      );
+
+      tapeSynth.playTabSwitch();
+      setPasswordOverlay({
+        phase: 'checking',
+        progress: 24,
+        targetLabel,
       });
 
-      if (res.ok && res.unlockedState) {
-        setProfile((prev) =>
-          prev ? { ...prev, unlockedState: res.unlockedState! } : prev
-        );
-      } else if (!res.ok) {
+      const progressTimer = window.setInterval(() => {
+        setPasswordOverlay((prev) => {
+          if (!prev || prev.phase !== 'checking') return prev;
+          return {
+            ...prev,
+            progress: Math.min(72, prev.progress + 12),
+          };
+        });
+      }, 210);
+
+      const [res] = await Promise.all([
+        verifyAndUnlockPassword({
+          profile,
+          scope: input.scope,
+          targetId: input.targetId,
+          enteredPassword: input.enteredPassword,
+          logTargetKey: input.logTargetKey,
+          fallbackAllowedPasswords: input.fallbackAllowedPasswords,
+          fallbackStashMap: input.fallbackStashMap,
+        }),
+        sleep(1050),
+      ]);
+
+      window.clearInterval(progressTimer);
+
+      if (!res.ok) {
+        setPasswordOverlay({
+          phase: 'failed',
+          progress: 58,
+          targetLabel,
+        });
+        tapeSynth.playAlertBeep();
+        await sleep(800);
+        setPasswordOverlay(null);
         setFailCount((c) => c + 1);
         if (!effectiveIsAdmin) {
           void flagCmdHackerFail(`ПАРОЛЬ: неверный ключ (${input.logTargetKey})`);
         }
+        return res;
       }
+
+      // Пароль верный! Бросок 50% шанса на тревогу / подозрительную активность (для игроков и режима предпросмотра)
+      const suspicionTriggered = !effectiveIsAdmin && Math.random() < 0.5;
+
+      if (suspicionTriggered) {
+        const curTrace = getStagTraceInfo(
+          profile.hackerFlag,
+          profile.hackerAttempts,
+          profile.lastHackerAt
+        );
+        const nextPct = Math.min(4, curTrace.attempts + 1) * 25;
+
+        setPasswordOverlay({
+          phase: 'suspicion',
+          progress: 73,
+          targetLabel,
+          newTracePercent: nextPct,
+        });
+        tapeSynth.playSirenBurst();
+
+        // Повышаем розыск на +25% в фоне (без наложения дублирующего звука)
+        void flagCmdHackerFail(
+          `ПАРОЛЬ: Подозрительная активность при разблокировке (${input.logTargetKey})`,
+          true
+        );
+
+        await sleep(3300);
+        setPasswordOverlay(null);
+
+        if (res.unlockedState) {
+          setProfile((prev) =>
+            prev ? { ...prev, unlockedState: res.unlockedState! } : prev
+          );
+        }
+
+        setSuspicionToast({
+          id: Date.now(),
+          message: `ТРЕВОГА ПРИ РАЗБЛОКИРОВКЕ (${targetLabel}): S.T.A.G. зафиксировал активность — розыск ${nextPct}%!`,
+          percent: nextPct,
+        });
+
+        return res;
+      }
+
+      // Успешная тихая разблокировка (100%)
+      setPasswordOverlay({
+        phase: 'success',
+        progress: 100,
+        targetLabel,
+      });
+      tapeSynth.playAlertBeep();
+      await sleep(750);
+      setPasswordOverlay(null);
+
+      if (res.unlockedState) {
+        setProfile((prev) =>
+          prev ? { ...prev, unlockedState: res.unlockedState! } : prev
+        );
+      }
+
       return res;
     },
     [profile, effectiveIsAdmin, flagCmdHackerFail]
@@ -443,6 +568,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       }}
     >
       {children}
+      <PasswordCheckOverlay state={passwordOverlay} />
     </PlayerAuthContext.Provider>
   );
 }

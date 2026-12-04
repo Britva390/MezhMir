@@ -81,6 +81,7 @@ import {
   VaultPasswordRow,
   WarningSeverity,
 } from '../../services/playerAuthService';
+import { REVEAL_SPOILERS_TAB_FLAG } from '../../config/visibilityRules';
 
 const SECTION_LABELS: {
   key: keyof Omit<
@@ -2598,6 +2599,35 @@ export function AdminPanelModule() {
                   );
                 })}
               </div>
+            </div>
+
+            <div className="rounded border border-amber-500/35 bg-amber-950/15 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={!siteDraft.hiddenTabs.includes(REVEAL_SPOILERS_TAB_FLAG)}
+                  onChange={(e) => {
+                    const hideMode = e.target.checked;
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      hiddenTabs: hideMode
+                        ? prev.hiddenTabs.filter((x) => x !== REVEAL_SPOILERS_TAB_FLAG)
+                        : [...prev.hiddenTabs, REVEAL_SPOILERS_TAB_FLAG],
+                    }));
+                  }}
+                  className="mt-0.5 accent-amber-500"
+                />
+                <div>
+                  <div className="font-mono-tech text-xs font-bold text-amber-200 uppercase">
+                    Скрывать фотоархив персонала/мутантов, сотрудников и мутантов от игроков
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    Когда включено (по умолчанию): обычные игроки видят только безопасный базовый
+                    минимум (9 фото локаций/камер, 1 запись дирекции и 4 базовых пациента, без
+                    высших мутаций и портретов персонала). Администратор всегда видит все файлы.
+                  </div>
+                </div>
+              </label>
             </div>
 
             <button

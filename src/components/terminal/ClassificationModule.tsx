@@ -11,6 +11,11 @@ import {
   Cpu,
   Radio,
 } from 'lucide-react';
+import {
+  ALLOWED_MINIMAL_BIO_CODES,
+  shouldHideSpoilers,
+} from '../../config/visibilityRules';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface ClassificationModuleProps {
   onOpenPerson: (personId: string) => void;
@@ -262,14 +267,20 @@ const QUANTUM_EXPERIMENTS: QuantumExperiment[] = [
 ];
 
 export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps) {
+  const { effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [subTab, setSubTab] = useState<'infected' | 'quantum' | 'stag'>('infected');
   const [dangerFilter, setDangerFilter] = useState<string>('ALL');
   const [quantumFilter, setQuantumFilter] = useState<string>('ALL');
 
+  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
+  const visibleClasses = hideSpoilers
+    ? INFECTED_CLASSES.filter((c) => ALLOWED_MINIMAL_BIO_CODES.has(c.code))
+    : INFECTED_CLASSES;
+
   const filteredClasses =
     dangerFilter === 'ALL'
-      ? INFECTED_CLASSES
-      : INFECTED_CLASSES.filter((c) => c.dangerLevel === dangerFilter);
+      ? visibleClasses
+      : visibleClasses.filter((c) => c.dangerLevel === dangerFilter);
 
   const filteredQuantum =
     quantumFilter === 'ALL'
@@ -339,7 +350,10 @@ export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps
             <span className="font-mono-tech mr-2 text-[11px] text-slate-400 uppercase">
               Фильтр угрозы:
             </span>
-            {['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ', 'КРИТИЧЕСКИЙ', 'ЭКСТРЕМАЛЬНЫЙ', 'ОМЕГА'].map((lvl) => (
+            {(hideSpoilers
+              ? ['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ']
+              : ['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ', 'КРИТИЧЕСКИЙ', 'ЭКСТРЕМАЛЬНЫЙ', 'ОМЕГА']
+            ).map((lvl) => (
               <button
                 key={lvl}
                 onClick={() => setDangerFilter(lvl)}
@@ -349,10 +363,17 @@ export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps
                     : 'bg-slate-800/70 text-slate-400 hover:text-white'
                 }`}
               >
-                {lvl === 'ALL' ? 'Все классы (5)' : lvl}
+                {lvl === 'ALL' ? `Все классы (${visibleClasses.length})` : lvl}
               </button>
             ))}
           </div>
+
+          {hideSpoilers && (
+            <div className="rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
+              СЛУЖЕБНОЕ ОГРАНИЧЕНИЕ S.T.A.G.: детальные протоколы по высшим мутантам и аномалиям
+              (BIO-M2, BIO-A3, BIO-OMEGA) засекречены. Показан базовый минимум.
+            </div>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredClasses.map((item) => (

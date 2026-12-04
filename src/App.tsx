@@ -68,7 +68,7 @@ function TerminalAppInner() {
     return (
       <LockScreen
         onUnlock={() => {
-          setShowBootSplash(true);
+          // Анимация проверки/доступа уже отыграла в PasswordCheckOverlay
         }}
       />
     );

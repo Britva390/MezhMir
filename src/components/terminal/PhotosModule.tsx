@@ -10,6 +10,10 @@ import {
   Unlock,
 } from 'lucide-react';
 import { PhotoRecord, TERMINAL_CONFIG } from '../../config/terminalData';
+import {
+  ALLOWED_MINIMAL_PHOTO_IDS,
+  shouldHideSpoilers,
+} from '../../config/visibilityRules';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
 
@@ -30,14 +34,21 @@ export function PhotosModule({
   onLock,
   onOpenPerson,
 }: PhotosModuleProps) {
-  const { trackFileOpen } = usePlayerAuth();
+  const { trackFileOpen, effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId ?? null);
+
+  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
+  const visiblePhotos = hideSpoilers
+    ? photos.filter((p) => ALLOWED_MINIMAL_PHOTO_IDS.has(p.id))
+    : photos;
 
   useEffect(() => {
     if (initialPhotoId) {
-      setSelectedPhotoId(initialPhotoId);
+      if (!hideSpoilers || ALLOWED_MINIMAL_PHOTO_IDS.has(initialPhotoId)) {
+        setSelectedPhotoId(initialPhotoId);
+      }
     }
-  }, [initialPhotoId]);
+  }, [initialPhotoId, hideSpoilers]);
 
   if (!isUnlocked) {
     return (
@@ -54,7 +65,7 @@ export function PhotosModule({
     );
   }
 
-  const activePhoto = photos.find((p) => p.id === selectedPhotoId) ?? null;
+  const activePhoto = visiblePhotos.find((p) => p.id === selectedPhotoId) ?? null;
 
   const resolveSrc = (path: string) =>
     path.startsWith('http') || path.startsWith('data:') || path.startsWith('/')
@@ -66,7 +77,9 @@ export function PhotosModule({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0a0f14] px-4 py-2.5">
         <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
           <Unlock className="h-3.5 w-3.5" />
-          <span>ФОТОАРХИВ РАСШИФРОВАН ({photos.length} КАДРОВ · RAW / 35MM)</span>
+          <span>
+            ФОТОАРХИВ РАСШИФРОВАН ({visiblePhotos.length} КАДРОВ · RAW / 35MM)
+          </span>
         </div>
         <button
           onClick={() => {
@@ -80,8 +93,16 @@ export function PhotosModule({
         </button>
       </div>
 
+      {hideSpoilers && (
+        <div className="mb-4 rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
+          СЛУЖЕБНОЕ ОГРАНИЧЕНИЕ S.T.A.G.: архив фотографий личного состава, охраны и мутантов (
+          {photos.length - visiblePhotos.length} кадров) изъят. Доступен только базовый полевой
+          минимум.
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {photos.map((photo) => (
+        {visiblePhotos.map((photo) => (
           <button
             key={photo.id}
             onClick={() => {
