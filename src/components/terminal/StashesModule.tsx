@@ -236,18 +236,8 @@ export function StashesModule({
         )}
       </div>
 
-      {/* Map Showing ONLY Unlocked Stashes */}
-      <IslandMapView
-        points={ISLAND_POINTS}
-        unlockedStashes={unlockedStashList}
-        selectedId={selectedMapId}
-        onSelectPoint={(id) => setSelectedMapId(id)}
-        onSelectStash={(id) => {
-          setSelectedStashId(id);
-          setSelectedMapId(id);
-        }}
-        subtitle="КООРДИНАТЫ ОТКРЫТЫХ СХРОНОВ // ОЛЕНИЙ ОСТРОВ"
-      />
+      {/* Island Map (Clean, Zoomable) */}
+      <IslandMapView subtitle="КАРТА ОЛЕНЬЕГО ОСТРОВА (DEER ISLE)" />
 
       {/* 20 Stashes Grid + Selected Stash Inspector */}
       <div className="grid gap-5 lg:grid-cols-12">

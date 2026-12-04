@@ -154,13 +154,7 @@ export function IslandFactionsModule({
       {/* SECTION 1: Island Map & Survivor Camp */}
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <IslandMapView
-            points={ISLAND_POINTS}
-            unlockedStashes={unlockedStashList}
-            selectedId={selectedMapId}
-            onSelectPoint={(id) => setSelectedMapId(id)}
-            onSelectStash={(id) => setSelectedMapId(id)}
-          />
+          <IslandMapView subtitle="КАРТА ОЛЕНЬЕГО ОСТРОВА (DEER ISLE)" />
         </div>
 
         <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-5 lg:col-span-5">
