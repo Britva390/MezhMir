@@ -172,6 +172,30 @@ class TapeSynthEngine {
     });
   }
 
+  /** Мощная сирена сигнализации (~3.2 сек) при подозрительной активности после ввода пароля */
+  public playSirenBurst() {
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      [0, 0.65, 1.3, 1.95, 2.6].forEach((offset) => {
+        const start = now + offset;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(460, start);
+        osc.frequency.linearRampToValueAtTime(920, start + 0.28);
+        osc.frequency.linearRampToValueAtTime(460, start + 0.56);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.22, start + 0.04);
+        g.gain.setValueAtTime(0.2, start + 0.46);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.59);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.6);
+      });
+    });
+  }
+
   public startTapeAmbience(volume = 0.5) {
     this.stopTapeAmbience();
     const ctx = this.ensureContextRaw();

@@ -20,6 +20,11 @@ import {
 import { DUMP_EXPERIMENTS, SERUMS_DATA } from '../../config/archiveRegistryData';
 import { ISLAND_FACTIONS, ISLAND_STASHES } from '../../config/islandFactionsData';
 import { OFFICIAL_RULES } from '../../data/rulesData';
+import {
+  ALLOWED_MINIMAL_PATIENT_IDS,
+  ALLOWED_MINIMAL_PHOTO_IDS,
+  ALLOWED_MINIMAL_STAFF_IDS,
+} from '../../config/visibilityRules';
 import { PersistedUnlockState } from '../../services/playerAuthService';
 
 export type SearchDestination =
@@ -45,6 +50,7 @@ interface GlobalSearchModalProps {
   open: boolean;
   unlocks: PersistedUnlockState;
   hiddenTabs: string[];
+  hideSpoilers?: boolean;
   onClose: () => void;
   onNavigate: (dest: SearchDestination) => void;
 }
@@ -53,6 +59,7 @@ export function GlobalSearchModal({
   open,
   unlocks,
   hiddenTabs,
+  hideSpoilers = false,
   onClose,
   onNavigate,
 }: GlobalSearchModalProps) {
@@ -81,6 +88,10 @@ export function GlobalSearchModal({
     if (!hiddenTabs.includes('people')) {
       for (const p of PEOPLE_DOSSIERS) {
         if (!unlocks[p.category]) continue;
+        if (hideSpoilers) {
+          if (p.category === 'staff' && !ALLOWED_MINIMAL_STAFF_IDS.has(p.id)) continue;
+          if (p.category === 'patients' && !ALLOWED_MINIMAL_PATIENT_IDS.has(p.id)) continue;
+        }
         const hay = `${p.code} ${p.name} ${p.callsign} ${p.role} ${p.bio} ${p.tags.join(' ')}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -113,6 +124,7 @@ export function GlobalSearchModal({
 
     if (!hiddenTabs.includes('photos') && unlocks.photos) {
       for (const ph of PHOTO_ARCHIVE) {
+        if (hideSpoilers && !ALLOWED_MINIMAL_PHOTO_IDS.has(ph.id)) continue;
         const hay = `${ph.filename} ${ph.title} ${ph.sector} ${ph.description}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -225,7 +237,7 @@ export function GlobalSearchModal({
     }
 
     return hits.slice(0, 25);
-  }, [query, unlocks, hiddenTabs]);
+  }, [query, unlocks, hiddenTabs, hideSpoilers]);
 
   if (!open) return null;
 

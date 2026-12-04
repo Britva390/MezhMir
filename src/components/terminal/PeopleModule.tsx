@@ -21,6 +21,13 @@ import {
   PhotoRecord,
   TERMINAL_CONFIG,
 } from '../../config/terminalData';
+import {
+  ALLOWED_MINIMAL_PATIENT_IDS,
+  ALLOWED_MINIMAL_PHOTO_IDS,
+  ALLOWED_MINIMAL_STAFF_IDS,
+  shouldHideSpoilers,
+} from '../../config/visibilityRules';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
 
 interface PeopleModuleProps {
@@ -69,13 +76,25 @@ export function PeopleModule({
   onOpenPhoto,
   onOpenRegistry,
 }: PeopleModuleProps) {
+  const { effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [query, setQuery] = useState('');
   const [staffFilter, setStaffFilter] = useState<'all' | 'scientist' | 'guard'>('all');
   const detailRef = useRef<HTMLDivElement | null>(null);
 
+  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
+
+  const visiblePeoplePool = useMemo(() => {
+    if (!hideSpoilers) return people;
+    return people.filter((p) => {
+      if (p.category === 'staff') return ALLOWED_MINIMAL_STAFF_IDS.has(p.id);
+      if (p.category === 'patients') return ALLOWED_MINIMAL_PATIENT_IDS.has(p.id);
+      return true;
+    });
+  }, [people, hideSpoilers]);
+
   const categoryPeople = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return people.filter((p) => {
+    return visiblePeoplePool.filter((p) => {
       if (p.category !== activeCategory) return false;
       if (activeCategory === 'staff' && staffFilter !== 'all' && p.subGroup !== staffFilter) {
         return false;
@@ -89,7 +108,7 @@ export function PeopleModule({
         p.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [people, activeCategory, staffFilter, query]);
+  }, [visiblePeoplePool, activeCategory, staffFilter, query]);
 
   const activePerson =
     categoryPeople.find((p) => p.id === selectedId) ?? categoryPeople[0] ?? null;
@@ -102,11 +121,11 @@ export function PeopleModule({
       ? path
       : `${import.meta.env.BASE_URL}${path.replace(/^\.\//, '')}`;
 
-  const staffTotal = people.filter((p) => p.category === 'staff').length;
-  const staffScientists = people.filter(
+  const staffTotal = visiblePeoplePool.filter((p) => p.category === 'staff').length;
+  const staffScientists = visiblePeoplePool.filter(
     (p) => p.category === 'staff' && p.subGroup === 'scientist'
   ).length;
-  const staffGuards = people.filter(
+  const staffGuards = visiblePeoplePool.filter(
     (p) => p.category === 'staff' && p.subGroup === 'guard'
   ).length;
 
@@ -125,7 +144,7 @@ export function PeopleModule({
           const catMeta = DOSSIER_CATEGORY_META[cat];
           const active = cat === activeCategory;
           const open = unlockedCategories[cat];
-          const count = people.filter((p) => p.category === cat).length;
+          const count = visiblePeoplePool.filter((p) => p.category === cat).length;
 
           return (
             <button
@@ -561,19 +580,24 @@ export function PeopleModule({
                             </button>
                           );
                         })}
-                        {activePerson.linkedPhotoIds.map((photoId) => {
-                          const photoObj = photos.find((ph) => ph.id === photoId);
-                          return (
-                            <button
-                              key={photoId}
-                              onClick={() => onOpenPhoto(photoId)}
-                              className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800"
-                            >
-                              <ImageIcon className="h-3.5 w-3.5" />
-                              <span>{photoObj ? `Снимок: ${photoObj.filename}` : photoId}</span>
-                            </button>
-                          );
-                        })}
+                        {activePerson.linkedPhotoIds
+                          .filter(
+                            (photoId) =>
+                              !hideSpoilers || ALLOWED_MINIMAL_PHOTO_IDS.has(photoId)
+                          )
+                          .map((photoId) => {
+                            const photoObj = photos.find((ph) => ph.id === photoId);
+                            return (
+                              <button
+                                key={photoId}
+                                onClick={() => onOpenPhoto(photoId)}
+                                className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800"
+                              >
+                                <ImageIcon className="h-3.5 w-3.5" />
+                                <span>{photoObj ? `Снимок: ${photoObj.filename}` : photoId}</span>
+                              </button>
+                            );
+                          })}
                         {activePerson.id === 'person-1332' && onOpenRegistry && (
                           <button
                             onClick={onOpenRegistry}

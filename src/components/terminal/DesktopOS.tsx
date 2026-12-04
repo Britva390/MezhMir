@@ -47,6 +47,12 @@ import { PersistedUnlockState } from '../../services/playerAuthService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
+import {
+  ALLOWED_MINIMAL_PATIENT_IDS,
+  ALLOWED_MINIMAL_PHOTO_IDS,
+  ALLOWED_MINIMAL_STAFF_IDS,
+  shouldHideSpoilers,
+} from '../../config/visibilityRules';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
@@ -358,6 +364,18 @@ export function DesktopOS() {
     }
   };
 
+  const hideSpoilers = shouldHideSpoilers(isAdmin, siteSettings.hiddenTabs);
+  const visiblePeopleCount = hideSpoilers
+    ? allPeople.filter((p) => {
+        if (p.category === 'staff') return ALLOWED_MINIMAL_STAFF_IDS.has(p.id);
+        if (p.category === 'patients') return ALLOWED_MINIMAL_PATIENT_IDS.has(p.id);
+        return true;
+      }).length
+    : allPeople.length;
+  const visiblePhotosCount = hideSpoilers
+    ? allPhotos.filter((ph) => ALLOWED_MINIMAL_PHOTO_IDS.has(ph.id)).length
+    : allPhotos.length;
+
   const allNavItems: {
     id: AppTab;
     label: string;
@@ -369,7 +387,7 @@ export function DesktopOS() {
     {
       id: 'people',
       label: 'Досье',
-      badge: `${allPeople.length} об.`,
+      badge: `${visiblePeopleCount} об.`,
       locked: !unlocks.staff && !unlocks.patients && !unlocks.special,
       icon: Users,
     },
@@ -383,7 +401,7 @@ export function DesktopOS() {
     {
       id: 'photos',
       label: 'Фотоархив',
-      badge: unlocks.photos ? `${allPhotos.length}` : 'LOCK',
+      badge: unlocks.photos ? `${visiblePhotosCount}` : 'LOCK',
       locked: !unlocks.photos,
       icon: ImageIcon,
     },
@@ -1285,6 +1303,7 @@ export function DesktopOS() {
         onClose={() => setSearchOpen(false)}
         unlocks={unlocks}
         hiddenTabs={isAdmin ? [] : siteSettings.hiddenTabs}
+        hideSpoilers={hideSpoilers}
         onNavigate={handleSearchNavigate}
       />
 
