@@ -20,6 +20,7 @@ import {
   PlayerProfile,
   registerPlayer,
   reportCmdHackFail,
+  saveMyPlayerNotes,
   saveMyUnlocks,
   SiteSettings,
   syncStagTraceDecay,
@@ -29,6 +30,7 @@ import {
   VerifyUnlockResult,
 } from '../services/playerAuthService';
 import { getStagTraceInfo } from '../utils/stagTrace';
+import { tapeSynth } from '../utils/tapeSynth';
 
 export interface SuspicionToast {
   id: number;
@@ -71,6 +73,7 @@ interface PlayerAuthContextValue {
   }) => void;
   flagCmdHackerFail: (reason: string) => Promise<void>;
   trackFileOpen: (fileKey: string, label?: string) => void;
+  savePlayerNotes: (notes: string) => Promise<{ error?: string }>;
 }
 
 const FILE_BURST_WINDOW_MS = 12_000;
@@ -294,6 +297,12 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         percent: nextPct,
       });
 
+      if (nextPct >= 100) {
+        tapeSynth.playCriticalAlarm();
+      } else {
+        tapeSynth.playAlertBeep();
+      }
+
       const serverRes = await reportCmdHackFail(profile.id, profile.username, reason);
       if (serverRes.ok && typeof serverRes.hackerAttempts === 'number') {
         setProfile((prev) =>
@@ -398,6 +407,15 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile, effectiveIsAdmin, flagCmdHackerFail]
   );
 
+  const savePlayerNotes = useCallback(
+    async (notes: string) => {
+      if (!profile) return { error: 'Требуется авторизация.' };
+      setProfile((prev) => (prev ? { ...prev, playerNotes: notes } : prev));
+      return saveMyPlayerNotes(profile.id, notes);
+    },
+    [profile]
+  );
+
   return (
     <PlayerAuthContext.Provider
       value={{
@@ -421,6 +439,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         recordAttempt,
         flagCmdHackerFail,
         trackFileOpen,
+        savePlayerNotes,
       }}
     >
       {children}

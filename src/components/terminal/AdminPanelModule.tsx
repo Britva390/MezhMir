@@ -2565,7 +2565,9 @@ export function AdminPanelModule() {
                     { id: 'registry', label: 'Сводный реестр' },
                     { id: 'island', label: 'Карта и группировки' },
                     { id: 'stashes', label: 'Схроны' },
+                    { id: 'radio', label: 'Радиоэфир' },
                     { id: 'achievements', label: 'Достижения и лидеры' },
+                    { id: 'help', label: 'Памятка и правила' },
                   ] as const
                 ).map((t) => {
                   const hidden = siteDraft.hiddenTabs.includes(t.id);

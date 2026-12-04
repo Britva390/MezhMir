@@ -254,7 +254,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
                   <div className="mt-0.5 text-amber-100/80">
                     Тестовый ключ доступа:{' '}
                     <code className="font-mono-tech rounded bg-black/40 px-1.5 py-0.5 font-bold text-amber-200">
-                      {TERMINAL_CONFIG.passwords.terminal[0]}
+                      {TERMINAL_CONFIG.passwords.terminal[0] ?? '—'}
                     </code>
                   </div>
                 </div>
@@ -262,7 +262,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setPassword(TERMINAL_CONFIG.passwords.terminal[0]);
+                  setPassword(TERMINAL_CONFIG.passwords.terminal[0] ?? '');
                   setErrorMsg('');
                 }}
                 className="font-mono-tech shrink-0 cursor-pointer rounded border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 uppercase transition-colors hover:bg-amber-400/25"

@@ -99,7 +99,7 @@ export function AudioModule({
         sectionKey="audio"
         targetKey="AUDIO"
         expectedPasswords={TERMINAL_CONFIG.passwords.audio}
-        hintCode={TERMINAL_CONFIG.passwords.audio[0]}
+        hintCode={TERMINAL_CONFIG.passwords.audio[0] ?? ''}
         onUnlock={onUnlock}
       />
     );

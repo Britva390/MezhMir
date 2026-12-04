@@ -55,6 +55,31 @@ export interface PlayerProfile {
   hackerFlag: boolean;
   hackerAttempts: number;
   lastHackerAt: string | null;
+  playerNotes: string;
+}
+
+export interface RadioFeedItem {
+  id: string;
+  frequency: string;
+  sender: string;
+  title: string;
+  body: string;
+  level: 'info' | 'warning' | 'alert';
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export type MapMarkerType = 'supply' | 'danger' | 'quarantine' | 'radio';
+
+export interface DynamicMapMarker {
+  id: string;
+  x: number;
+  y: number;
+  title: string;
+  note: string | null;
+  markerType: MapMarkerType;
+  createdBy: string | null;
+  createdAt: string;
 }
 
 export interface OneTimeKeyEntry {
@@ -260,6 +285,7 @@ function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
     hackerFlag: Boolean(row.hacker_flag),
     hackerAttempts: Number(row.hacker_attempts ?? 0),
     lastHackerAt: row.last_hacker_at ? String(row.last_hacker_at) : null,
+    playerNotes: row.player_notes ? String(row.player_notes) : '',
   };
 }
 
@@ -336,6 +362,7 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
           hackerFlag: Boolean(p.hackerFlag),
           hackerAttempts: Number(p.hackerAttempts ?? 0),
           lastHackerAt: p.lastHackerAt ?? null,
+          playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
         }));
       }
     }
@@ -368,6 +395,7 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
       hackerFlag: false,
       hackerAttempts: 0,
       lastHackerAt: null,
+      playerNotes: '',
     },
   ];
   saveLocalPlayers(initial);
@@ -458,6 +486,7 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     hackerFlag: Boolean(p.hackerFlag),
     hackerAttempts: Number(p.hackerAttempts ?? 0),
     lastHackerAt: p.lastHackerAt ?? null,
+    playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
   };
 }
 
@@ -465,6 +494,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
 // CLIENT ENVIRONMENT + BAN CHECKS
 // =====================================================================
 
+const V5_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, created_at, last_login_at';
 const V3_PROFILE_SELECT =
   'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, created_at, last_login_at';
 const FULL_PROFILE_SELECT =
@@ -475,6 +506,15 @@ const BASIC_PROFILE_SELECT =
 async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
+
+  const v5Res = await sb
+    .from('profiles')
+    .select(V5_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+  if (!v5Res.error && v5Res.data) {
+    return mapDbRowToProfile(v5Res.data as unknown as Record<string, unknown>);
+  }
 
   const v3Res = await sb
     .from('profiles')
@@ -718,6 +758,7 @@ export async function registerPlayer(
       hackerFlag: false,
       hackerAttempts: 0,
       lastHackerAt: null,
+      playerNotes: '',
     };
 
     await touchClientMeta(profile.id, ip, deviceId);
@@ -761,6 +802,7 @@ export async function registerPlayer(
     hackerFlag: false,
     hackerAttempts: 0,
     lastHackerAt: null,
+    playerNotes: '',
   };
   saveLocalPlayers([created, ...players]);
   try {
@@ -2222,5 +2264,250 @@ export async function adminSetPlayerStagTrace(
     lastHackerAt: nextLastHackerAt,
     tags: nextTags,
   };
+}
+
+// =====================================================================
+// V5: БЛОКНОТ ИГРОКА, РАДИОЭФИР И ДИНАМИЧЕСКИЕ МАРКЕРЫ КАРТЫ
+// =====================================================================
+
+const LOCAL_NOTES_PREFIX = 'stag_player_notes_v1_';
+const LOCAL_RADIO_KEY = 'stag_radio_feed_v1';
+const LOCAL_MARKERS_KEY = 'stag_map_markers_v1';
+
+export function getLocalPlayerNotesFallback(userId: string): string {
+  try {
+    return localStorage.getItem(`${LOCAL_NOTES_PREFIX}${userId}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function saveMyPlayerNotes(
+  userId: string,
+  notes: string
+): Promise<{ error?: string }> {
+  const clean = notes.slice(0, 6000);
+  try {
+    localStorage.setItem(`${LOCAL_NOTES_PREFIX}${userId}`, clean);
+  } catch {
+    // ignore
+  }
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb
+      .from('profiles')
+      .update({ player_notes: clean })
+      .eq('id', userId);
+    if (error) {
+      // Если колонка player_notes ещё не создана в БД, локальная копия всё равно сохранена
+      return { error: error.message };
+    }
+    return {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === userId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], playerNotes: clean };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function fetchRadioFeed(): Promise<{
+  items: RadioFeedItem[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb
+      .from('radio_feed')
+      .select('id, frequency, sender, title, body, level, created_by, created_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (!error && data) {
+      return {
+        items: data.map((r) => ({
+          id: String(r.id),
+          frequency: String(r.frequency ?? '142.850 МГц'),
+          sender: String(r.sender ?? 'S.T.A.G.'),
+          title: String(r.title ?? ''),
+          body: String(r.body ?? ''),
+          level:
+            r.level === 'alert' || r.level === 'warning' ? r.level : 'info',
+          createdBy: r.created_by ? String(r.created_by) : null,
+          createdAt: String(r.created_at),
+        })),
+      };
+    }
+    if (error) {
+      return { items: [], error: error.message };
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_RADIO_KEY);
+    return { items: raw ? (JSON.parse(raw) as RadioFeedItem[]) : [] };
+  } catch {
+    return { items: [] };
+  }
+}
+
+export async function adminCreateRadioPost(input: {
+  frequency: string;
+  sender: string;
+  title: string;
+  body: string;
+  level: 'info' | 'warning' | 'alert';
+  createdBy: string;
+}): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('radio_feed').insert({
+      frequency: input.frequency.trim() || '142.850 МГц',
+      sender: input.sender.trim() || 'S.T.A.G. Штаб',
+      title: input.title.trim(),
+      body: input.body.trim(),
+      level: input.level,
+      created_by: input.createdBy,
+    });
+    return error ? { error: error.message } : {};
+  }
+
+  const prev = (await fetchRadioFeed()).items;
+  const next: RadioFeedItem = {
+    id: `rad-${Date.now()}`,
+    frequency: input.frequency.trim() || '142.850 МГц',
+    sender: input.sender.trim() || 'S.T.A.G. Штаб',
+    title: input.title.trim(),
+    body: input.body.trim(),
+    level: input.level,
+    createdBy: input.createdBy,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(LOCAL_RADIO_KEY, JSON.stringify([next, ...prev]));
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function adminDeleteRadioPost(id: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('radio_feed').delete().eq('id', Number(id));
+    return error ? { error: error.message } : {};
+  }
+
+  const prev = (await fetchRadioFeed()).items.filter((x) => x.id !== id);
+  try {
+    localStorage.setItem(LOCAL_RADIO_KEY, JSON.stringify(prev));
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function fetchMapMarkers(): Promise<{
+  markers: DynamicMapMarker[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb
+      .from('map_markers')
+      .select('id, x, y, title, note, marker_type, created_by, created_at')
+      .order('created_at', { ascending: false })
+      .limit(60);
+    if (!error && data) {
+      return {
+        markers: data.map((r) => ({
+          id: String(r.id),
+          x: Number(r.x),
+          y: Number(r.y),
+          title: String(r.title),
+          note: r.note ? String(r.note) : null,
+          markerType:
+            r.marker_type === 'danger' ||
+            r.marker_type === 'quarantine' ||
+            r.marker_type === 'radio'
+              ? r.marker_type
+              : 'supply',
+          createdBy: r.created_by ? String(r.created_by) : null,
+          createdAt: String(r.created_at),
+        })),
+      };
+    }
+    if (error) {
+      return { markers: [], error: error.message };
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_MARKERS_KEY);
+    return { markers: raw ? (JSON.parse(raw) as DynamicMapMarker[]) : [] };
+  } catch {
+    return { markers: [] };
+  }
+}
+
+export async function adminCreateMapMarker(input: {
+  x: number;
+  y: number;
+  title: string;
+  note?: string;
+  markerType: MapMarkerType;
+  createdBy: string;
+}): Promise<{ error?: string }> {
+  const x = Math.max(1, Math.min(99, Math.round(input.x * 100) / 100));
+  const y = Math.max(1, Math.min(99, Math.round(input.y * 100) / 100));
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('map_markers').insert({
+      x,
+      y,
+      title: input.title.trim(),
+      note: input.note?.trim() || null,
+      marker_type: input.markerType,
+      created_by: input.createdBy,
+    });
+    return error ? { error: error.message } : {};
+  }
+
+  const prev = (await fetchMapMarkers()).markers;
+  const next: DynamicMapMarker = {
+    id: `m-${Date.now()}`,
+    x,
+    y,
+    title: input.title.trim(),
+    note: input.note?.trim() || null,
+    markerType: input.markerType,
+    createdBy: input.createdBy,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(LOCAL_MARKERS_KEY, JSON.stringify([next, ...prev]));
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function adminDeleteMapMarker(id: string): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('map_markers').delete().eq('id', Number(id));
+    return error ? { error: error.message } : {};
+  }
+
+  const prev = (await fetchMapMarkers()).markers.filter((m) => m.id !== id);
+  try {
+    localStorage.setItem(LOCAL_MARKERS_KEY, JSON.stringify(prev));
+  } catch {
+    // ignore
+  }
+  return {};
 }
 

@@ -1,12 +1,37 @@
 /**
- * Простой Web Audio синтезатор магнитофонного / радио-фона для наброска аудиозаписей,
- * пока к записи не привязан реальный .mp3/.wav файл.
+ * Web Audio синтезатор магнитофонного / радио-фона и звуковых сигналов тревоги терминала.
  */
+const SOUND_MUTE_KEY = 'stag_sound_muted_v1';
+
 class TapeSynthEngine {
   private ctx: AudioContext | null = null;
   private noiseNode: AudioBufferSourceNode | null = null;
   private gainNode: GainNode | null = null;
   private pulseInterval: number | null = null;
+  private muted: boolean = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        this.muted = localStorage.getItem(SOUND_MUTE_KEY) === '1';
+      } catch {
+        this.muted = false;
+      }
+    }
+  }
+
+  public isSoundMuted(): boolean {
+    return this.muted;
+  }
+
+  public setSoundMuted(next: boolean): void {
+    this.muted = next;
+    try {
+      localStorage.setItem(SOUND_MUTE_KEY, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -24,6 +49,7 @@ class TapeSynthEngine {
   }
 
   public playClick(pitch = 620) {
+    if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const osc = ctx.createOscillator();
@@ -37,6 +63,49 @@ class TapeSynthEngine {
     g.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.065);
+  }
+
+  public playAlertBeep() {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [880, 1175].forEach((freq, idx) => {
+      const start = now + idx * 0.11;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.075, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, start + 0.1);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.11);
+    });
+  }
+
+  public playCriticalAlarm() {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.22, 0.44].forEach((offset) => {
+      const start = now + offset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(640, start);
+      osc.frequency.linearRampToValueAtTime(420, start + 0.17);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.085, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, start + 0.18);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.19);
+    });
   }
 
   public startTapeAmbience(volume = 0.5) {
@@ -81,7 +150,7 @@ class TapeSynthEngine {
     this.pulseInterval = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
       const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
+      const g = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.value = 980 + Math.random() * 240;
       g.gain.setValueAtTime(0.001, this.ctx.currentTime);

@@ -82,7 +82,7 @@ export function IslandFactionsModule({
         sectionKey="island"
         targetKey="ISLAND_FACTIONS"
         expectedPasswords={ISLAND_SECTION_PASSWORDS.islandTab}
-        hintCode={ISLAND_SECTION_PASSWORDS.islandTab[0]}
+        hintCode={ISLAND_SECTION_PASSWORDS.islandTab[0] ?? ''}
         onUnlock={onUnlockSection}
       />
     );
