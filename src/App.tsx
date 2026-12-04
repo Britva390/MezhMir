@@ -1,44 +1,48 @@
-import { useState } from 'react';
 import { LockScreen } from './components/terminal/LockScreen';
 import { DesktopOS } from './components/terminal/DesktopOS';
+import { AuthScreen } from './components/terminal/AuthScreen';
 import { TERMINAL_CONFIG } from './config/terminalData';
+import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 
-const SESSION_KEY = 'mezhmer_terminal_unlocked';
+function TerminalAppInner() {
+  const { profile, loading, updateUnlockState } = usePlayerAuth();
 
-export function App() {
-  const [unlocked, setUnlocked] = useState<boolean>(() => {
-    if (!TERMINAL_CONFIG.requirePasswords) return true;
-    try {
-      return sessionStorage.getItem(SESSION_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const handleUnlock = () => {
-    try {
-      sessionStorage.setItem(SESSION_KEY, '1');
-    } catch {
-      // ignore
-    }
-    setUnlocked(true);
-  };
-
-  const handleLock = () => {
-    if (!TERMINAL_CONFIG.requirePasswords) return;
-    try {
-      sessionStorage.removeItem(SESSION_KEY);
-    } catch {
-      // ignore
-    }
-    setUnlocked(false);
-  };
-
-  if (TERMINAL_CONFIG.requirePasswords && !unlocked) {
-    return <LockScreen onUnlock={handleUnlock} />;
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#050709] font-mono-tech text-xs text-emerald-400">
+        ЗАГРУЗКА ТЕРМИНАЛА АРМ-04 «ГОРИЗОНТ»...
+      </div>
+    );
   }
 
-  return <DesktopOS onLock={handleLock} />;
+  if (!profile) {
+    return <AuthScreen />;
+  }
+
+  const isTerminalOpen =
+    !TERMINAL_CONFIG.requirePasswords ||
+    profile.role === 'admin' ||
+    profile.unlockedState.terminal;
+
+  if (!isTerminalOpen) {
+    return (
+      <LockScreen
+        onUnlock={() => {
+          updateUnlockState((prev) => ({ ...prev, terminal: true }));
+        }}
+      />
+    );
+  }
+
+  return <DesktopOS />;
+}
+
+export function App() {
+  return (
+    <PlayerAuthProvider>
+      <TerminalAppInner />
+    </PlayerAuthProvider>
+  );
 }
 
 export default App;

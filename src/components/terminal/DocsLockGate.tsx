@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { tapeSynth } from '../../utils/tapeSynth';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface DocsLockGateProps {
   onUnlock: () => void;
@@ -65,6 +66,7 @@ function makeBalloon(id: number): Balloon {
 }
 
 export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
+  const { recordAttempt } = usePlayerAuth();
   // Method 1: Admin Password
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
@@ -90,13 +92,26 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
 
   const handleAdminSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const entered = adminPassword.trim().toUpperCase();
+    const rawEntered = adminPassword.trim();
+    const entered = rawEntered.toUpperCase();
     const allowed = TERMINAL_CONFIG.passwords.docsAdmin.map((p) => p.trim().toUpperCase());
     if (allowed.includes(entered)) {
+      recordAttempt({
+        eventType: 'unlock_section',
+        targetKey: 'DOCS',
+        enteredPassword: rawEntered,
+        success: true,
+      });
       tapeSynth.playClick(760);
       setAdminError('');
       onUnlock();
     } else {
+      recordAttempt({
+        eventType: 'failed_password',
+        targetKey: 'DOCS',
+        enteredPassword: rawEntered || '(пусто)',
+        success: false,
+      });
       tapeSynth.playClick(220);
       setAdminError('ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ ПАРОЛЬ АДМИНИСТРАТОРА');
       setAdminShake(true);
@@ -638,6 +653,12 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                 </p>
                 <button
                   onClick={() => {
+                    recordAttempt({
+                      eventType: 'unlock_section',
+                      targetKey: 'DOCS (CMD + РОБОКОП)',
+                      enteredPassword: 'CMD_ROBOCOP_BYPASS',
+                      success: true,
+                    });
                     tapeSynth.playClick(820);
                     onUnlock();
                   }}

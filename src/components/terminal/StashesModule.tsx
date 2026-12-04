@@ -23,6 +23,7 @@ import {
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { SectionLockGate } from './SectionLockGate';
 import { IslandMapView } from './IslandMapView';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface StashesModuleProps {
   isUnlocked: boolean;
@@ -43,6 +44,7 @@ export function StashesModule({
   onUnlockStash,
   onLockStash,
 }: StashesModuleProps) {
+  const { recordAttempt } = usePlayerAuth();
   const [selectedStashId, setSelectedStashId] = useState<string>(
     initialStashId ?? ISLAND_STASHES[0].id
   );
@@ -77,6 +79,7 @@ export function StashesModule({
         title="Схроны выживших на Оленьем острове"
         subtitle="20 зашифрованных тайников. Каждый ключ открывает координаты на карте и фото только одного схрона."
         badge="СЕКРЕТНЫЕ СХРОНЫ // 20 СЛОТОВ"
+        targetKey="STASHES_TAB"
         expectedPasswords={ISLAND_SECTION_PASSWORDS.stashesTab}
         hintCode={ISLAND_SECTION_PASSWORDS.stashesTab[0]}
         onUnlock={onUnlockSection}
@@ -96,9 +99,16 @@ export function StashesModule({
 
   const handleGlobalUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = globalKey.trim().toUpperCase();
+    const rawEntered = globalKey.trim();
+    const cleaned = rawEntered.toUpperCase();
     const match = ISLAND_STASHES.find((s) => s.password.toUpperCase() === cleaned);
     if (!match) {
+      recordAttempt({
+        eventType: 'failed_password',
+        targetKey: 'STASH_GLOBAL',
+        enteredPassword: rawEntered || '(пусто)',
+        success: false,
+      });
       setGlobalStatus({
         type: 'err',
         text: '[ERR 403] Ключ не подошёл ни к одному из 20 схронов.',
@@ -106,6 +116,12 @@ export function StashesModule({
       return;
     }
 
+    recordAttempt({
+      eventType: 'unlock_stash',
+      targetKey: match.code,
+      enteredPassword: rawEntered,
+      success: true,
+    });
     onUnlockStash(match.id);
     setSelectedStashId(match.id);
     setSelectedMapId(match.id);
@@ -119,8 +135,15 @@ export function StashesModule({
 
   const handleSlotUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = slotKey.trim().toUpperCase();
+    const rawEntered = slotKey.trim();
+    const cleaned = rawEntered.toUpperCase();
     if (cleaned === activeStash.password.toUpperCase()) {
+      recordAttempt({
+        eventType: 'unlock_stash',
+        targetKey: activeStash.code,
+        enteredPassword: rawEntered,
+        success: true,
+      });
       onUnlockStash(activeStash.id);
       setSelectedMapId(activeStash.id);
       setSlotKey('');
@@ -131,6 +154,12 @@ export function StashesModule({
       });
       return;
     }
+    recordAttempt({
+      eventType: 'failed_password',
+      targetKey: activeStash.code,
+      enteredPassword: rawEntered || '(пусто)',
+      success: false,
+    });
     setSlotError('[ERR 403] Неверный ключ для этого схрона.');
   };
 

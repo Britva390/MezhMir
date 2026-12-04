@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, StickyNote } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface SectionLockGateProps {
   title: string;
   subtitle: string;
   badge: string;
+  targetKey?: string;
   expectedPasswords: string[];
   hintCode: string;
   onUnlock: () => void;
@@ -15,10 +17,12 @@ export function SectionLockGate({
   title,
   subtitle,
   badge,
+  targetKey,
   expectedPasswords,
   hintCode,
   onUnlock,
 }: SectionLockGateProps) {
+  const { recordAttempt } = usePlayerAuth();
   const [input, setInput] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
@@ -26,14 +30,28 @@ export function SectionLockGate({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = input.trim().toUpperCase();
+    const rawEntered = input.trim();
+    const cleaned = rawEntered.toUpperCase();
     const ok = expectedPasswords.some((p) => p.toUpperCase() === cleaned);
+    const keyLabel = targetKey ?? badge;
     if (ok) {
+      recordAttempt({
+        eventType: 'unlock_section',
+        targetKey: keyLabel,
+        enteredPassword: rawEntered,
+        success: true,
+      });
       setError('');
       onUnlock();
       return;
     }
 
+    recordAttempt({
+      eventType: 'failed_password',
+      targetKey: keyLabel,
+      enteredPassword: rawEntered || '(пусто)',
+      success: false,
+    });
     setError('[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.');
     setShaking(true);
     setTimeout(() => setShaking(false), 380);
