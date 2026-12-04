@@ -20,6 +20,7 @@ import {
   FileWarning,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
+import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { ISLAND_FACTIONS, ISLAND_STASHES } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
@@ -32,6 +33,7 @@ import {
   adminUpdatePlayerWarnings,
   BannedDeviceEntry,
   BannedIpEntry,
+  checkServerSecurityStatus,
   createEmptyUnlockState,
   fetchAllEventsAdmin,
   fetchAllPlayersAdmin,
@@ -39,6 +41,7 @@ import {
   PersistedUnlockState,
   PlayerProfile,
   PlayerWarning,
+  ServerSecurityStatus,
   UnlockEventRecord,
   WarningSeverity,
 } from '../../services/playerAuthService';
@@ -89,11 +92,17 @@ function formatDateTime(iso: string): string {
 
 export function AdminPanelModule() {
   const { profile: currentAdmin, recordAttempt } = usePlayerAuth();
-  const [subTab, setSubTab] = useState<'players' | 'events' | 'bans'>('players');
+  const [subTab, setSubTab] = useState<'players' | 'events' | 'bans' | 'security'>(
+    'players'
+  );
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [events, setEvents] = useState<UnlockEventRecord[]>([]);
   const [bannedIps, setBannedIps] = useState<BannedIpEntry[]>([]);
   const [bannedDevices, setBannedDevices] = useState<BannedDeviceEntry[]>([]);
+  const [securityStatus, setSecurityStatus] = useState<ServerSecurityStatus>({
+    serverVault: false,
+    passwordCount: 0,
+  });
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -118,10 +127,11 @@ export function AdminPanelModule() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, eRes, bRes] = await Promise.all([
+      const [pRes, eRes, bRes, secRes] = await Promise.all([
         fetchAllPlayersAdmin(),
         fetchAllEventsAdmin(300),
         fetchBansAdmin(),
+        checkServerSecurityStatus(),
       ]);
       if (pRes.error || eRes.error) {
         setErrorMsg(pRes.error || eRes.error || 'Ошибка загрузки данных');
@@ -130,6 +140,7 @@ export function AdminPanelModule() {
       setEvents(eRes.events);
       setBannedIps(bRes.ips);
       setBannedDevices(bRes.devices);
+      setSecurityStatus(secRes);
       if (pRes.players.length > 0) {
         setSelectedPlayerId((prev) =>
           pRes.players.some((p) => p.id === prev) ? prev : pRes.players[0].id
@@ -497,6 +508,17 @@ export function AdminPanelModule() {
           >
             <Ban className="h-3.5 w-3.5" />
             <span>Баны IP и устройств ({bannedIps.length + bannedDevices.length})</span>
+          </button>
+          <button
+            onClick={() => setSubTab('security')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
+              subTab === 'security'
+                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                : 'border-slate-800 bg-[#0a0f14] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Безопасность</span>
           </button>
         </div>
 
@@ -1123,6 +1145,127 @@ export function AdminPanelModule() {
                 и публичный IP-адрес.
               </span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECURITY TAB */}
+      {subTab === 'security' && (
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div
+              className={`rounded border p-4 ${
+                securityStatus.serverVault
+                  ? 'border-emerald-500/40 bg-emerald-950/15'
+                  : 'border-amber-500/40 bg-amber-950/15'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono-tech text-xs font-bold text-white uppercase">
+                  Серверный сейф паролей и защита БД
+                </div>
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                    securityStatus.serverVault
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  {securityStatus.serverVault ? 'АКТИВНО' : 'НУЖНА МИГРАЦИЯ SQL'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                {securityStatus.serverVault
+                  ? `Функция verify_and_unlock() активна на Supabase (ключей в закрытой таблице vault_passwords: ${securityStatus.passwordCount}). Прямое изменение unlocked_state из DevTools заблокировано триггером.`
+                  : 'Чтобы включить серверную проверку паролей и запретить подмену открытых вкладок через консоль браузера (F12), выполните файл supabase/migration_security.sql в Supabase SQL Editor.'}
+              </p>
+            </div>
+
+            <div className="rounded border border-emerald-500/40 bg-emerald-950/15 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono-tech text-xs font-bold text-white uppercase">
+                  Защита от запуска чужих скриптов (XSS / CSP)
+                </div>
+                <span className="rounded border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-emerald-300 uppercase">
+                  АКТИВНО
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                В продакшен-сборке включён строгий заголовок Content-Security-Policy (
+                <code className="text-emerald-300">script-src &apos;self&apos;</code>),
+                запрещены eval/innerHTML/inline-скрипты и сторонние домены (кроме Supabase и
+                ipify). Пользовательский ввод не исполняется как HTML или код.
+              </p>
+            </div>
+
+            <div className="rounded border border-emerald-500/40 bg-emerald-950/15 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono-tech text-xs font-bold text-white uppercase">
+                  Защита от перебора паролей (Anti-Bruteforce)
+                </div>
+                <span className="rounded border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-emerald-300 uppercase">
+                  АКТИВНО
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                После 5 неверных попыток подряд включается блокировка ввода на 15 сек,
+                после 8 попыток — на 60 сек. На стороне Supabase при включённом сейфе
+                дополнительно действует серверный лимит 8 ошибок в минуту.
+              </p>
+            </div>
+
+            <div
+              className={`rounded border p-4 ${
+                TERMINAL_CONFIG.showDemoStickyNote
+                  ? 'border-amber-500/40 bg-amber-950/15'
+                  : 'border-emerald-500/40 bg-emerald-950/15'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono-tech text-xs font-bold text-white uppercase">
+                  Стикеры-подсказки паролей на экране
+                </div>
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                    TERMINAL_CONFIG.showDemoStickyNote
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                      : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                  }`}
+                >
+                  {TERMINAL_CONFIG.showDemoStickyNote ? 'ВКЛЮЧЕНЫ (ТЕСТ)' : 'СКРЫТЫ'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                {TERMINAL_CONFIG.showDemoStickyNote
+                  ? 'Сейчас включён тестовый режим подсказок (showDemoStickyNote: true). Перед финальной игрой их можно отключить, чтобы игроки находили ключи только по РП.'
+                  : 'Подсказки на экране скрыты. Игроки должны вводить настоящие ключи.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded border border-slate-800 bg-[#0a0f14] p-4 text-xs leading-relaxed text-slate-300">
+            <div className="font-mono-tech mb-1.5 text-[11px] font-bold text-cyan-300 uppercase">
+              Важно про попытки «взлома через браузер» и публичный GitHub
+            </div>
+            <ul className="list-disc space-y-1 pl-4 text-slate-400">
+              <li>
+                Запустить свою программу <strong>на вашем сервере или для других игроков</strong>{' '}
+                через консоль браузера (F12) игрок <strong>не может</strong> — сайт статический,
+                а база данных защищена Row Level Security (RLS) и триггерами на стороне Supabase.
+              </li>
+              <li>
+                Если игрок редактирует код в своей вкладке через DevTools (F12), изменения
+                видны <strong>только ему локально</strong> до обновления страницы.
+              </li>
+              <li>
+                Если репозиторий <code className="text-slate-200">Britva390/MezhMir</code>{' '}
+                на GitHub сейчас публичный, технически подкованный игрок может заглянуть в
+                исходный код фронтенда. После выполнения{' '}
+                <code className="text-emerald-300">supabase/migration_security.sql</code> вы
+                можете очистить резервные пароли на клиенте, чтобы ключи вообще не лежали в
+                коде сайта (только в закрытой таблице Supabase).
+              </li>
+            </ul>
           </div>
         </div>
       )}

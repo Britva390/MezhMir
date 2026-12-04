@@ -73,7 +73,7 @@ function makeAllUnlockedState(): PersistedUnlockState {
 }
 
 export function DesktopOS() {
-  const { profile, logout, updateUnlockState } = usePlayerAuth();
+  const { profile, logout } = usePlayerAuth();
   const isAdmin = profile?.role === 'admin';
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
@@ -156,7 +156,6 @@ export function DesktopOS() {
         delete next[`sec:${key}`];
         return next;
       });
-      updateUnlockState((prev) => ({ ...prev, [key]: true }));
     } else {
       // Временное закрытие на экране без сброса сохранённого пароля в аккаунте
       setTempCollapsed((prev) => ({ ...prev, [`sec:${key}`]: true }));
@@ -176,10 +175,6 @@ export function DesktopOS() {
         delete next[`${prefix}:${itemId}`];
         return next;
       });
-      updateUnlockState((prev) => ({
-        ...prev,
-        [bucket]: { ...prev[bucket], [itemId]: true },
-      }));
     } else {
       setTempCollapsed((prev) => ({ ...prev, [`${prefix}:${itemId}`]: true }));
     }

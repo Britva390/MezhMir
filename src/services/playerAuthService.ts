@@ -1,5 +1,10 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../config/supabaseConfig';
 import { fetchPublicIp, getDeviceFingerprintId } from '../utils/deviceMeta';
+import {
+  checkClientRateLimit,
+  recordClientPasswordResult,
+  sanitizeInputText,
+} from '../utils/securityGuard';
 
 export interface PersistedUnlockState {
   terminal: boolean;
@@ -1058,6 +1063,193 @@ export async function adminBanDevice(
   });
   saveLocalBannedDevices(list);
   return {};
+}
+
+export type UnlockScope =
+  | 'section'
+  | 'faction'
+  | 'member'
+  | 'stash'
+  | 'stash_global'
+  | 'docs_cmd';
+
+export interface VerifyUnlockResult {
+  ok: boolean;
+  unlockedId?: string;
+  unlockedState?: PersistedUnlockState;
+  rateLimited?: boolean;
+  serverVerified?: boolean;
+  error?: string;
+}
+
+export interface ServerSecurityStatus {
+  serverVault: boolean;
+  passwordCount: number;
+}
+
+export async function checkServerSecurityStatus(): Promise<ServerSecurityStatus> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { serverVault: false, passwordCount: 0 };
+  }
+  try {
+    const { data, error } = await sb.rpc('check_security_status');
+    if (!error && data && typeof data === 'object') {
+      const obj = data as { server_vault?: boolean; password_count?: number };
+      return {
+        serverVault: Boolean(obj.server_vault),
+        passwordCount: Number(obj.password_count ?? 0),
+      };
+    }
+  } catch {
+    // migration_security.sql ещё не применена
+  }
+  return { serverVault: false, passwordCount: 0 };
+}
+
+export async function verifyAndUnlockPassword(input: {
+  profile: PlayerProfile;
+  scope: UnlockScope;
+  targetId: string;
+  enteredPassword: string;
+  logTargetKey: string;
+  fallbackAllowedPasswords?: string[];
+  fallbackStashMap?: { id: string; code: string; password: string }[];
+}): Promise<VerifyUnlockResult> {
+  const cleanPass = sanitizeInputText(input.enteredPassword, 120);
+  const bucketKey = `${input.scope}:${input.targetId}`;
+
+  if (input.scope !== 'docs_cmd') {
+    const throttle = checkClientRateLimit(bucketKey);
+    if (!throttle.allowed) {
+      return {
+        ok: false,
+        rateLimited: true,
+        error: `Слишком много неверных попыток. Подождите ${throttle.waitSec} сек.`,
+      };
+    }
+  }
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('verify_and_unlock', {
+        p_scope: input.scope,
+        p_target_id: input.targetId,
+        p_password: cleanPass,
+      });
+
+      const fnMissing =
+        error &&
+        (error.code === 'PGRST202' ||
+          error.code === '42883' ||
+          error.message.toLowerCase().includes('could not find the function'));
+
+      if (!fnMissing) {
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        const res = (data ?? {}) as {
+          ok?: boolean;
+          unlocked_id?: string;
+          unlocked_state?: unknown;
+          rate_limited?: boolean;
+          error?: string;
+        };
+        const ok = Boolean(res.ok);
+        if (input.scope !== 'docs_cmd') {
+          recordClientPasswordResult(bucketKey, ok);
+        }
+        return {
+          ok,
+          unlockedId: res.unlocked_id,
+          unlockedState: res.unlocked_state
+            ? normalizeUnlockState(res.unlocked_state)
+            : undefined,
+          rateLimited: Boolean(res.rate_limited),
+          serverVerified: true,
+          error: res.error,
+        };
+      }
+    } catch {
+      // Переходим на резервную проверку, если миграция безопасности ещё не запущена
+    }
+  }
+
+  // Fallback проверка (локальный режим или до запуска migration_security.sql)
+  const upper = cleanPass.toUpperCase();
+  let matchedId: string | undefined;
+  let ok = false;
+
+  if (input.scope === 'docs_cmd') {
+    ok = true;
+    matchedId = 'docs';
+  } else if (input.scope === 'stash_global') {
+    const found = input.fallbackStashMap?.find(
+      (s) => s.password.trim().toUpperCase() === upper
+    );
+    if (found) {
+      ok = true;
+      matchedId = found.id;
+    }
+  } else {
+    ok = Boolean(
+      input.fallbackAllowedPasswords?.some((p) => p.trim().toUpperCase() === upper)
+    );
+    if (ok) matchedId = input.targetId;
+  }
+
+  if (input.scope !== 'docs_cmd') {
+    recordClientPasswordResult(bucketKey, ok);
+  }
+
+  const eventType: UnlockEventType = !ok
+    ? 'failed_password'
+    : input.scope === 'faction'
+      ? 'unlock_faction'
+      : input.scope === 'member'
+        ? 'unlock_member'
+        : input.scope === 'stash' || input.scope === 'stash_global'
+          ? 'unlock_stash'
+          : 'unlock_section';
+
+  await logPasswordEvent({
+    userId: input.profile.id,
+    username: input.profile.username,
+    eventType,
+    targetKey: matchedId && input.scope === 'stash_global' ? matchedId : input.logTargetKey,
+    enteredPassword: cleanPass || '(пусто)',
+    success: ok,
+  });
+
+  if (!ok) {
+    return { ok: false, error: 'Неверный пароль.' };
+  }
+
+  const next = normalizeUnlockState(input.profile.unlockedState);
+  if (input.scope === 'section' || input.scope === 'docs_cmd') {
+    const k = (matchedId ?? input.targetId) as keyof Omit<
+      PersistedUnlockState,
+      'factions' | 'factionMembers' | 'unlockedStashes'
+    >;
+    if (k in next) {
+      next[k] = true;
+    }
+  } else if (input.scope === 'faction' && matchedId) {
+    next.factions[matchedId] = true;
+  } else if (input.scope === 'member' && matchedId) {
+    next.factionMembers[matchedId] = true;
+  } else if ((input.scope === 'stash' || input.scope === 'stash_global') && matchedId) {
+    next.unlockedStashes[matchedId] = true;
+  }
+
+  await saveMyUnlocks(input.profile.id, next);
+  return {
+    ok: true,
+    unlockedId: matchedId,
+    unlockedState: next,
+    serverVerified: false,
+  };
 }
 
 export async function adminUnbanDevice(deviceId: string): Promise<{ error?: string }> {
