@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import {
   AccessBanInfo,
   createEmptyUnlockState,
+  DEFAULT_SITE_SETTINGS,
+  fetchSiteSettings,
   getCurrentSessionProfile,
   loginPlayer,
   logoutPlayer,
@@ -10,6 +12,7 @@ import {
   PlayerProfile,
   registerPlayer,
   saveMyUnlocks,
+  SiteSettings,
   UnlockEventType,
   UnlockScope,
   verifyAndUnlockPassword,
@@ -19,11 +22,13 @@ import {
 interface PlayerAuthContextValue {
   profile: PlayerProfile | null;
   accessBan: AccessBanInfo;
+  siteSettings: SiteSettings;
   loading: boolean;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   register: (username: string, password: string) => Promise<{ error?: string }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  refreshSiteSettings: () => Promise<void>;
   updateUnlockState: (
     updater: (prev: PersistedUnlockState) => PersistedUnlockState
   ) => void;
@@ -48,13 +53,23 @@ const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
 export function PlayerAuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [accessBan, setAccessBan] = useState<AccessBanInfo>({ banned: false });
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [loading, setLoading] = useState(true);
+
+  const refreshSiteSettings = useCallback(async () => {
+    const s = await fetchSiteSettings();
+    setSiteSettings(s);
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     try {
-      const res = await getCurrentSessionProfile();
+      const [res, s] = await Promise.all([
+        getCurrentSessionProfile(),
+        fetchSiteSettings(),
+      ]);
       setProfile(res.profile);
       setAccessBan(res.accessBan);
+      setSiteSettings(s);
     } finally {
       setLoading(false);
     }
@@ -74,10 +89,11 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     if (res.profile) {
       setAccessBan({ banned: false });
       setProfile(res.profile);
+      void refreshSiteSettings();
       return {};
     }
     return { error: res.error ?? 'Ошибка входа' };
-  }, []);
+  }, [refreshSiteSettings]);
 
   const register = useCallback(async (username: string, password: string) => {
     const res = await registerPlayer(username, password);
@@ -172,11 +188,13 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       value={{
         profile,
         accessBan,
+        siteSettings,
         loading,
         login,
         register,
         logout,
         refreshProfile,
+        refreshSiteSettings,
         updateUnlockState,
         verifyUnlock,
         recordAttempt,

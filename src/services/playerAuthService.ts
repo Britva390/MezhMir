@@ -89,6 +89,62 @@ export interface UnlockEventRecord {
   createdAt: string;
 }
 
+export type AnnouncementLevel = 'info' | 'warning' | 'alert';
+
+export interface SiteSettings {
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  announcementEnabled: boolean;
+  announcementLevel: AnnouncementLevel;
+  announcementText: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  maintenanceMode: false,
+  maintenanceMessage:
+    'Терминал АРМ-04 «Горизонт» временно закрыт на техническое обслуживание.',
+  announcementEnabled: false,
+  announcementLevel: 'warning',
+  announcementText: '',
+  updatedBy: null,
+  updatedAt: null,
+};
+
+export interface VaultPasswordRow {
+  scope: string;
+  targetId: string;
+  passwords: string[];
+}
+
+export function createFullUnlockState(
+  factionIds: string[],
+  memberIds: string[],
+  stashIds: string[]
+): PersistedUnlockState {
+  const factions: Record<string, boolean> = {};
+  const factionMembers: Record<string, boolean> = {};
+  const unlockedStashes: Record<string, boolean> = {};
+  for (const id of factionIds) factions[id] = true;
+  for (const id of memberIds) factionMembers[id] = true;
+  for (const id of stashIds) unlockedStashes[id] = true;
+  return {
+    terminal: true,
+    audio: true,
+    photos: true,
+    staff: true,
+    patients: true,
+    special: true,
+    docs: true,
+    island: true,
+    stashes: true,
+    factions,
+    factionMembers,
+    unlockedStashes,
+  };
+}
+
 export function createEmptyUnlockState(): PersistedUnlockState {
   return {
     terminal: false,
@@ -1261,3 +1317,219 @@ export async function adminUnbanDevice(deviceId: string): Promise<{ error?: stri
   saveLocalBannedDevices(loadLocalBannedDevices().filter((b) => b.deviceId !== deviceId));
   return {};
 }
+
+const LOCAL_SITE_SETTINGS_KEY = 'stag_local_site_settings_v1';
+
+export async function fetchSiteSettings(): Promise<SiteSettings> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb
+        .from('site_settings')
+        .select(
+          'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, updated_by, updated_at'
+        )
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (!error && data) {
+        return {
+          maintenanceMode: Boolean(data.maintenance_mode),
+          maintenanceMessage:
+            data.maintenance_message || DEFAULT_SITE_SETTINGS.maintenanceMessage,
+          announcementEnabled: Boolean(data.announcement_enabled),
+          announcementLevel:
+            data.announcement_level === 'info' || data.announcement_level === 'alert'
+              ? data.announcement_level
+              : 'warning',
+          announcementText: data.announcement_text ?? '',
+          updatedBy: data.updated_by ?? null,
+          updatedAt: data.updated_at ?? null,
+        };
+      }
+    } catch {
+      // migration_admin_tools.sql ещё не применена
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_SITE_SETTINGS_KEY);
+    if (raw) {
+      return { ...DEFAULT_SITE_SETTINGS, ...(JSON.parse(raw) as Partial<SiteSettings>) };
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SITE_SETTINGS;
+}
+
+export async function adminUpdateSiteSettings(
+  next: SiteSettings,
+  updatedBy: string
+): Promise<{ error?: string }> {
+  const payload = {
+    id: 1,
+    maintenance_mode: next.maintenanceMode,
+    maintenance_message:
+      next.maintenanceMessage.trim() || DEFAULT_SITE_SETTINGS.maintenanceMessage,
+    announcement_enabled: next.announcementEnabled,
+    announcement_level: next.announcementLevel,
+    announcement_text: next.announcementText.trim(),
+    updated_by: updatedBy,
+    updated_at: new Date().toISOString(),
+  };
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { error } = await sb.from('site_settings').upsert(payload);
+    return error ? { error: error.message } : {};
+  }
+
+  try {
+    localStorage.setItem(
+      LOCAL_SITE_SETTINGS_KEY,
+      JSON.stringify({
+        ...next,
+        maintenanceMessage: payload.maintenance_message,
+        announcementText: payload.announcement_text,
+        updatedBy,
+        updatedAt: payload.updated_at,
+      })
+    );
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function fetchVaultPasswordsAdmin(): Promise<{
+  rows: VaultPasswordRow[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb
+      .from('vault_passwords')
+      .select('scope, target_id, passwords')
+      .order('scope', { ascending: true })
+      .order('target_id', { ascending: true });
+    if (error) {
+      return { rows: [], error: error.message };
+    }
+    return {
+      rows: (data ?? []).map((r) => ({
+        scope: r.scope,
+        targetId: r.target_id,
+        passwords: Array.isArray(r.passwords) ? r.passwords.map(String) : [],
+      })),
+    };
+  }
+  return { rows: [] };
+}
+
+export async function adminUpsertVaultPassword(
+  scope: string,
+  targetId: string,
+  passwords: string[]
+): Promise<{ error?: string }> {
+  const cleaned = passwords.map((p) => p.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    return { error: 'Укажите хотя бы один непустой пароль.' };
+  }
+
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { error: 'Редактирование таблицы паролей доступно при подключённом Supabase.' };
+  }
+
+  const { error } = await sb.from('vault_passwords').upsert({
+    scope,
+    target_id: targetId,
+    passwords: cleaned,
+  });
+  return error ? { error: error.message } : {};
+}
+
+export async function adminSetPlayerRole(
+  targetUserId: string,
+  role: PlayerRole
+): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_set_player_role', {
+      p_user_id: targetUserId,
+      p_role: role,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { error?: string };
+    return res.error ? { error: res.error } : {};
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === targetUserId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], role };
+    saveLocalPlayers(players);
+  }
+  return {};
+}
+
+export async function adminWipeAllUnlocks(
+  mode: 'stashes' | 'all'
+): Promise<{ affected?: number; error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_wipe_all_unlocks', {
+      p_mode: mode,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { ok?: boolean; affected?: number; error?: string };
+    if (res.error) return { error: res.error };
+    return { affected: res.affected ?? 0 };
+  }
+
+  const players = loadLocalPlayers();
+  let affected = 0;
+  const updated = players.map((p) => {
+    if (p.role === 'admin') return p;
+    affected += 1;
+    if (mode === 'stashes') {
+      return {
+        ...p,
+        unlockedState: { ...p.unlockedState, unlockedStashes: {} },
+      };
+    }
+    return {
+      ...p,
+      unlockedState: createEmptyUnlockState(),
+    };
+  });
+  saveLocalPlayers(updated);
+  return { affected };
+}
+
+export async function adminClearEvents(
+  daysOlder = 0
+): Promise<{ deleted?: number; error?: string }> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    const { data, error } = await sb.rpc('admin_clear_events', {
+      p_days_older: daysOlder,
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as { ok?: boolean; deleted?: number; error?: string };
+    if (res.error) return { error: res.error };
+    return { deleted: res.deleted ?? 0 };
+  }
+
+  const events = loadLocalEvents();
+  if (daysOlder <= 0) {
+    saveLocalEvents([]);
+    return { deleted: events.length };
+  }
+  const cutoff = Date.now() - daysOlder * 86_400_000;
+  const kept = events.filter((e) => new Date(e.createdAt).getTime() >= cutoff);
+  saveLocalEvents(kept);
+  return { deleted: events.length - kept.length };
+}
+

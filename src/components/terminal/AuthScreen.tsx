@@ -17,7 +17,7 @@ import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 export function AuthScreen() {
-  const { login, register } = usePlayerAuth();
+  const { login, register, siteSettings } = usePlayerAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -83,6 +83,12 @@ export function AuthScreen() {
           </div>
 
           {/* Mode Tabs */}
+          {siteSettings.maintenanceMode && (
+            <div className="mt-4 rounded border border-amber-500/45 bg-amber-500/10 px-3 py-2.5 font-mono-tech text-[11px] text-amber-200">
+              РЕЖИМ ТЕХРАБОТ АКТИВЕН: вход открыт только для администраторов.
+            </div>
+          )}
+
           <div className="mt-5 grid grid-cols-2 gap-2 rounded border border-slate-800 bg-black/50 p-1">
             <button
               type="button"
