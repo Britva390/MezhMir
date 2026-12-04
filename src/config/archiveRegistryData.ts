@@ -22,7 +22,7 @@ export const REGISTRY_SECTIONS: RegistryNavMeta[] = [
   { id: 'facilities', code: '03', label: 'Комплексы и лаборатории', statusTag: 'ФРАГМЕНТ' },
   { id: 'infected', code: '04', label: 'Классификация заражённых', statusTag: 'КЛАССЫ I–IV' },
   { id: 'serums', code: '05', label: 'Сыворотки и препараты', statusTag: 'РЕЕСТР' },
-  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '28 ПРОТОКОЛОВ' },
+  { id: 'experiments', code: '06', label: 'Реестр экспериментов', statusTag: '29 ПРОТОКОЛОВ' },
   { id: 'protocols', code: '07', label: 'Протоколы безопасности', statusTag: 'ДИРЕКТИВЫ' },
   { id: 'organizations', code: '08', label: 'Связанные организации', statusTag: 'КОНТУРЫ' },
   { id: 'incident', code: '09', label: 'Инцидент на Оленьем острове', statusTag: 'ХРОНИКА // 9 ЭТАПОВ' },
@@ -496,13 +496,13 @@ export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [
 ];
 
 export const EXPERIMENT_GROUPS: { id: ExperimentGroupId | 'all'; label: string }[] = [
-  { id: 'all', label: 'Все направления (28)' },
+  { id: 'all', label: 'Все направления (29)' },
   { id: 'sensory', label: 'Сенсорное воздействие (3)' },
   { id: 'pharmacology', label: 'Фармакология поведения (4)' },
   { id: 'isolation', label: 'Изоляция и группа (3)' },
   { id: 'memory', label: 'Память и внушение (3)' },
   { id: 'physiology', label: 'Физиология (3)' },
-  { id: 'special', label: '«Особые» (12)' },
+  { id: 'special', label: '«Особые» (13)' },
 ];
 
 export const DUMP_EXPERIMENTS: DumpExperiment[] = [
@@ -855,6 +855,21 @@ export const DUMP_EXPERIMENTS: DumpExperiment[] = [
     linkedSubjects: [
       { id: 'person-m03', label: 'Объект М-03' },
       { id: 'staff-u05', label: 'У-05 Др. Королёв' },
+    ],
+  },
+  {
+    code: 'П-1013',
+    title: 'Проект «ГРЕХ» // Объект «Лень» (БайБак)',
+    group: 'special',
+    groupLabel: '«Особые»',
+    goal: 'Закрытый эксперимент проекта «ГРЕХ»: сенсорно-атомарная перестройка и физическое омоложение взрослого испытуемого с полным сохранением сознания.',
+    method: 'Содержание строго в бронированной камере; контакт, фиксация и перемещение — только после нейролептиков, с полной фиксацией конечностей и головы в присутствии 4 бойцов охраны, медика и руководителя проекта «ГРЕХ».',
+    subjects: 'БайБак (Кодовое имя «Лень» // Особый статус: ОСОБО ОПАСЕН)',
+    result: 'Субъект ослеп, но чувствует каждый атом вокруг себя, омолодился и окреп. Вывел из строя П-0945; сбежал при отключении системы безопасности.',
+    status: 'ОСОБО ОПАСЕН // СБЕЖАЛ',
+    linkedSubjects: [
+      { id: 'person-baibak', label: 'БайБак («Лень»)' },
+      { id: 'person-0945', label: 'П-0945 (И-06)' },
     ],
   },
 ];
