@@ -2511,3 +2511,191 @@ export async function adminDeleteMapMarker(id: string): Promise<{ error?: string
   return {};
 }
 
+// =====================================================================
+// V6: ВЗЛОМ СЕКЦИЙ ЧЕРЕЗ КАСКАД ИГР И КОНТР-ПЕЛЕНГАЦИЯ S.T.A.G.
+// =====================================================================
+
+export interface HackCascadeStats {
+  cascadesCompleted: number;
+  ghostCompleted: number;
+  cleanMaskings: number;
+}
+
+const LOCAL_HACK_STATS_KEY = 'stag_hack_stats_v1';
+
+export function getHackCascadeStats(): HackCascadeStats {
+  try {
+    const raw = localStorage.getItem(LOCAL_HACK_STATS_KEY);
+    if (!raw) return { cascadesCompleted: 0, ghostCompleted: 0, cleanMaskings: 0 };
+    const parsed = JSON.parse(raw) as Partial<HackCascadeStats>;
+    return {
+      cascadesCompleted: Number(parsed.cascadesCompleted ?? 0),
+      ghostCompleted: Number(parsed.ghostCompleted ?? 0),
+      cleanMaskings: Number(parsed.cleanMaskings ?? 0),
+    };
+  } catch {
+    return { cascadesCompleted: 0, ghostCompleted: 0, cleanMaskings: 0 };
+  }
+}
+
+export function recordHackCascadeStats(delta: {
+  cascades?: number;
+  ghost?: number;
+  cleanMasking?: number;
+}): HackCascadeStats {
+  const cur = getHackCascadeStats();
+  const next: HackCascadeStats = {
+    cascadesCompleted: cur.cascadesCompleted + (delta.cascades ?? 0),
+    ghostCompleted: cur.ghostCompleted + (delta.ghost ?? 0),
+    cleanMaskings: cur.cleanMaskings + (delta.cleanMasking ?? 0),
+  };
+  try {
+    localStorage.setItem(LOCAL_HACK_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export async function unlockSectionViaHack(
+  userId: string,
+  sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes',
+  currentState: PersistedUnlockState
+): Promise<{
+  ok: boolean;
+  unlockedState: PersistedUnlockState;
+  serverSynced: boolean;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('unlock_section_via_hack', {
+        p_section_id: sectionId,
+      });
+      if (!error && data && (data as { ok?: boolean }).ok) {
+        const raw = (data as { unlocked_state?: unknown }).unlocked_state;
+        return {
+          ok: true,
+          unlockedState: raw ? normalizeUnlockState(raw) : { ...currentState, [sectionId]: true },
+          serverSynced: true,
+        };
+      }
+      // Если новая RPC ещё не запущена, а взламываем docs — используем проверенный verify_and_unlock(docs_cmd)
+      if (sectionId === 'docs') {
+        const legacy = await sb.rpc('verify_and_unlock', {
+          p_scope: 'docs_cmd',
+          p_target_id: 'docs',
+          p_password: '',
+        });
+        const lRes = (legacy.data ?? {}) as { ok?: boolean; unlocked_state?: unknown };
+        if (!legacy.error && lRes.ok) {
+          return {
+            ok: true,
+            unlockedState: lRes.unlocked_state
+              ? normalizeUnlockState(lRes.unlocked_state)
+              : { ...currentState, docs: true, docsVia: 'cmd' },
+            serverSynced: true,
+          };
+        }
+      }
+    } catch {
+      // fallback ниже
+    }
+  }
+
+  const next = normalizeUnlockState(currentState);
+  next[sectionId] = true;
+  if (sectionId === 'docs') {
+    next.docsVia = 'cmd';
+  }
+
+  if (!sb || !isSupabaseConfigured()) {
+    await saveMyUnlocks(userId, next);
+  }
+  return { ok: true, unlockedState: next, serverSynced: false };
+}
+
+export async function reduceStagTraceViaHack(
+  userId: string,
+  username: string,
+  steps: number,
+  reason: string
+): Promise<{
+  ok: boolean;
+  hackerFlag: boolean;
+  hackerAttempts: number;
+  tags?: string[];
+  reducedBy: number;
+}> {
+  const clampedSteps = Math.max(1, Math.min(2, Math.round(steps)));
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('reduce_stag_trace_on_hack', {
+        p_steps: clampedSteps,
+        p_reason: reason,
+      });
+      if (!error && data && (data as { ok?: boolean }).ok) {
+        const res = data as {
+          hacker_flag?: boolean;
+          hacker_attempts?: number;
+          tags?: string[];
+        };
+        return {
+          ok: true,
+          hackerFlag: Boolean(res.hacker_flag),
+          hackerAttempts: Number(res.hacker_attempts ?? 0),
+          tags: Array.isArray(res.tags) ? res.tags : undefined,
+          reducedBy: clampedSteps,
+        };
+      }
+    } catch {
+      // fallback ниже
+    }
+  }
+
+  const players = loadLocalPlayers();
+  const idx = players.findIndex((p) => p.id === userId);
+  let nextFlag = false;
+  let nextAttempts = 0;
+  let nextTags: string[] = [];
+
+  if (idx !== -1) {
+    const cur = players[idx];
+    const currentTrace = getStagTraceInfo(
+      Boolean(cur.hackerFlag),
+      cur.hackerAttempts ?? 0,
+      cur.lastHackerAt
+    );
+    nextAttempts = Math.max(0, currentTrace.attempts - clampedSteps);
+    nextFlag = nextAttempts > 0;
+    const prevTags = Array.isArray(cur.tags) ? cur.tags : [];
+    nextTags = nextFlag ? prevTags : prevTags.filter((t) => t !== 'ВЗЛОМЩИК');
+    players[idx] = {
+      ...cur,
+      hackerFlag: nextFlag,
+      hackerAttempts: nextAttempts,
+      lastHackerAt: nextFlag ? new Date().toISOString() : null,
+      tags: nextTags,
+    };
+    saveLocalPlayers(players);
+  }
+
+  await logPasswordEvent({
+    userId,
+    username,
+    eventType: 'unlock_section',
+    targetKey: 'STAG_MASKING',
+    enteredPassword: reason,
+    success: true,
+  });
+
+  return {
+    ok: true,
+    hackerFlag: nextFlag,
+    hackerAttempts: nextAttempts,
+    tags: nextTags,
+    reducedBy: clampedSteps,
+  };
+}
+

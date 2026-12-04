@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { FileText, Lock, Unlock } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { FileText, Lock, Terminal, Unlock } from 'lucide-react';
 import { TerminalDocument } from '../../config/terminalData';
 import { DocsLockGate } from './DocsLockGate';
 import { ScrambleText } from './ScrambleText';
@@ -30,9 +30,20 @@ export function DocsModule({
 }: DocsModuleProps) {
   const activeDoc = docs.find((d) => d.id === selectedDocId) ?? docs[0];
   const readerRef = useRef<HTMLDivElement | null>(null);
+  const [counterTraceOpen, setCounterTraceOpen] = useState(false);
 
   if (!isUnlocked) {
     return <DocsLockGate onUnlock={onUnlock} />;
+  }
+
+  if (counterTraceOpen) {
+    return (
+      <DocsLockGate
+        onUnlock={onUnlock}
+        counterTraceOnly
+        onCloseCounterTrace={() => setCounterTraceOpen(false)}
+      />
+    );
   }
 
   return (
@@ -42,13 +53,23 @@ export function DocsModule({
           <Unlock className="h-3.5 w-3.5" />
           <span>СЕКРЕТНЫЕ ДОКУМЕНТЫ РАСШИФРОВАНЫ ({docs.length} ФАЙЛ.)</span>
         </div>
-        <button
-          onClick={onLock}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
-        >
-          <Lock className="h-3 w-3" />
-          <span>Зашифровать документы</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCounterTraceOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-500/45 bg-cyan-500/10 px-2.5 py-1 font-mono-tech text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+          >
+            <Terminal className="h-3 w-3" />
+            <span>[CMD] Контр-пеленгация S.T.A.G.</span>
+          </button>
+          <button
+            onClick={onLock}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+          >
+            <Lock className="h-3 w-3" />
+            <span>Зашифровать документы</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
