@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard, LogOut, User } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { getStagTraceInfo } from '../../utils/stagTrace';
 
 interface LockScreenProps {
   onUnlock: () => void;
@@ -15,14 +16,17 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
   const [attempts, setAttempts] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
 
   useEffect(() => {
     const t = setInterval(() => {
+      const n = Date.now();
+      setNowMs(n);
       setClock(
-        new Date().toLocaleTimeString('ru-RU', {
+        new Date(n).toLocaleTimeString('ru-RU', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
@@ -31,6 +35,13 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
     }, 1000);
     return () => clearInterval(t);
   }, []);
+
+  const trace = getStagTraceInfo(
+    Boolean(profile?.hackerFlag),
+    profile?.hackerAttempts ?? 0,
+    profile?.lastHackerAt,
+    nowMs
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,6 +196,40 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
               <div className="flex items-start gap-2 rounded border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 font-mono-tech text-xs text-red-300">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                 <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {trace.percent > 0 && (
+              <div
+                className={`rounded border px-3.5 py-2.5 font-mono-tech text-[11px] ${
+                  trace.isDispatched
+                    ? 'border-red-500 bg-red-950/75 text-red-100'
+                    : 'border-red-500/55 bg-red-950/35 text-red-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold uppercase">
+                    ПЕЛЕНГ S.T.A.G.: {trace.percent}%
+                    {trace.isDispatched ? ' — ОТРЯД ВЫЕХАЛ!' : ''}
+                  </span>
+                  <span className="text-[10px] text-amber-300">
+                    ⏳ −25% через {trace.countdownText}
+                  </span>
+                </div>
+                <div className="mt-1.5 grid grid-cols-4 gap-1">
+                  {[25, 50, 75, 100].map((step) => (
+                    <div
+                      key={step}
+                      className={`h-1.5 rounded-sm ${
+                        trace.percent >= step
+                          ? step === 100
+                            ? 'bg-red-500'
+                            : 'bg-amber-500'
+                          : 'bg-black/60'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
             )}
 

@@ -10,6 +10,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { PhotoRecord, TERMINAL_CONFIG } from '../../config/terminalData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
 
 interface PhotosModuleProps {
@@ -29,6 +30,7 @@ export function PhotosModule({
   onLock,
   onOpenPerson,
 }: PhotosModuleProps) {
+  const { trackFileOpen } = usePlayerAuth();
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId ?? null);
 
   useEffect(() => {
@@ -82,7 +84,10 @@ export function PhotosModule({
         {photos.map((photo) => (
           <button
             key={photo.id}
-            onClick={() => setSelectedPhotoId(photo.id)}
+            onClick={() => {
+              setSelectedPhotoId(photo.id);
+              trackFileOpen(`photo:${photo.id}`, photo.title);
+            }}
             className="group flex cursor-pointer flex-col overflow-hidden rounded border border-slate-800 bg-[#0a0f14] text-left transition-all hover:border-emerald-500/60"
           >
             <div className="relative h-48 w-full overflow-hidden bg-black">

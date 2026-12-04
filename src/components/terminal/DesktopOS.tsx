@@ -89,6 +89,9 @@ export function DesktopOS() {
     adminPreviewAsPlayer,
     setAdminPreviewAsPlayer,
     effectiveIsAdmin,
+    suspicionToast,
+    dismissSuspicionToast,
+    trackFileOpen,
     logout,
   } = usePlayerAuth();
   const isAdmin = effectiveIsAdmin;
@@ -109,19 +112,33 @@ export function DesktopOS() {
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
+  const [traceNowMs, setTraceNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const t = setInterval(() => {
+      const now = Date.now();
       setClock(
-        new Date().toLocaleTimeString('ru-RU', {
+        new Date(now).toLocaleTimeString('ru-RU', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
         })
       );
+      setTraceNowMs(now);
     }, 1000);
     return () => clearInterval(t);
   }, []);
+
+  const myTrace = useMemo(
+    () =>
+      getStagTraceInfo(
+        Boolean(profile?.hackerFlag),
+        profile?.hackerAttempts ?? 0,
+        profile?.lastHackerAt,
+        traceNowMs
+      ),
+    [profile?.hackerFlag, profile?.hackerAttempts, profile?.lastHackerAt, traceNowMs]
+  );
 
   const unlocks: PersistedUnlockState = useMemo(() => {
     if (!TERMINAL_CONFIG.requirePasswords || isAdmin) {
@@ -208,6 +225,7 @@ export function DesktopOS() {
     if (target) {
       setDossierCategory(target.category);
       setSelectedPersonId(target.id);
+      trackFileOpen(`person:${target.id}`, target.callsign);
     }
     setActiveTab('people');
   };
@@ -363,13 +381,19 @@ export function DesktopOS() {
               </div>
             )}
 
-            {profile && profile.hackerFlag && (
+            {profile && myTrace.percent > 0 && (
               <span
-                title="Обнаружена попытка несанкционированного взлома через CMD"
-                className="inline-flex animate-pulse items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 sm:px-2"
+                title={`Пеленгация S.T.A.G.: ${myTrace.percent}% · спад через ${myTrace.countdownText}`}
+                className={`inline-flex animate-pulse items-center gap-1 rounded border px-1.5 py-1 font-mono-tech text-[10px] font-bold sm:px-2 ${
+                  myTrace.isDispatched
+                    ? 'border-red-400 bg-red-600 text-white'
+                    : 'border-red-500/70 bg-red-600/25 text-red-200'
+                }`}
               >
-                <Skull className="h-3 w-3 text-red-400" />
-                <span>ВЗЛОМЩИК</span>
+                <Skull className="h-3 w-3 text-red-300" />
+                <span>
+                  РОЗЫСК {myTrace.percent}% · {myTrace.countdownText}
+                </span>
               </span>
             )}
 
@@ -666,80 +690,98 @@ export function DesktopOS() {
             </div>
           )}
 
-          {profile?.hackerFlag && (() => {
-            const trace = getStagTraceInfo(profile.hackerFlag, profile.hackerAttempts);
-            return (
-              <div
-                className={`rounded-md border-2 p-4 ${
-                  trace.isDispatched
-                    ? 'border-red-500 bg-gradient-to-r from-red-950/85 via-[#22060c] to-red-950/75 shadow-[0_0_32px_rgba(239,68,68,0.32)]'
-                    : 'border-red-500/70 bg-gradient-to-r from-red-950/60 via-[#15080b] to-red-950/40 shadow-[0_0_25px_rgba(239,68,68,0.18)]'
-                }`}
+          {suspicionToast && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-400 bg-red-950/90 px-4 py-3 font-mono-tech text-xs text-white shadow-[0_0_24px_rgba(239,68,68,0.45)]">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 animate-bounce text-amber-300" />
+                <span className="font-bold">{suspicionToast.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={dismissSuspicionToast}
+                className="cursor-pointer rounded border border-red-400/50 bg-black/40 px-2 py-0.5 text-[10px] text-red-200 uppercase hover:bg-black/70"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-200 uppercase">
-                    <Skull className="h-4 w-4 shrink-0 animate-pulse text-red-400" />
-                    <span>
-                      {trace.isDispatched
-                        ? 'КРИТИЧЕСКАЯ ТРЕВОГА S.T.A.G. // ОТРЯД ВЫДВИНУЛСЯ ЗА ВАМИ!'
-                        : 'ТРЕВОГА ПРОТОКОЛА S.T.A.G. // НА ВАС МЕТКА «ВЗЛОМЩИК»'}
-                    </span>
-                  </div>
+                Скрыть
+              </button>
+            </div>
+          )}
+
+          {myTrace.percent > 0 && (
+            <div
+              className={`rounded-md border-2 p-4 ${
+                myTrace.isDispatched
+                  ? 'border-red-500 bg-gradient-to-r from-red-950/85 via-[#22060c] to-red-950/75 shadow-[0_0_32px_rgba(239,68,68,0.32)]'
+                  : 'border-red-500/70 bg-gradient-to-r from-red-950/60 via-[#15080b] to-red-950/40 shadow-[0_0_25px_rgba(239,68,68,0.18)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-200 uppercase">
+                  <Skull className="h-4 w-4 shrink-0 animate-pulse text-red-400" />
+                  <span>
+                    {myTrace.isDispatched
+                      ? 'КРИТИЧЕСКАЯ ТРЕВОГА S.T.A.G. // ОТРЯД ВЫДВИНУЛСЯ ЗА ВАМИ!'
+                      : 'ТРЕВОГА ПРОТОКОЛА S.T.A.G. // ПОДОЗРИТЕЛЬНАЯ АКТИВНОСТЬ'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded border border-amber-500/50 bg-black/55 px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-amber-200">
+                    ⏳ СПАД −25% ЧЕРЕЗ {myTrace.countdownText}
+                  </span>
                   <span
                     className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
-                      trace.isDispatched
+                      myTrace.isDispatched
                         ? 'animate-pulse border-red-400 bg-red-600 text-white'
                         : 'border-red-500/60 bg-red-600/30 text-red-100'
                     }`}
                   >
-                    ПЕЛЕНГ S.T.A.G.: {trace.percent}%
+                    ПЕЛЕНГ S.T.A.G.: {myTrace.percent}%
                   </span>
-                </div>
-
-                <p className="mt-2 text-xs leading-relaxed text-red-100/90 sm:text-sm">
-                  {trace.description}{' '}
-                  <span className="font-mono-tech text-[11px] text-red-300">
-                    (Зафиксировано провалов CMD: {trace.attempts} / 4)
-                  </span>
-                </p>
-
-                {/* Шкала пеленгации местоположения 0% -> 100% */}
-                <div className="mt-3">
-                  <div className="mb-1 flex items-center justify-between font-mono-tech text-[10px] uppercase">
-                    <span className="text-red-300">
-                      Определение местоположения отрядом S.T.A.G.
-                    </span>
-                    <span className="font-bold text-white">{trace.stageLabel}</span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[25, 50, 75, 100].map((step) => {
-                      const active = trace.percent >= step;
-                      return (
-                        <div
-                          key={step}
-                          className={`h-2.5 rounded-sm border transition-all ${
-                            active
-                              ? step === 100
-                                ? 'animate-pulse border-red-300 bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.85)]'
-                                : 'border-red-400/70 bg-gradient-to-r from-amber-500 to-red-500'
-                              : 'border-slate-800 bg-black/65'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                  <div className="mt-1 flex justify-between font-mono-tech text-[9px] text-slate-400">
-                    <span>25% След</span>
-                    <span>50% Сектор</span>
-                    <span>75% Квадрат</span>
-                    <span className={trace.isDispatched ? 'font-bold text-red-300' : ''}>
-                      100% S.T.A.G. НА СЕРВЕРЕ ИДЁТ ЗА ВАМИ
-                    </span>
-                  </div>
                 </div>
               </div>
-            );
-          })()}
+
+              <p className="mt-2 text-xs leading-relaxed text-red-100/90 sm:text-sm">
+                {myTrace.description}{' '}
+                <span className="font-mono-tech text-[11px] text-red-300">
+                  (Уровень тревоги: {myTrace.attempts} / 4)
+                </span>
+              </p>
+
+              {/* Шкала пеленгации местоположения 0% -> 100% */}
+              <div className="mt-3">
+                <div className="mb-1 flex items-center justify-between font-mono-tech text-[10px] uppercase">
+                  <span className="text-red-300">
+                    Определение местоположения отрядом S.T.A.G.
+                  </span>
+                  <span className="font-bold text-white">{myTrace.stageLabel}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[25, 50, 75, 100].map((step) => {
+                    const active = myTrace.percent >= step;
+                    return (
+                      <div
+                        key={step}
+                        className={`h-2.5 rounded-sm border transition-all ${
+                          active
+                            ? step === 100
+                              ? 'animate-pulse border-red-300 bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.85)]'
+                              : 'border-red-400/70 bg-gradient-to-r from-amber-500 to-red-500'
+                            : 'border-slate-800 bg-black/65'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="mt-1 flex justify-between font-mono-tech text-[9px] text-slate-400">
+                  <span>25% След</span>
+                  <span>50% Сектор</span>
+                  <span>75% Квадрат</span>
+                  <span className={myTrace.isDispatched ? 'font-bold text-red-300' : ''}>
+                    100% S.T.A.G. НА СЕРВЕРЕ ИДЁТ ЗА ВАМИ
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {profile?.personalMessage && (
             <div className="rounded-md border border-emerald-500/50 bg-emerald-950/25 p-4">
@@ -834,13 +876,18 @@ export function DesktopOS() {
               onChangeCategory={(cat) => setDossierCategory(cat)}
               onUnlockCategory={(cat) => updateUnlock(cat, true)}
               onLockCategory={(cat) => updateUnlock(cat, false)}
-              onSelectPerson={(id) => setSelectedPersonId(id)}
+              onSelectPerson={(id) => {
+                setSelectedPersonId(id);
+                trackFileOpen(`person:${id}`, 'Досье');
+              }}
               onOpenAudio={(audioId) => {
                 setSelectedAudioId(audioId);
+                trackFileOpen(`audio:${audioId}`, 'Аудиозапись');
                 setActiveTab('audio');
               }}
               onOpenPhoto={(photoId) => {
                 setSelectedPhotoId(photoId);
+                trackFileOpen(`photo:${photoId}`, 'Фотоархив');
                 setActiveTab('photos');
               }}
               onOpenRegistry={() => setActiveTab('registry')}
@@ -854,7 +901,10 @@ export function DesktopOS() {
               isUnlocked={unlocks.audio}
               onUnlock={() => updateUnlock('audio', true)}
               onLock={() => updateUnlock('audio', false)}
-              onSelectLog={(id) => setSelectedAudioId(id)}
+              onSelectLog={(id) => {
+                setSelectedAudioId(id);
+                trackFileOpen(`audio:${id}`, 'Аудиозапись');
+              }}
               onOpenPerson={openPersonById}
             />
           )}
@@ -877,7 +927,10 @@ export function DesktopOS() {
               isUnlocked={unlocks.docs}
               onUnlock={() => updateUnlock('docs', true)}
               onLock={() => updateUnlock('docs', false)}
-              onSelectDoc={(id) => setSelectedDocId(id)}
+              onSelectDoc={(id) => {
+                setSelectedDocId(id);
+                trackFileOpen(`doc:${id}`, 'Документ');
+              }}
             />
           )}
 

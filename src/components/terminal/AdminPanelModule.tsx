@@ -185,6 +185,12 @@ export function AdminPanelModule() {
   const [otkCode, setOtkCode] = useState('');
   const [otkMaxUses, setOtkMaxUses] = useState(1);
   const [otkNote, setOtkNote] = useState('');
+  const [adminNowMs, setAdminNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setAdminNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const cloudConnected = isSupabaseConfigured();
 
@@ -1051,12 +1057,18 @@ export function AdminPanelModule() {
                       <span className="text-sm font-bold text-white">{p.username}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {p.hackerFlag && (() => {
-                          const tr = getStagTraceInfo(p.hackerFlag, p.hackerAttempts);
+                          const tr = getStagTraceInfo(
+                            p.hackerFlag,
+                            p.hackerAttempts,
+                            p.lastHackerAt,
+                            adminNowMs
+                          );
+                          if (tr.percent <= 0) return null;
                           return (
                             <span className="inline-flex items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-red-200">
                               <Skull className="h-2.5 w-2.5" />
                               <span>
-                                ВЗЛОМЩИК {tr.percent}%
+                                РОЗЫСК {tr.percent}%
                                 {tr.isDispatched ? ' 🚨' : ''}
                               </span>
                             </span>
@@ -1278,7 +1290,9 @@ export function AdminPanelModule() {
                 {(() => {
                   const trace = getStagTraceInfo(
                     activePlayer.hackerFlag,
-                    activePlayer.hackerAttempts
+                    activePlayer.hackerAttempts,
+                    activePlayer.lastHackerAt,
+                    adminNowMs
                   );
                   const currentStep = Math.round(trace.percent / 25);
                   return (
@@ -1296,19 +1310,26 @@ export function AdminPanelModule() {
                           <Radar className="h-3.5 w-3.5" />
                           <span>Шкала пеленгации / поиска игрока (S.T.A.G.)</span>
                         </div>
-                        <span
-                          className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
-                            trace.isDispatched
-                              ? 'animate-pulse border-red-400 bg-red-600 text-white'
-                              : trace.percent >= 75
-                                ? 'border-red-500/60 bg-red-600/25 text-red-200'
-                                : trace.percent > 0
-                                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                          }`}
-                        >
-                          {trace.stageLabel}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {trace.percent > 0 && (
+                            <span className="rounded border border-amber-500/50 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-amber-200">
+                              ⏳ −25% через {trace.countdownText}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                              trace.isDispatched
+                                ? 'animate-pulse border-red-400 bg-red-600 text-white'
+                                : trace.percent >= 75
+                                  ? 'border-red-500/60 bg-red-600/25 text-red-200'
+                                  : trace.percent > 0
+                                    ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                            }`}
+                          >
+                            {trace.stageLabel}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="mt-2.5 grid grid-cols-4 gap-1.5">
@@ -1411,8 +1432,11 @@ export function AdminPanelModule() {
                     {activePlayer.hackerFlag && (() => {
                       const tr = getStagTraceInfo(
                         activePlayer.hackerFlag,
-                        activePlayer.hackerAttempts
+                        activePlayer.hackerAttempts,
+                        activePlayer.lastHackerAt,
+                        adminNowMs
                       );
+                      if (tr.percent <= 0) return null;
                       return (
                         <span
                           className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
@@ -2680,7 +2704,9 @@ export function AdminPanelModule() {
                   {radarPlayers.slice(0, 15).map(({ player, fails }) => {
                     const tr = getStagTraceInfo(
                       player.hackerFlag,
-                      player.hackerAttempts
+                      player.hackerAttempts,
+                      player.lastHackerAt,
+                      adminNowMs
                     );
                     const step = Math.round(tr.percent / 25);
                     return (
@@ -2699,7 +2725,7 @@ export function AdminPanelModule() {
                           <span className="font-bold text-white hover:underline">
                             {player.username}
                           </span>
-                          {player.hackerFlag && (
+                          {tr.percent > 0 && (
                             <span
                               className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
                                 tr.isDispatched
@@ -2709,8 +2735,8 @@ export function AdminPanelModule() {
                             >
                               <Skull className="h-2.5 w-2.5" />
                               <span>
-                                ВЗЛОМЩИК · {tr.percent}%
-                                {tr.isDispatched ? ' (ВЫЕЗД S.T.A.G.!)' : ''}
+                                РОЗЫСК {tr.percent}% ({tr.countdownText})
+                                {tr.isDispatched ? ' ВЫЕЗД S.T.A.G.!' : ''}
                               </span>
                             </span>
                           )}

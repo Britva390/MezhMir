@@ -686,7 +686,8 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                   {(() => {
                     const tr = getStagTraceInfo(
                       Boolean(profile?.hackerFlag),
-                      profile?.hackerAttempts ?? 1
+                      profile?.hackerAttempts ?? 1,
+                      profile?.lastHackerAt
                     );
                     return (
                       <>
@@ -698,7 +699,7 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                           Пеленг вашего местоположения: {tr.percent}%{' '}
                           {tr.isDispatched
                             ? '— 100%! Отряд S.T.A.G. на сервере выдвинулся за вами!'
-                            : '(на 100% отряд S.T.A.G. придёт за вами на сервере!)'}
+                            : `(на 100% отряд S.T.A.G. придёт за вами; спад −25% через ${tr.countdownText})`}
                         </div>
                       </>
                     );
