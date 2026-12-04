@@ -47,6 +47,7 @@ import {
   adminRenamePlayer,
   adminResetPlayerPassword,
   adminSetPlayerRole,
+  adminSetPlayerStagTrace,
   adminSetTimedBan,
   adminUnbanDevice,
   adminUnbanIp,
@@ -518,6 +519,56 @@ export function AdminPanelModule() {
     }
     setStatusMsg(`Заметки, приказ и теги сохранены для ${activePlayer.username}.`);
     void loadData();
+  };
+
+  const handleSetStagTrace = async (target: PlayerProfile, nextStep: number) => {
+    const clampedStep = Math.max(0, Math.min(4, Math.round(nextStep)));
+    setSavingId(target.id);
+    setErrorMsg('');
+    const res = await adminSetPlayerStagTrace(target.id, clampedStep, target.tags);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка изменения шкалы пеленгации: ${res.error}`);
+      return;
+    }
+
+    const nextPct = clampedStep * 25;
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `ПЕЛЕНГ S.T.A.G. -> ${target.username}`,
+      enteredPassword: `${nextPct}%`,
+      success: true,
+    });
+
+    setPlayers((prev) =>
+      prev.map((p) =>
+        p.id === target.id
+          ? {
+              ...p,
+              hackerFlag: res.hackerFlag,
+              hackerAttempts: res.hackerAttempts,
+              lastHackerAt: res.lastHackerAt,
+              tags: res.tags,
+            }
+          : p
+      )
+    );
+
+    if (activePlayer?.id === target.id) {
+      setHackerFlagInput(res.hackerFlag);
+      setTagsInput(res.tags.join(', '));
+    }
+    if (currentAdmin?.id === target.id) {
+      void refreshProfile();
+    }
+
+    setStatusMsg(
+      nextPct === 0
+        ? `Поиск игрока ${target.username} сброшен до 0% (сигнал чист).`
+        : nextPct >= 100
+          ? `Пеленгация ${target.username} установлена на 100% — ВЫЕЗД ОТРЯДА S.T.A.G.!`
+          : `Шкала пеленгации ${target.username} изменена на ${nextPct}%.`
+    );
   };
 
   const generateRandomOtk = () => {
@@ -1222,6 +1273,130 @@ export function AdminPanelModule() {
                     </form>
                   </div>
                 </div>
+
+                {/* S.T.A.G. LOCATION TRACE SCALE CONTROL */}
+                {(() => {
+                  const trace = getStagTraceInfo(
+                    activePlayer.hackerFlag,
+                    activePlayer.hackerAttempts
+                  );
+                  const currentStep = Math.round(trace.percent / 25);
+                  return (
+                    <div
+                      className={`rounded border p-4 ${
+                        trace.isDispatched
+                          ? 'border-red-500/70 bg-red-950/35'
+                          : trace.percent > 0
+                            ? 'border-amber-500/45 bg-amber-950/15'
+                            : 'border-slate-800 bg-black/40'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-mono-tech flex items-center gap-1.5 text-[11px] font-bold text-red-300 uppercase">
+                          <Radar className="h-3.5 w-3.5" />
+                          <span>Шкала пеленгации / поиска игрока (S.T.A.G.)</span>
+                        </div>
+                        <span
+                          className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                            trace.isDispatched
+                              ? 'animate-pulse border-red-400 bg-red-600 text-white'
+                              : trace.percent >= 75
+                                ? 'border-red-500/60 bg-red-600/25 text-red-200'
+                                : trace.percent > 0
+                                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                          }`}
+                        >
+                          {trace.stageLabel}
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                        {[25, 50, 75, 100].map((stepPct) => {
+                          const active = trace.percent >= stepPct;
+                          const stepIdx = stepPct / 25;
+                          return (
+                            <button
+                              key={stepPct}
+                              type="button"
+                              disabled={savingId === activePlayer.id}
+                              onClick={() =>
+                                void handleSetStagTrace(activePlayer, stepIdx)
+                              }
+                              title={`Установить пеленг ${stepPct}%`}
+                              className={`cursor-pointer rounded border px-1.5 py-1 text-center font-mono-tech text-[10px] font-bold transition-all disabled:opacity-50 ${
+                                active
+                                  ? stepPct === 100
+                                    ? 'border-red-400 bg-red-600 text-white shadow-[0_0_8px_rgba(239,68,68,0.5)]'
+                                    : 'border-red-500/70 bg-red-600/40 text-red-100 hover:bg-red-600/55'
+                                  : 'border-slate-800 bg-black/50 text-slate-500 hover:border-slate-600 hover:text-slate-300'
+                              }`}
+                            >
+                              {stepPct}%
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <p className="mt-2 font-mono-tech text-[11px] leading-relaxed text-slate-300">
+                        {trace.description}
+                      </p>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={currentStep <= 0 || savingId === activePlayer.id}
+                            onClick={() =>
+                              void handleSetStagTrace(activePlayer, currentStep - 1)
+                            }
+                            className="cursor-pointer rounded border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 font-mono-tech text-[11px] font-bold text-emerald-300 uppercase hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            −25% (Ослабить)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={currentStep >= 4 || savingId === activePlayer.id}
+                            onClick={() =>
+                              void handleSetStagTrace(activePlayer, currentStep + 1)
+                            }
+                            className="cursor-pointer rounded border border-red-500/60 bg-red-600/25 px-3 py-1.5 font-mono-tech text-[11px] font-bold text-red-200 uppercase hover:bg-red-600/40 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            +25% (Усилить поиск)
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { step: 0, label: '0% Сброс' },
+                            { step: 1, label: '25%' },
+                            { step: 2, label: '50%' },
+                            { step: 3, label: '75%' },
+                            { step: 4, label: '100% Выезд' },
+                          ].map((preset) => (
+                            <button
+                              key={preset.step}
+                              type="button"
+                              disabled={savingId === activePlayer.id}
+                              onClick={() =>
+                                void handleSetStagTrace(activePlayer, preset.step)
+                              }
+                              className={`cursor-pointer rounded border px-2 py-1 font-mono-tech text-[10px] font-semibold uppercase disabled:opacity-50 ${
+                                currentStep === preset.step
+                                  ? preset.step === 0
+                                    ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                                    : 'border-red-400 bg-red-600/40 text-white'
+                                  : 'border-slate-700 bg-black/50 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* RP ORDERS, ADMIN NOTES, TAGS & HACKER BADGE */}
                 <form
@@ -2502,24 +2677,29 @@ export function AdminPanelModule() {
                 </div>
               ) : (
                 <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
-                  {radarPlayers.slice(0, 15).map(({ player, fails }) => (
-                    <button
-                      key={player.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlayerId(player.id);
-                        setSubTab('players');
-                      }}
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded border border-slate-800 bg-black/45 px-3 py-2 text-left font-mono-tech text-xs hover:border-red-500/45"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{player.username}</span>
-                        {player.hackerFlag && (() => {
-                          const tr = getStagTraceInfo(
-                            player.hackerFlag,
-                            player.hackerAttempts
-                          );
-                          return (
+                  {radarPlayers.slice(0, 15).map(({ player, fails }) => {
+                    const tr = getStagTraceInfo(
+                      player.hackerFlag,
+                      player.hackerAttempts
+                    );
+                    const step = Math.round(tr.percent / 25);
+                    return (
+                      <div
+                        key={player.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-black/45 px-3 py-2 font-mono-tech text-xs hover:border-red-500/45"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPlayerId(player.id);
+                            setSubTab('players');
+                          }}
+                          className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 text-left"
+                        >
+                          <span className="font-bold text-white hover:underline">
+                            {player.username}
+                          </span>
+                          {player.hackerFlag && (
                             <span
                               className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
                                 tr.isDispatched
@@ -2533,12 +2713,33 @@ export function AdminPanelModule() {
                                 {tr.isDispatched ? ' (ВЫЕЗД S.T.A.G.!)' : ''}
                               </span>
                             </span>
-                          );
-                        })()}
+                          )}
+                          <span className="text-[11px] text-amber-300">Ошибок: {fails}</span>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={step <= 0 || savingId === player.id}
+                            onClick={() => void handleSetStagTrace(player, step - 1)}
+                            title="Понизить пеленг на 25%"
+                            className="cursor-pointer rounded border border-emerald-500/45 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            −25%
+                          </button>
+                          <button
+                            type="button"
+                            disabled={step >= 4 || savingId === player.id}
+                            onClick={() => void handleSetStagTrace(player, step + 1)}
+                            title="Повысить пеленг на 25%"
+                            className="cursor-pointer rounded border border-red-500/50 bg-red-600/20 px-2 py-0.5 text-[10px] font-bold text-red-200 hover:bg-red-600/35 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            +25%
+                          </button>
+                        </div>
                       </div>
-                      <span className="text-[11px] text-amber-300">Ошибок: {fails}</span>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
