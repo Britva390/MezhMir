@@ -92,8 +92,10 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.role is distinct from old.role and not public.is_admin() then
-    raise exception 'Недостаточно прав для изменения роли';
+  if new.role is distinct from old.role then
+    if auth.uid() is not null and not public.is_admin() then
+      raise exception 'Недостаточно прав для изменения роли';
+    end if;
   end if;
   return new;
 end;

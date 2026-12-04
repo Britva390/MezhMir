@@ -8,8 +8,12 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
  * Пока поля пустые, сайт работает в безопасном локальном fallback-режиме.
  */
 export const SUPABASE_CONFIG = {
-  url: (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '',
-  anonKey: (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '',
+  url:
+    (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
+    'https://gqsumzxvpmwiblarryqq.supabase.co',
+  anonKey:
+    (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
+    'sb_publishable_eFwWnSIHF3CUMpiSRZ8m3Q_k_8WZMV6',
 };
 
 export function isSupabaseConfigured(): boolean {
