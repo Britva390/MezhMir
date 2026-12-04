@@ -15,6 +15,7 @@ import {
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { StagBrandLogo } from './StagBrandLogo';
 
 export function AuthScreen() {
   const { login, register, siteSettings } = usePlayerAuth();
@@ -68,6 +69,13 @@ export function AuthScreen() {
       {/* Main Card */}
       <div className="relative z-10 mx-auto my-8 w-full max-w-md">
         <div className="lab-panel rounded-lg p-6 sm:p-8">
+          <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3.5">
+            <StagBrandLogo className="h-7 w-auto sm:h-8" />
+            <span className="font-mono-tech rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300 uppercase">
+              АРМ-04
+            </span>
+          </div>
+
           <div className="flex items-center gap-3.5 border-b border-slate-800 pb-5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-emerald-500/35 bg-emerald-500/10 text-emerald-400">
               <Biohazard className="h-6 w-6" />

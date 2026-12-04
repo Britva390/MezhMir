@@ -6,7 +6,6 @@ import {
   FileText,
   Lock,
   FolderOpen,
-  Biohazard,
   ShieldAlert,
   FolderLock,
   Map as MapIcon,
@@ -55,6 +54,7 @@ import { DocsModule } from './DocsModule';
 import { GlobalSearchModal, SearchDestination } from './GlobalSearchModal';
 import { PlayerNotesModal } from './PlayerNotesModal';
 import { ThemePickerModal } from './ThemePickerModal';
+import { StagBrandLogo } from './StagBrandLogo';
 
 const ClassificationModule = lazy(() =>
   import('./ClassificationModule').then((m) => ({ default: m.ClassificationModule }))
@@ -480,18 +480,14 @@ export function DesktopOS() {
       {/* Top OS Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#080c10]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2.5 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden sm:gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-red-500/40 bg-red-500/10 text-red-400 sm:h-9 sm:w-9">
-              <Biohazard className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden sm:gap-3.5">
+            <StagBrandLogo className="h-7 w-auto shrink-0 sm:h-8" />
+            <div className="hidden h-7 w-px shrink-0 bg-slate-800 sm:block" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="font-display truncate text-sm font-bold tracking-wider text-white uppercase sm:text-base">
-                  <span className="sm:hidden">АРМ-04 «ГОРИЗОНТ»</span>
+                <span className="font-display truncate text-xs font-bold tracking-wider text-white uppercase sm:text-base">
+                  <span className="sm:hidden">АРМ-04</span>
                   <span className="hidden sm:inline">{TERMINAL_CONFIG.workstationName}</span>
-                </span>
-                <span className="hidden shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[10px] text-emerald-300 md:inline-block">
-                  S.T.A.G. INDUSTRIES
                 </span>
               </div>
               <div className="font-mono-tech hidden truncate text-[10px] text-slate-400 sm:block">

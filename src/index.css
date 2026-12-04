@@ -477,3 +477,63 @@ a {
 [data-pda-theme="white"] ::-webkit-scrollbar-thumb:hover {
   background: #059669;
 }
+
+/* ============================================================================
+   S.T.A.G. INDUSTRIES ANIMATED BOOT / ACCESS LOADER
+   ============================================================================ */
+@keyframes stag-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes stag-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes stag-scan-beam {
+  0% { transform: translateY(-22px); opacity: 0; }
+  15% { opacity: 0.95; }
+  85% { opacity: 0.95; }
+  100% { transform: translateY(72px); opacity: 0; }
+}
+
+@keyframes stag-logo-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(6px) brightness(1.6);
+  }
+  45% {
+    opacity: 0.9;
+    transform: scale(1.03);
+    filter: blur(0px) brightness(1.25);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.995);
+    filter: blur(0px) brightness(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+.stag-ring-cw {
+  animation: stag-spin-cw 8s linear infinite;
+}
+
+.stag-ring-ccw {
+  animation: stag-spin-ccw 12s linear infinite;
+}
+
+.stag-scan-beam {
+  animation: stag-scan-beam 1.25s ease-in-out infinite;
+}
+
+.stag-logo-reveal {
+  animation: stag-logo-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+

@@ -5,6 +5,7 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
 import { ThemePickerModal } from './ThemePickerModal';
+import { StagBrandLogo } from './StagBrandLogo';
 
 interface LockScreenProps {
   onUnlock: () => void;
@@ -126,6 +127,15 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
       {/* Main Locked Terminal Card */}
       <div className="relative z-10 mx-auto my-8 w-full max-w-xl">
         <div className={`lab-panel rounded-lg p-6 sm:p-8 ${shaking ? 'animate-shake' : ''}`}>
+          {/* S.T.A.G. Corporate Logo Strip */}
+          <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3.5">
+            <StagBrandLogo className="h-7 w-auto sm:h-8" />
+            <div className="inline-flex items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-red-400 uppercase">
+              <Lock className="h-3 w-3" />
+              <span>ЗАБЛОКИРОВАНО</span>
+            </div>
+          </div>
+
           {/* Terminal Boot Header */}
           <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-5">
             <div className="flex items-center gap-3.5">
@@ -140,11 +150,6 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
                   {TERMINAL_CONFIG.workstationName}
                 </h1>
               </div>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-red-400 uppercase">
-              <Lock className="h-3 w-3" />
-              <span>ЗАБЛОКИРОВАНО</span>
             </div>
           </div>
 
