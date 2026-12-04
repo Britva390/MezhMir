@@ -2,11 +2,12 @@ import { LockScreen } from './components/terminal/LockScreen';
 import { DesktopOS } from './components/terminal/DesktopOS';
 import { AuthScreen } from './components/terminal/AuthScreen';
 import { BannedScreen } from './components/terminal/BannedScreen';
+import { MaintenanceScreen } from './components/terminal/MaintenanceScreen';
 import { TERMINAL_CONFIG } from './config/terminalData';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 
 function TerminalAppInner() {
-  const { profile, accessBan, loading, logout } = usePlayerAuth();
+  const { profile, accessBan, siteSettings, loading, logout } = usePlayerAuth();
 
   if (loading) {
     return (
@@ -28,6 +29,16 @@ function TerminalAppInner() {
 
   if (!profile) {
     return <AuthScreen />;
+  }
+
+  if (siteSettings.maintenanceMode && profile.role !== 'admin') {
+    return (
+      <MaintenanceScreen
+        message={siteSettings.maintenanceMessage}
+        username={profile.username}
+        onLogout={() => void logout()}
+      />
+    );
   }
 
   const isTerminalOpen =

@@ -73,7 +73,7 @@ function makeAllUnlockedState(): PersistedUnlockState {
 }
 
 export function DesktopOS() {
-  const { profile, logout } = usePlayerAuth();
+  const { profile, siteSettings, logout } = usePlayerAuth();
   const isAdmin = profile?.role === 'admin';
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
@@ -565,6 +565,38 @@ export function DesktopOS() {
 
         {/* Active Module Content */}
         <main className="min-w-0 flex-1 space-y-4">
+          {siteSettings.maintenanceMode && profile?.role === 'admin' && (
+            <div className="rounded border border-amber-500/50 bg-amber-950/30 px-4 py-2.5 font-mono-tech text-xs text-amber-200">
+              ВНИМАНИЕ (АДМИН): Включён режим техработ — обычные игроки сейчас видят экран обслуживания.
+            </div>
+          )}
+
+          {siteSettings.announcementEnabled && siteSettings.announcementText.trim() && (
+            <div
+              className={`rounded-md border px-4 py-3 ${
+                siteSettings.announcementLevel === 'alert'
+                  ? 'border-red-500/60 bg-red-950/35 text-red-100'
+                  : siteSettings.announcementLevel === 'info'
+                    ? 'border-cyan-500/50 bg-cyan-950/30 text-cyan-100'
+                    : 'border-amber-500/55 bg-amber-950/30 text-amber-100'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-mono-tech text-[11px] font-bold uppercase">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {siteSettings.announcementLevel === 'alert'
+                    ? 'СРОЧНАЯ ТРЕВОГА S.T.A.G.'
+                    : siteSettings.announcementLevel === 'info'
+                      ? 'СООБЩЕНИЕ ЦЕНТРА'
+                      : 'ОБЪЯВЛЕНИЕ АДМИНИСТРАЦИИ'}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed sm:text-sm">
+                {siteSettings.announcementText}
+              </p>
+            </div>
+          )}
+
           {profile && profile.warnings.length > 0 && (
             <div className="rounded-md border border-red-500/50 bg-red-950/30 p-4">
               <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-300 uppercase">

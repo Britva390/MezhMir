@@ -18,6 +18,12 @@ import {
   Globe,
   Trash2,
   FileWarning,
+  Download,
+  Megaphone,
+  Wrench,
+  UserCog,
+  Save,
+  Sparkles,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -26,23 +32,35 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
   adminBanDevice,
   adminBanIp,
+  adminClearEvents,
   adminSetAccountBan,
+  adminSetPlayerRole,
   adminUnbanDevice,
   adminUnbanIp,
   adminUpdatePlayerUnlocks,
   adminUpdatePlayerWarnings,
+  adminUpdateSiteSettings,
+  adminUpsertVaultPassword,
+  adminWipeAllUnlocks,
+  AnnouncementLevel,
   BannedDeviceEntry,
   BannedIpEntry,
   checkServerSecurityStatus,
   createEmptyUnlockState,
+  createFullUnlockState,
+  DEFAULT_SITE_SETTINGS,
   fetchAllEventsAdmin,
   fetchAllPlayersAdmin,
   fetchBansAdmin,
+  fetchSiteSettings,
+  fetchVaultPasswordsAdmin,
   PersistedUnlockState,
   PlayerProfile,
   PlayerWarning,
   ServerSecurityStatus,
+  SiteSettings,
   UnlockEventRecord,
+  VaultPasswordRow,
   WarningSeverity,
 } from '../../services/playerAuthService';
 
@@ -91,14 +109,24 @@ function formatDateTime(iso: string): string {
 }
 
 export function AdminPanelModule() {
-  const { profile: currentAdmin, recordAttempt } = usePlayerAuth();
-  const [subTab, setSubTab] = useState<'players' | 'events' | 'bans' | 'security'>(
-    'players'
-  );
+  const {
+    profile: currentAdmin,
+    recordAttempt,
+    refreshSiteSettings,
+    refreshProfile,
+  } = usePlayerAuth();
+  const [subTab, setSubTab] = useState<
+    'players' | 'events' | 'bans' | 'passwords' | 'site' | 'security'
+  >('players');
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [events, setEvents] = useState<UnlockEventRecord[]>([]);
   const [bannedIps, setBannedIps] = useState<BannedIpEntry[]>([]);
   const [bannedDevices, setBannedDevices] = useState<BannedDeviceEntry[]>([]);
+  const [vaultRows, setVaultRows] = useState<VaultPasswordRow[]>([]);
+  const [vaultError, setVaultError] = useState('');
+  const [vaultEdits, setVaultEdits] = useState<Record<string, string>>({});
+  const [vaultSearch, setVaultSearch] = useState('');
+  const [siteDraft, setSiteDraft] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [securityStatus, setSecurityStatus] = useState<ServerSecurityStatus>({
     serverVault: false,
     passwordCount: 0,
@@ -127,11 +155,13 @@ export function AdminPanelModule() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, eRes, bRes, secRes] = await Promise.all([
+      const [pRes, eRes, bRes, secRes, vRes, sRes] = await Promise.all([
         fetchAllPlayersAdmin(),
         fetchAllEventsAdmin(300),
         fetchBansAdmin(),
         checkServerSecurityStatus(),
+        fetchVaultPasswordsAdmin(),
+        fetchSiteSettings(),
       ]);
       if (pRes.error || eRes.error) {
         setErrorMsg(pRes.error || eRes.error || 'Ошибка загрузки данных');
@@ -141,6 +171,14 @@ export function AdminPanelModule() {
       setBannedIps(bRes.ips);
       setBannedDevices(bRes.devices);
       setSecurityStatus(secRes);
+      setVaultRows(vRes.rows);
+      setVaultError(vRes.error ?? '');
+      const draftMap: Record<string, string> = {};
+      for (const r of vRes.rows) {
+        draftMap[`${r.scope}:${r.targetId}`] = r.passwords.join(', ');
+      }
+      setVaultEdits(draftMap);
+      setSiteDraft(sRes);
       if (pRes.players.length > 0) {
         setSelectedPlayerId((prev) =>
           pRes.players.some((p) => p.id === prev) ? prev : pRes.players[0].id
@@ -173,6 +211,178 @@ export function AdminPanelModule() {
     if (!activePlayer) return [];
     return events.filter((e) => e.userId === activePlayer.id);
   }, [events, activePlayer]);
+
+  const linkedAlts = useMemo(() => {
+    if (!activePlayer) return [];
+    return players.filter((p) => {
+      if (p.id === activePlayer.id) return false;
+      const sameIp =
+        Boolean(activePlayer.lastIp) && p.lastIp === activePlayer.lastIp;
+      const sameDevice =
+        Boolean(activePlayer.lastDeviceId) &&
+        p.lastDeviceId === activePlayer.lastDeviceId;
+      return sameIp || sameDevice;
+    });
+  }, [players, activePlayer]);
+
+  const downloadCsv = (filename: string, headers: string[], rows: string[][]) => {
+    const escapeCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [headers, ...rows]
+      .map((line) => line.map((c) => escapeCell(c)).join(';'))
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFullTripleBan = async (target: PlayerProfile) => {
+    setSavingId(target.id);
+    setErrorMsg('');
+    const reason =
+      banReasonInput.trim() || `Полная блокировка (Аккаунт + IP + Устройство): ${target.username}`;
+    await adminSetAccountBan(target.id, true, reason);
+    if (target.lastIp) {
+      await adminBanIp(target.lastIp, reason, currentAdmin?.username ?? 'Админ');
+    }
+    if (target.lastDeviceId) {
+      await adminBanDevice(target.lastDeviceId, reason, currentAdmin?.username ?? 'Админ');
+    }
+    setSavingId(null);
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `ТРОЙНОЙ БАН -> ${target.username}`,
+      enteredPassword: reason,
+      success: true,
+    });
+    setStatusMsg(`Выдана полная блокировка для ${target.username} (Акк + IP + Устройство).`);
+    void loadData();
+  };
+
+  const handleToggleRole = async (target: PlayerProfile) => {
+    const nextRole = target.role === 'admin' ? 'player' : 'admin';
+    if (
+      !window.confirm(
+        nextRole === 'admin'
+          ? `Выдать права АДМИНИСТРАТОРА игроку ${target.username}?`
+          : `Снять права администратора с ${target.username}?`
+      )
+    ) {
+      return;
+    }
+    setSavingId(target.id);
+    const res = await adminSetPlayerRole(target.id, nextRole);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка смены роли (проверьте migration_admin_tools.sql): ${res.error}`);
+      return;
+    }
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `РОЛЬ ${nextRole.toUpperCase()} -> ${target.username}`,
+      enteredPassword: '—',
+      success: true,
+    });
+    setPlayers((prev) =>
+      prev.map((p) => (p.id === target.id ? { ...p, role: nextRole } : p))
+    );
+    setStatusMsg(
+      `Роль игрока ${target.username} изменена на ${nextRole === 'admin' ? 'АДМИНИСТРАТОР' : 'ИГРОК'}.`
+    );
+  };
+
+  const handleSaveVaultRow = async (row: VaultPasswordRow) => {
+    const key = `${row.scope}:${row.targetId}`;
+    const raw = vaultEdits[key] ?? '';
+    const list = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setSavingId(key);
+    const res = await adminUpsertVaultPassword(row.scope, row.targetId, list);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(res.error);
+      return;
+    }
+    setVaultRows((prev) =>
+      prev.map((r) =>
+        r.scope === row.scope && r.targetId === row.targetId
+          ? { ...r, passwords: list }
+          : r
+      )
+    );
+    setStatusMsg(`Пароль для ${row.scope}:${row.targetId} обновлён (${list.join(', ')}).`);
+  };
+
+  const handleSaveSiteSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingId('site-settings');
+    setErrorMsg('');
+    const res = await adminUpdateSiteSettings(
+      siteDraft,
+      currentAdmin?.username ?? 'Админ'
+    );
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(
+        `Не удалось сохранить настройки (выполните supabase/migration_admin_tools.sql): ${res.error}`
+      );
+      return;
+    }
+    await refreshSiteSettings();
+    setStatusMsg('Настройки сайта (техработы и объявление) сохранены и применены.');
+  };
+
+  const handleGlobalWipe = async (mode: 'stashes' | 'all') => {
+    const msg =
+      mode === 'stashes'
+        ? 'Закрыть ВСЕ открытые схроны у ВСЕХ обычных игроков? Действие необратимо.'
+        : 'СБРОСИТЬ ВЕСЬ ПРОГРЕСС (все разделы, группировки и схроны) у ВСЕХ обычных игроков?';
+    if (!window.confirm(msg)) return;
+    setSavingId(`wipe-${mode}`);
+    const res = await adminWipeAllUnlocks(mode);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка вайпа (проверьте migration_admin_tools.sql): ${res.error}`);
+      return;
+    }
+    recordAttempt({
+      eventType: 'moderation',
+      targetKey: `ВАЙП (${mode.toUpperCase()})`,
+      enteredPassword: `Затронуто: ${res.affected ?? 0}`,
+      success: true,
+    });
+    setStatusMsg(
+      mode === 'stashes'
+        ? `Схроны сброшены у ${res.affected ?? 0} игроков.`
+        : `Полный вайп выполнен для ${res.affected ?? 0} игроков.`
+    );
+    void loadData();
+    void refreshProfile();
+  };
+
+  const handleClearEvents = async (daysOlder: number) => {
+    const msg =
+      daysOlder <= 0
+        ? 'Очистить ВЕСЬ журнал паролей полностью?'
+        : `Удалить записи журнала старше ${daysOlder} дней?`;
+    if (!window.confirm(msg)) return;
+    setSavingId('clear-events');
+    const res = await adminClearEvents(daysOlder);
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(`Ошибка очистки журнала: ${res.error}`);
+      return;
+    }
+    setStatusMsg(`Удалено записей журнала: ${res.deleted ?? 0}.`);
+    void loadData();
+  };
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -507,7 +717,29 @@ export function AdminPanelModule() {
             }`}
           >
             <Ban className="h-3.5 w-3.5" />
-            <span>Баны IP и устройств ({bannedIps.length + bannedDevices.length})</span>
+            <span>Баны ({bannedIps.length + bannedDevices.length})</span>
+          </button>
+          <button
+            onClick={() => setSubTab('passwords')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
+              subTab === 'passwords'
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                : 'border-slate-800 bg-[#0a0f14] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>Пароли ({vaultRows.length})</span>
+          </button>
+          <button
+            onClick={() => setSubTab('site')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
+              subTab === 'site'
+                ? 'border-purple-500/60 bg-purple-500/15 text-purple-300'
+                : 'border-slate-800 bg-[#0a0f14] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            <span>Управление сайтом</span>
           </button>
           <button
             onClick={() => setSubTab('security')}
@@ -629,15 +861,79 @@ export function AdminPanelModule() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
-                    disabled={savingId === activePlayer.id}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Сбросить пароли</span>
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() =>
+                        applyPlayerState(
+                          activePlayer,
+                          createFullUnlockState(
+                            ISLAND_FACTIONS.map((f) => f.id),
+                            ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => m.id)),
+                            ISLAND_STASHES.map((s) => s.id)
+                          )
+                        )
+                      }
+                      disabled={savingId === activePlayer.id}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Открыть всё</span>
+                    </button>
+
+                    {activePlayer.id !== currentAdmin?.id && (
+                      <button
+                        onClick={() => void handleToggleRole(activePlayer)}
+                        disabled={savingId === activePlayer.id}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                      >
+                        <UserCog className="h-3.5 w-3.5" />
+                        <span>
+                          {activePlayer.role === 'admin' ? 'Снять Админа' : 'Сделать Админом'}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
+                      disabled={savingId === activePlayer.id}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Сбросить пароли</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* LINKED ALTS / MULTIS */}
+                {linkedAlts.length > 0 && (
+                  <div className="rounded border border-cyan-500/35 bg-cyan-950/15 p-3.5">
+                    <div className="font-mono-tech mb-2 text-[11px] font-bold text-cyan-300 uppercase">
+                      Обнаружены совпадения по IP или устройству (возможные твинки: {linkedAlts.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {linkedAlts.map((alt) => {
+                        const sameIp =
+                          Boolean(activePlayer.lastIp) && alt.lastIp === activePlayer.lastIp;
+                        const sameDev =
+                          Boolean(activePlayer.lastDeviceId) &&
+                          alt.lastDeviceId === activePlayer.lastDeviceId;
+                        return (
+                          <button
+                            key={alt.id}
+                            type="button"
+                            onClick={() => setSelectedPlayerId(alt.id)}
+                            className="cursor-pointer rounded border border-cyan-500/40 bg-black/50 px-2.5 py-1 font-mono-tech text-[11px] text-cyan-200 hover:border-cyan-400"
+                          >
+                            <strong>{alt.username}</strong>{' '}
+                            <span className="text-[10px] text-slate-400">
+                              ({[sameIp ? 'IP' : '', sameDev ? 'Устр' : ''].filter(Boolean).join(' + ')})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* WARNINGS / REPRIMANDS SECTION */}
                 <div className="rounded border border-amber-500/35 bg-amber-950/15 p-4">
@@ -765,6 +1061,14 @@ export function AdminPanelModule() {
                           : 'Бан устройства'}
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      disabled={savingId === activePlayer.id}
+                      onClick={() => void handleFullTripleBan(activePlayer)}
+                      className="mt-2 w-full cursor-pointer rounded border border-red-500/60 bg-red-600/35 px-3 py-2 font-mono-tech text-[11px] font-bold text-white uppercase hover:bg-red-600/55 disabled:opacity-50"
+                    >
+                      Забанить всё сразу (Аккаунт + IP + Отпечаток ПК)
+                    </button>
                     <p className="mt-2 font-mono-tech text-[10px] text-slate-400">
                       Бан устройства блокирует браузер по цифровому отпечатку (даже при попытке
                       регать твинк-аккаунт в этом браузере). Бан по IP блокирует вход с этого
@@ -935,27 +1239,71 @@ export function AdminPanelModule() {
 
       {subTab === 'events' && (
         <div className="space-y-3 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'all', label: 'Все события' },
-                { id: 'ok', label: 'Открытые пароли' },
-                { id: 'fail', label: 'Неверные пароли' },
-                { id: 'auth', label: 'Регистрации и входы' },
-              ] as const
-            ).map((f) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: 'all', label: 'Все события' },
+                  { id: 'ok', label: 'Открытые пароли' },
+                  { id: 'fail', label: 'Неверные пароли' },
+                  { id: 'auth', label: 'Регистрации и входы' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setEventFilter(f.id)}
+                  className={`cursor-pointer rounded border px-3 py-1 font-mono-tech text-[11px] ${
+                    eventFilter === f.id
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-800 bg-black/40 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
               <button
-                key={f.id}
-                onClick={() => setEventFilter(f.id)}
-                className={`cursor-pointer rounded border px-3 py-1 font-mono-tech text-[11px] ${
-                  eventFilter === f.id
-                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                    : 'border-slate-800 bg-black/40 text-slate-400 hover:text-slate-200'
-                }`}
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `stag-events-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['Время', 'Игрок', 'Действие', 'Цель', 'Пароль/Инфо', 'Статус'],
+                    filteredEvents.map((ev) => [
+                      formatDateTime(ev.createdAt),
+                      ev.username,
+                      EVENT_LABELS[ev.eventType],
+                      ev.targetKey,
+                      ev.enteredPassword,
+                      ev.success ? 'OK' : 'ОТКАЗ',
+                    ])
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20"
               >
-                {f.label}
+                <Download className="h-3.5 w-3.5" />
+                <span>Экспорт CSV</span>
               </button>
-            ))}
+              <button
+                type="button"
+                disabled={savingId === 'clear-events'}
+                onClick={() => void handleClearEvents(7)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Старше 7 дн.</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingId === 'clear-events'}
+                onClick={() => void handleClearEvents(0)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-3 py-1 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Очистить всё</span>
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -1266,6 +1614,268 @@ export function AdminPanelModule() {
                 коде сайта (только в закрытой таблице Supabase).
               </li>
             </ul>
+          </div>
+        </div>
+      )}
+
+      {/* PASSWORDS EDITOR TAB */}
+      {subTab === 'passwords' && (
+        <div className="space-y-4 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div className="font-mono-tech text-xs font-bold text-amber-300 uppercase">
+                Редактор паролей (таблица vault_passwords)
+              </div>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Несколько паролей для одного ключа можно указать через запятую. Изменения
+                работают мгновенно без пересборки сайта.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={vaultSearch}
+              onChange={(e) => setVaultSearch(e.target.value)}
+              placeholder="Фильтр (section, faction, stash-01...)"
+              className="font-mono-tech w-full rounded border border-slate-700 bg-black/60 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:border-amber-400 focus:outline-none sm:w-64"
+            />
+          </div>
+
+          {vaultError || vaultRows.length === 0 ? (
+            <div className="rounded border border-amber-500/40 bg-amber-950/20 p-4 font-mono-tech text-xs text-amber-200">
+              {vaultError
+                ? `Ошибка чтения vault_passwords: ${vaultError}`
+                : 'Таблица паролей пуста или ещё не выполнена миграция supabase/migration_security.sql в Supabase SQL Editor.'}
+            </div>
+          ) : (
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {vaultRows
+                .filter((r) => {
+                  const q = vaultSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    r.scope.toLowerCase().includes(q) ||
+                    r.targetId.toLowerCase().includes(q) ||
+                    r.passwords.join(', ').toLowerCase().includes(q)
+                  );
+                })
+                .map((row) => {
+                  const key = `${row.scope}:${row.targetId}`;
+                  return (
+                    <div
+                      key={key}
+                      className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-black/50 p-2.5"
+                    >
+                      <div className="min-w-[130px] font-mono-tech text-[11px]">
+                        <span className="text-slate-500 uppercase">{row.scope}:</span>{' '}
+                        <span className="font-bold text-emerald-300">{row.targetId}</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={vaultEdits[key] ?? ''}
+                        onChange={(e) =>
+                          setVaultEdits((prev) => ({ ...prev, [key]: e.target.value }))
+                        }
+                        className="font-mono-tech min-w-0 flex-1 rounded border border-slate-700 bg-[#05080b] px-2.5 py-1.5 text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingId === key}
+                        onClick={() => void handleSaveVaultRow(row)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 font-mono-tech text-[10px] font-bold text-emerald-300 uppercase hover:bg-emerald-500/25 disabled:opacity-50"
+                      >
+                        <Save className="h-3 w-3" />
+                        <span>Сохр.</span>
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SITE CONTROLS TAB */}
+      {subTab === 'site' && (
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSaveSiteSettings}
+            className="space-y-4 rounded-md border border-slate-800 bg-[#0a0f14] p-5"
+          >
+            <div className="border-b border-slate-800 pb-3">
+              <div className="font-mono-tech text-xs font-bold text-purple-300 uppercase">
+                Глобальное объявление (Тревога) и режим техработ
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Для работы в Supabase требуется один раз выполнить файл{' '}
+                <code className="text-emerald-300">supabase/migration_admin_tools.sql</code>.
+              </p>
+            </div>
+
+            {/* Maintenance Mode */}
+            <div className="rounded border border-amber-500/35 bg-amber-950/15 p-4">
+              <label className="flex cursor-pointer items-center gap-2.5 font-mono-tech text-xs font-bold text-amber-300 uppercase">
+                <input
+                  type="checkbox"
+                  checked={siteDraft.maintenanceMode}
+                  onChange={(e) =>
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      maintenanceMode: e.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 accent-amber-500"
+                />
+                <Wrench className="h-4 w-4" />
+                <span>Включить режим техработ (закрыть сайт для обычных игроков)</span>
+              </label>
+              <input
+                type="text"
+                value={siteDraft.maintenanceMessage}
+                onChange={(e) =>
+                  setSiteDraft((prev) => ({
+                    ...prev,
+                    maintenanceMessage: e.target.value,
+                  }))
+                }
+                placeholder="Текст на экране техработ..."
+                className="font-mono-tech mt-3 w-full rounded border border-slate-700 bg-black/60 px-3 py-2 text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+
+            {/* Global Announcement */}
+            <div className="rounded border border-cyan-500/35 bg-cyan-950/15 p-4">
+              <label className="flex cursor-pointer items-center gap-2.5 font-mono-tech text-xs font-bold text-cyan-300 uppercase">
+                <input
+                  type="checkbox"
+                  checked={siteDraft.announcementEnabled}
+                  onChange={(e) =>
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      announcementEnabled: e.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 accent-cyan-500"
+                />
+                <Megaphone className="h-4 w-4" />
+                <span>Показать баннер объявления всем игрокам в терминале</span>
+              </label>
+
+              <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+                <select
+                  value={siteDraft.announcementLevel}
+                  onChange={(e) =>
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      announcementLevel: e.target.value as AnnouncementLevel,
+                    }))
+                  }
+                  className="font-mono-tech rounded border border-slate-700 bg-black/60 px-3 py-2 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+                >
+                  <option value="info">Инфо (синий)</option>
+                  <option value="warning">Предупреждение (жёлтый)</option>
+                  <option value="alert">ТРЕВОГА (красный)</option>
+                </select>
+                <input
+                  type="text"
+                  value={siteDraft.announcementText}
+                  onChange={(e) =>
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      announcementText: e.target.value,
+                    }))
+                  }
+                  placeholder="Например: ВНИМАНИЕ! В секторе 04 зафиксирована утечка вируса..."
+                  className="font-mono-tech flex-1 rounded border border-slate-700 bg-black/60 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingId === 'site-settings'}
+              className="inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-600 px-5 py-2.5 font-mono-tech text-xs font-bold text-white uppercase hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" />
+              <span>Сохранить настройки сайта</span>
+            </button>
+          </form>
+
+          {/* Mass Wipe & Export */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-md border border-red-500/35 bg-red-950/15 p-4">
+              <div className="font-mono-tech mb-2 text-xs font-bold text-red-300 uppercase">
+                Массовый вайп прогресса игроков
+              </div>
+              <p className="mb-3 text-xs text-slate-400">
+                Закрывает доступные разделы или схроны у всех обычных аккаунтов (админов не
+                трогает). Удобно перед новым РП-сезоном или ивентом.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={savingId === 'wipe-stashes'}
+                  onClick={() => void handleGlobalWipe('stashes')}
+                  className="cursor-pointer rounded border border-amber-500/50 bg-amber-600/20 px-3 py-2 font-mono-tech text-[11px] font-bold text-amber-200 uppercase hover:bg-amber-600/35"
+                >
+                  Сбросить всем схроны
+                </button>
+                <button
+                  type="button"
+                  disabled={savingId === 'wipe-all'}
+                  onClick={() => void handleGlobalWipe('all')}
+                  className="cursor-pointer rounded border border-red-500/50 bg-red-600/25 px-3 py-2 font-mono-tech text-[11px] font-bold text-red-200 uppercase hover:bg-red-600/40"
+                >
+                  Полный вайп прогресса
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-4">
+              <div className="font-mono-tech mb-2 text-xs font-bold text-emerald-300 uppercase">
+                Резервная выгрузка базы (CSV)
+              </div>
+              <p className="mb-3 text-xs text-slate-400">
+                Скачать полный список игроков с их IP, отпечатками устройств, ролями,
+                выговорами и прогрессом.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `stag-players-${new Date().toISOString().slice(0, 10)}.csv`,
+                    [
+                      'Ник',
+                      'Роль',
+                      'Бан',
+                      'Выговоры',
+                      'IP',
+                      'Устройство',
+                      'Последний вход',
+                      'Разделы',
+                      'Схроны',
+                    ],
+                    players.map((p) => {
+                      const s = countUnlockedSummary(p.unlockedState);
+                      return [
+                        p.username,
+                        p.role,
+                        p.isBanned ? 'ДА' : 'НЕТ',
+                        String(p.warnings.length),
+                        p.lastIp ?? '',
+                        p.lastDeviceId ?? '',
+                        formatDateTime(p.lastLoginAt),
+                        `${s.sections}/9`,
+                        `${s.stashes}/20`,
+                      ];
+                    })
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 font-mono-tech text-xs font-bold text-emerald-300 uppercase hover:bg-emerald-500/25"
+              >
+                <Download className="h-4 w-4" />
+                <span>Скачать таблицу игроков (.csv)</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
