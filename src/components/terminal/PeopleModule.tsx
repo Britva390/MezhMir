@@ -166,6 +166,7 @@ export function PeopleModule({
           title={meta.title}
           subtitle={meta.subtitle}
           badge={meta.badge}
+          targetKey={`DOSSIER_${activeCategory.toUpperCase()}`}
           expectedPasswords={PASSWORD_MAP[activeCategory]}
           hintCode={meta.passwordHint}
           onUnlock={() => onUnlockCategory(activeCategory)}

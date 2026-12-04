@@ -25,6 +25,7 @@ import {
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { SectionLockGate } from './SectionLockGate';
 import { IslandMapView } from './IslandMapView';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface IslandFactionsModuleProps {
   isUnlocked: boolean;
@@ -53,6 +54,7 @@ export function IslandFactionsModule({
   onLockMember,
   onJumpToStash,
 }: IslandFactionsModuleProps) {
+  const { recordAttempt } = usePlayerAuth();
   const [selectedMapId, setSelectedMapId] = useState<string>(ISLAND_POINTS[0].id);
   const [activeFactionId, setActiveFactionId] = useState<string>(ISLAND_FACTIONS[0].id);
   const [selectedMemberId, setSelectedMemberId] = useState<string>(
@@ -77,6 +79,7 @@ export function IslandFactionsModule({
         title="Карта острова, лагерь выживших и группировки"
         subtitle="Тактическая карта Оленьего острова и зашифрованные досье 4 группировок."
         badge="КАРТОГРАФИЯ // ГРУППИРОВКИ"
+        targetKey="ISLAND_FACTIONS"
         expectedPasswords={ISLAND_SECTION_PASSWORDS.islandTab}
         hintCode={ISLAND_SECTION_PASSWORDS.islandTab[0]}
         onUnlock={onUnlockSection}
@@ -114,23 +117,49 @@ export function IslandFactionsModule({
 
   const handleUnlockFactionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (factionInput.trim().toUpperCase() === activeFaction.factionPassword.toUpperCase()) {
+    const rawEntered = factionInput.trim();
+    if (rawEntered.toUpperCase() === activeFaction.factionPassword.toUpperCase()) {
+      recordAttempt({
+        eventType: 'unlock_faction',
+        targetKey: `${activeFaction.code} (${activeFaction.name})`,
+        enteredPassword: rawEntered,
+        success: true,
+      });
       setFactionError('');
       setFactionInput('');
       onUnlockFaction(activeFaction.id);
       return;
     }
+    recordAttempt({
+      eventType: 'failed_password',
+      targetKey: activeFaction.code,
+      enteredPassword: rawEntered || '(пусто)',
+      success: false,
+    });
     setFactionError('[ERR 403] Неверный ключ группировки.');
   };
 
   const handleUnlockMemberSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (memberInput.trim().toUpperCase() === activeMember.dossierPassword.toUpperCase()) {
+    const rawEntered = memberInput.trim();
+    if (rawEntered.toUpperCase() === activeMember.dossierPassword.toUpperCase()) {
+      recordAttempt({
+        eventType: 'unlock_member',
+        targetKey: `${activeFaction.code} -> ${activeMember.callsign}`,
+        enteredPassword: rawEntered,
+        success: true,
+      });
       setMemberError('');
       setMemberInput('');
       onUnlockMember(activeMember.id);
       return;
     }
+    recordAttempt({
+      eventType: 'failed_password',
+      targetKey: `${activeFaction.code} -> ${activeMember.callsign}`,
+      enteredPassword: rawEntered || '(пусто)',
+      success: false,
+    });
     setMemberError('[ERR 403] Неверный персональный пароль личного дела.');
   };
 

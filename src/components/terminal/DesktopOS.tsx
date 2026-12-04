@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Headphones,
@@ -11,6 +11,9 @@ import {
   FolderLock,
   Map as MapIcon,
   Package,
+  ShieldCheck,
+  LogOut,
+  User as UserIcon,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -24,6 +27,8 @@ import {
   ISLAND_FACTIONS,
   ISLAND_STASHES,
 } from '../../config/islandFactionsData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { PersistedUnlockState } from '../../services/playerAuthService';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
@@ -32,6 +37,7 @@ import { ClassificationModule } from './ClassificationModule';
 import { ArchiveRegistryModule } from './ArchiveRegistryModule';
 import { IslandFactionsModule } from './IslandFactionsModule';
 import { StashesModule } from './StashesModule';
+import { AdminPanelModule } from './AdminPanelModule';
 
 type AppTab =
   | 'people'
@@ -41,86 +47,32 @@ type AppTab =
   | 'classification'
   | 'registry'
   | 'island'
-  | 'stashes';
+  | 'stashes'
+  | 'admin';
 
-interface DesktopOSProps {
-  onLock: () => void;
-}
-
-const UNLOCK_STORAGE_KEY = 'mezhmer_unlocked_sections';
-
-interface UnlockState {
-  audio: boolean;
-  photos: boolean;
-  staff: boolean;
-  patients: boolean;
-  special: boolean;
-  docs: boolean;
-  island: boolean;
-  stashes: boolean;
-  factions: Record<string, boolean>;
-  factionMembers: Record<string, boolean>;
-  unlockedStashes: Record<string, boolean>;
-}
-
-function loadUnlockState(): UnlockState {
-  if (!TERMINAL_CONFIG.requirePasswords) {
-    const allFactions = Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true]));
-    const allMembers = Object.fromEntries(
-      ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => [m.id, true]))
-    );
-    const allStashes = Object.fromEntries(ISLAND_STASHES.map((s) => [s.id, true]));
-    return {
-      audio: true,
-      photos: true,
-      staff: true,
-      patients: true,
-      special: true,
-      docs: true,
-      island: true,
-      stashes: true,
-      factions: allFactions,
-      factionMembers: allMembers,
-      unlockedStashes: allStashes,
-    };
-  }
-  try {
-    const raw = sessionStorage.getItem(UNLOCK_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UnlockState>;
-      return {
-        audio: Boolean(parsed.audio),
-        photos: Boolean(parsed.photos),
-        staff: Boolean(parsed.staff),
-        patients: Boolean(parsed.patients),
-        special: Boolean(parsed.special),
-        docs: Boolean(parsed.docs),
-        island: Boolean(parsed.island),
-        stashes: Boolean(parsed.stashes),
-        factions: parsed.factions ?? {},
-        factionMembers: parsed.factionMembers ?? {},
-        unlockedStashes: parsed.unlockedStashes ?? {},
-      };
-    }
-  } catch {
-    // ignore
-  }
+function makeAllUnlockedState(): PersistedUnlockState {
   return {
-    audio: false,
-    photos: false,
-    staff: false,
-    patients: false,
-    special: false,
-    docs: false,
-    island: false,
-    stashes: false,
-    factions: {},
-    factionMembers: {},
-    unlockedStashes: {},
+    terminal: true,
+    audio: true,
+    photos: true,
+    staff: true,
+    patients: true,
+    special: true,
+    docs: true,
+    island: true,
+    stashes: true,
+    factions: Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true])),
+    factionMembers: Object.fromEntries(
+      ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => [m.id, true]))
+    ),
+    unlockedStashes: Object.fromEntries(ISLAND_STASHES.map((s) => [s.id, true])),
   };
 }
 
-export function DesktopOS({ onLock }: DesktopOSProps) {
+export function DesktopOS() {
+  const { profile, logout, updateUnlockState } = usePlayerAuth();
+  const isAdmin = profile?.role === 'admin';
+
   const [activeTab, setActiveTab] = useState<AppTab>('people');
   const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
   const [selectedPersonId, setSelectedPersonId] = useState(PEOPLE_DOSSIERS[0].id);
@@ -129,7 +81,8 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
   const [selectedDocId, setSelectedDocId] = useState(TERMINAL_DOCUMENTS[0].id);
   const [jumpStashId, setJumpStashId] = useState<string | null>(null);
 
-  const [unlocks, setUnlocks] = useState<UnlockState>(loadUnlockState);
+  // Локальное временное сворачивание секции на экране без удаления сохранённых паролей в БД
+  const [tempCollapsed, setTempCollapsed] = useState<Record<string, boolean>>({});
 
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -148,19 +101,62 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     return () => clearInterval(t);
   }, []);
 
+  const unlocks: PersistedUnlockState = useMemo(() => {
+    if (!TERMINAL_CONFIG.requirePasswords || isAdmin) {
+      return makeAllUnlockedState();
+    }
+    const base = profile?.unlockedState;
+    if (!base) return makeAllUnlockedState();
+
+    const applyCollapse = (key: string, val: boolean) =>
+      val && !tempCollapsed[`sec:${key}`];
+
+    const filteredFactions: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(base.factions ?? {})) {
+      if (v && !tempCollapsed[`fac:${k}`]) filteredFactions[k] = true;
+    }
+
+    const filteredMembers: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(base.factionMembers ?? {})) {
+      if (v && !tempCollapsed[`mem:${k}`]) filteredMembers[k] = true;
+    }
+
+    const filteredStashes: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(base.unlockedStashes ?? {})) {
+      if (v && !tempCollapsed[`stash:${k}`]) filteredStashes[k] = true;
+    }
+
+    return {
+      terminal: Boolean(base.terminal),
+      audio: applyCollapse('audio', base.audio),
+      photos: applyCollapse('photos', base.photos),
+      staff: applyCollapse('staff', base.staff),
+      patients: applyCollapse('patients', base.patients),
+      special: applyCollapse('special', base.special),
+      docs: applyCollapse('docs', base.docs),
+      island: applyCollapse('island', base.island),
+      stashes: applyCollapse('stashes', base.stashes),
+      factions: filteredFactions,
+      factionMembers: filteredMembers,
+      unlockedStashes: filteredStashes,
+    };
+  }, [isAdmin, profile?.unlockedState, tempCollapsed]);
+
   const updateUnlock = (
     key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'island' | 'stashes',
     val: boolean
   ) => {
-    setUnlocks((prev) => {
-      const next = { ...prev, [key]: val };
-      try {
-        sessionStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    if (val) {
+      setTempCollapsed((prev) => {
+        const next = { ...prev };
+        delete next[`sec:${key}`];
+        return next;
+      });
+      updateUnlockState((prev) => ({ ...prev, [key]: true }));
+    } else {
+      // Временное закрытие на экране без сброса сохранённого пароля в аккаунте
+      setTempCollapsed((prev) => ({ ...prev, [`sec:${key}`]: true }));
+    }
   };
 
   const updateNestedUnlock = (
@@ -168,27 +164,21 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     itemId: string,
     val: boolean
   ) => {
-    setUnlocks((prev) => {
-      const next = {
+    const prefix =
+      bucket === 'factions' ? 'fac' : bucket === 'factionMembers' ? 'mem' : 'stash';
+    if (val) {
+      setTempCollapsed((prev) => {
+        const next = { ...prev };
+        delete next[`${prefix}:${itemId}`];
+        return next;
+      });
+      updateUnlockState((prev) => ({
         ...prev,
-        [bucket]: { ...prev[bucket], [itemId]: val },
-      };
-      try {
-        sessionStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
-
-  const handleLockAll = () => {
-    try {
-      sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
-    } catch {
-      // ignore
+        [bucket]: { ...prev[bucket], [itemId]: true },
+      }));
+    } else {
+      setTempCollapsed((prev) => ({ ...prev, [`${prefix}:${itemId}`]: true }));
     }
-    onLock();
   };
 
   const allPeople = PEOPLE_DOSSIERS;
@@ -210,6 +200,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
     label: string;
     badge: string;
     locked?: boolean;
+    adminOnly?: boolean;
     icon: typeof Users;
   }[] = [
     {
@@ -268,6 +259,17 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
       locked: !unlocks.stashes,
       icon: Package,
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin' as AppTab,
+            label: 'Админ-панель',
+            badge: 'ADMIN',
+            adminOnly: true,
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -297,11 +299,43 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="hidden items-center gap-2 rounded border border-slate-800 bg-black/40 px-3 py-1.5 font-mono-tech text-xs text-slate-300 md:flex">
               <span className="phosphor-dot h-2 w-2 rounded-full bg-emerald-400" />
               <span>{clock}</span>
             </div>
+
+            {profile && (
+              <div
+                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono-tech text-xs ${
+                  isAdmin
+                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                }`}
+              >
+                <UserIcon className="h-3.5 w-3.5" />
+                <span>{profile.username}</span>
+                {isAdmin && (
+                  <span className="rounded bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300">
+                    ADMIN
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isAdmin && (
+              <button
+                onClick={() => setActiveTab('admin')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-semibold transition-colors ${
+                  activeTab === 'admin'
+                    ? 'border-amber-500 bg-amber-600 text-slate-950'
+                    : 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Админ-панель</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab('registry')}
@@ -324,22 +358,16 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               }`}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              <span>Система стандартизации и классификации заражённых</span>
+              <span>Классификация заражённых</span>
             </button>
 
-            {TERMINAL_CONFIG.requirePasswords ? (
-              <button
-                onClick={handleLockAll}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Заблокировать</span>
-              </button>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300">
-                <span>ТЕСТ: БЕЗ ПАРОЛЕЙ</span>
-              </span>
-            )}
+            <button
+              onClick={() => void logout()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Выйти</span>
+            </button>
           </div>
         </div>
       </header>
@@ -367,13 +395,21 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                     onClick={() => setActiveTab(item.id)}
                     className={`flex cursor-pointer items-center justify-between gap-2 rounded border px-3 py-2.5 text-left text-xs font-medium transition-all ${
                       active
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
+                        ? item.adminOnly
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-emerald-500/60 bg-emerald-500/15 text-white'
                         : 'border-transparent bg-black/25 text-slate-400 hover:border-slate-800 hover:bg-white/[0.03] hover:text-slate-200'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <Icon
-                        className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-500'}`}
+                        className={`h-4 w-4 shrink-0 ${
+                          active
+                            ? item.adminOnly
+                              ? 'text-amber-300'
+                              : 'text-emerald-400'
+                            : 'text-slate-500'
+                        }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
@@ -381,7 +417,9 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
                       className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono-tech text-[10px] ${
                         item.locked
                           ? 'bg-red-500/15 text-red-300'
-                          : 'bg-black/50 text-slate-300'
+                          : item.adminOnly
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-black/50 text-slate-300'
                       }`}
                     >
                       {item.locked && <Lock className="h-2.5 w-2.5" />}
@@ -427,7 +465,7 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
 
           {/* Sector Status Mini-widget */}
           <div className="mt-4 hidden rounded border border-slate-800 bg-[#0a0f14] p-3.5 font-mono-tech text-[11px] lg:block">
-            <div className="text-emerald-400 uppercase">СТАТУС ШИФРОВАНИЯ</div>
+            <div className="text-emerald-400 uppercase">ДОСТУПЫ АККАУНТА</div>
             <div className="mt-2 space-y-1.5 text-slate-400">
               <div className="flex justify-between">
                 <span>Персонал:</span>
@@ -585,6 +623,8 @@ export function DesktopOS({ onLock }: DesktopOSProps) {
               onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
             />
           )}
+
+          {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
         </main>
       </div>
     </div>

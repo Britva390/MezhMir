@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard } from 'lucide-react';
+import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard, LogOut, User } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface LockScreenProps {
   onUnlock: () => void;
 }
 
 export function LockScreen({ onUnlock }: LockScreenProps) {
+  const { profile, logout, recordAttempt } = usePlayerAuth();
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -31,15 +33,28 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = password.trim().toUpperCase();
+    const rawEntered = password.trim();
+    const cleaned = rawEntered.toUpperCase();
     const valid = TERMINAL_CONFIG.passwords.terminal.some((p) => p.toUpperCase() === cleaned);
 
     if (valid) {
+      recordAttempt({
+        eventType: 'unlock_section',
+        targetKey: 'TERMINAL',
+        enteredPassword: rawEntered,
+        success: true,
+      });
       setErrorMsg('');
       onUnlock();
       return;
     }
 
+    recordAttempt({
+      eventType: 'failed_password',
+      targetKey: 'TERMINAL',
+      enteredPassword: rawEntered || '(пусто)',
+      success: false,
+    });
     setAttempts((a) => a + 1);
     setErrorMsg(
       `[ERR 403] НЕВЕРНЫЙ КЛЮЧ ДОСТУПА. ПОПЫТКА #${attempts + 1} ЗАФИКСИРОВАНА В ЖУРНАЛЕ.`
@@ -63,8 +78,24 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
           <span className="text-slate-200">{TERMINAL_CONFIG.instituteName}</span>
         </div>
         <div className="flex items-center gap-4">
-          <span>{TERMINAL_CONFIG.sector}</span>
+          {profile && (
+            <span className="inline-flex items-center gap-1.5 text-emerald-300">
+              <User className="h-3.5 w-3.5" />
+              <span>{profile.username}</span>
+            </span>
+          )}
+          <span className="hidden sm:inline">{TERMINAL_CONFIG.sector}</span>
           <span className="text-emerald-400">{clock}</span>
+          {profile && (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/50 px-2 py-0.5 text-[10px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+            >
+              <LogOut className="h-3 w-3" />
+              <span>Выйти</span>
+            </button>
+          )}
         </div>
       </div>
 
