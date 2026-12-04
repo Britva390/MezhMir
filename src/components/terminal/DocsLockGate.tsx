@@ -13,6 +13,7 @@ import {
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { getStagTraceInfo } from '../../utils/stagTrace';
 
 interface DocsLockGateProps {
   onUnlock: () => void;
@@ -66,7 +67,7 @@ function makeBalloon(id: number): Balloon {
 }
 
 export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
-  const { verifyUnlock, flagCmdHackerFail } = usePlayerAuth();
+  const { profile, verifyUnlock, flagCmdHackerFail } = usePlayerAuth();
   // Method 1: Admin Password
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
@@ -681,10 +682,27 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                 <p className="mt-1.5 font-mono-tech text-xs text-red-300">
                   Успели лопнуть: {poppedCount} из {TARGET_BALLOONS} за {GAME_DURATION_SEC} сек.
                 </p>
-                <div className="mx-auto mt-3 max-w-md rounded border border-red-500/60 bg-black/50 px-3 py-2 font-mono-tech text-[11px] text-red-200">
-                  [S.T.A.G. ALERT] Сигнатура взлома перехвачена! На ваш профиль повешена
-                  метка <strong>«ВЗЛОМЩИК»</strong> — отряд зачистки S.T.A.G. уведомлён о
-                  нарушении протокола.
+                <div className="mx-auto mt-3 max-w-md rounded border border-red-500/60 bg-black/50 px-3 py-2.5 font-mono-tech text-[11px] text-red-200">
+                  {(() => {
+                    const tr = getStagTraceInfo(
+                      Boolean(profile?.hackerFlag),
+                      profile?.hackerAttempts ?? 1
+                    );
+                    return (
+                      <>
+                        <div>
+                          [S.T.A.G. ALERT] Сигнатура взлома перехвачена! Метка{' '}
+                          <strong>«ВЗЛОМЩИК»</strong> активна.
+                        </div>
+                        <div className="mt-1 font-bold text-amber-300">
+                          Пеленг вашего местоположения: {tr.percent}%{' '}
+                          {tr.isDispatched
+                            ? '— 100%! Отряд S.T.A.G. на сервере выдвинулся за вами!'
+                            : '(на 100% отряд S.T.A.G. придёт за вами на сервере!)'}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
                 <button
                   onClick={startRobocopGame}

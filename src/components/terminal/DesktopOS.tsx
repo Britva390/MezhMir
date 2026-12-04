@@ -38,6 +38,7 @@ import {
 import { ACHIEVEMENTS, computePlayerScore } from '../../config/achievementsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { PersistedUnlockState } from '../../services/playerAuthService';
+import { getStagTraceInfo } from '../../utils/stagTrace';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
@@ -665,40 +666,80 @@ export function DesktopOS() {
             </div>
           )}
 
-          {profile?.hackerFlag && (
-            <div className="rounded-md border-2 border-red-500/70 bg-gradient-to-r from-red-950/60 via-[#15080b] to-red-950/40 p-4 shadow-[0_0_25px_rgba(239,68,68,0.18)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-200 uppercase">
-                  <Skull className="h-4 w-4 shrink-0 animate-pulse text-red-400" />
-                  <span>
-                    ТРЕВОГА ПРОТОКОЛА S.T.A.G. // НА ВАС ЗАФИКСИРОВАНА МЕТКА «ВЗЛОМЩИК»
+          {profile?.hackerFlag && (() => {
+            const trace = getStagTraceInfo(profile.hackerFlag, profile.hackerAttempts);
+            return (
+              <div
+                className={`rounded-md border-2 p-4 ${
+                  trace.isDispatched
+                    ? 'border-red-500 bg-gradient-to-r from-red-950/85 via-[#22060c] to-red-950/75 shadow-[0_0_32px_rgba(239,68,68,0.32)]'
+                    : 'border-red-500/70 bg-gradient-to-r from-red-950/60 via-[#15080b] to-red-950/40 shadow-[0_0_25px_rgba(239,68,68,0.18)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-200 uppercase">
+                    <Skull className="h-4 w-4 shrink-0 animate-pulse text-red-400" />
+                    <span>
+                      {trace.isDispatched
+                        ? 'КРИТИЧЕСКАЯ ТРЕВОГА S.T.A.G. // ОТРЯД ВЫДВИНУЛСЯ ЗА ВАМИ!'
+                        : 'ТРЕВОГА ПРОТОКОЛА S.T.A.G. // НА ВАС МЕТКА «ВЗЛОМЩИК»'}
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                      trace.isDispatched
+                        ? 'animate-pulse border-red-400 bg-red-600 text-white'
+                        : 'border-red-500/60 bg-red-600/30 text-red-100'
+                    }`}
+                  >
+                    ПЕЛЕНГ S.T.A.G.: {trace.percent}%
                   </span>
                 </div>
-                <span className="rounded border border-red-500/60 bg-red-600/30 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-red-100 uppercase">
-                  РИСК ПЕРЕХВАТА:{' '}
-                  {Math.min(95, 25 + Math.max(1, profile.hackerAttempts) * 15)}%
-                </span>
+
+                <p className="mt-2 text-xs leading-relaxed text-red-100/90 sm:text-sm">
+                  {trace.description}{' '}
+                  <span className="font-mono-tech text-[11px] text-red-300">
+                    (Зафиксировано провалов CMD: {trace.attempts} / 4)
+                  </span>
+                </p>
+
+                {/* Шкала пеленгации местоположения 0% -> 100% */}
+                <div className="mt-3">
+                  <div className="mb-1 flex items-center justify-between font-mono-tech text-[10px] uppercase">
+                    <span className="text-red-300">
+                      Определение местоположения отрядом S.T.A.G.
+                    </span>
+                    <span className="font-bold text-white">{trace.stageLabel}</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[25, 50, 75, 100].map((step) => {
+                      const active = trace.percent >= step;
+                      return (
+                        <div
+                          key={step}
+                          className={`h-2.5 rounded-sm border transition-all ${
+                            active
+                              ? step === 100
+                                ? 'animate-pulse border-red-300 bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.85)]'
+                                : 'border-red-400/70 bg-gradient-to-r from-amber-500 to-red-500'
+                              : 'border-slate-800 bg-black/65'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1 flex justify-between font-mono-tech text-[9px] text-slate-400">
+                    <span>25% След</span>
+                    <span>50% Сектор</span>
+                    <span>75% Квадрат</span>
+                    <span className={trace.isDispatched ? 'font-bold text-red-300' : ''}>
+                      100% S.T.A.G. НА СЕРВЕРЕ ИДЁТ ЗА ВАМИ
+                    </span>
+                  </div>
+                </div>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-red-100/90 sm:text-sm">
-                Система защиты терминала зафиксировала неудачную попытку взлома через
-                CMD-консоль (зафиксировано нарушений:{' '}
-                <strong>{Math.max(1, profile.hackerAttempts)}</strong>). Цифровой след
-                передан службе безопасности.{' '}
-                <strong className="text-red-300">
-                  Имеется реальный шанс быть обнаруженным и пойманным оперативным отрядом
-                  S.T.A.G. за нарушение протокола допуска.
-                </strong>
-              </p>
-              <div className="mt-3 h-2 overflow-hidden rounded bg-black/60">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-500 via-red-500 to-rose-600 transition-all"
-                  style={{
-                    width: `${Math.min(95, 25 + Math.max(1, profile.hackerAttempts) * 15)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {profile?.personalMessage && (
             <div className="rounded-md border border-emerald-500/50 bg-emerald-950/25 p-4">

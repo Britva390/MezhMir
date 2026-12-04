@@ -36,6 +36,7 @@ import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { ISLAND_FACTIONS, ISLAND_STASHES } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { getStagTraceInfo } from '../../utils/stagTrace';
 import {
   adminBanDevice,
   adminBanIp,
@@ -998,12 +999,18 @@ export function AdminPanelModule() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-bold text-white">{p.username}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {p.hackerFlag && (
-                          <span className="inline-flex items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-red-200">
-                            <Skull className="h-2.5 w-2.5" />
-                            <span>ВЗЛОМЩИК</span>
-                          </span>
-                        )}
+                        {p.hackerFlag && (() => {
+                          const tr = getStagTraceInfo(p.hackerFlag, p.hackerAttempts);
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded border border-red-500/70 bg-red-600/25 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-red-200">
+                              <Skull className="h-2.5 w-2.5" />
+                              <span>
+                                ВЗЛОМЩИК {tr.percent}%
+                                {tr.isDispatched ? ' 🚨' : ''}
+                              </span>
+                            </span>
+                          );
+                        })()}
                         {p.tags
                           .filter((t) => t !== 'ВЗЛОМЩИК')
                           .slice(0, 2)
@@ -1226,12 +1233,27 @@ export function AdminPanelModule() {
                       <Mail className="h-3.5 w-3.5" />
                       <span>Личный приказ, заметка админа, теги и лычка «ВЗЛОМЩИК»</span>
                     </div>
-                    {activePlayer.hackerFlag && (
-                      <span className="inline-flex items-center gap-1 rounded border border-red-500/60 bg-red-600/25 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-red-200">
-                        <Skull className="h-3 w-3" />
-                        <span>ВЗЛОМЩИК (CMD провалов: {activePlayer.hackerAttempts})</span>
-                      </span>
-                    )}
+                    {activePlayer.hackerFlag && (() => {
+                      const tr = getStagTraceInfo(
+                        activePlayer.hackerFlag,
+                        activePlayer.hackerAttempts
+                      );
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
+                            tr.isDispatched
+                              ? 'animate-pulse border-red-400 bg-red-600 text-white'
+                              : 'border-red-500/60 bg-red-600/25 text-red-200'
+                          }`}
+                        >
+                          <Skull className="h-3 w-3" />
+                          <span>
+                            ВЗЛОМЩИК · ПЕЛЕНГ {tr.percent}%
+                            {tr.isDispatched ? ' (ОТПРАВЛЯТЬ ОТРЯД S.T.A.G.!)' : ''}
+                          </span>
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -2492,12 +2514,27 @@ export function AdminPanelModule() {
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-white">{player.username}</span>
-                        {player.hackerFlag && (
-                          <span className="inline-flex items-center gap-1 rounded border border-red-500/60 bg-red-600/25 px-1.5 py-0.5 text-[9px] font-bold text-red-200">
-                            <Skull className="h-2.5 w-2.5" />
-                            <span>ВЗЛОМЩИК ({player.hackerAttempts})</span>
-                          </span>
-                        )}
+                        {player.hackerFlag && (() => {
+                          const tr = getStagTraceInfo(
+                            player.hackerFlag,
+                            player.hackerAttempts
+                          );
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                                tr.isDispatched
+                                  ? 'border-red-400 bg-red-600 text-white'
+                                  : 'border-red-500/60 bg-red-600/25 text-red-200'
+                              }`}
+                            >
+                              <Skull className="h-2.5 w-2.5" />
+                              <span>
+                                ВЗЛОМЩИК · {tr.percent}%
+                                {tr.isDispatched ? ' (ВЫЕЗД S.T.A.G.!)' : ''}
+                              </span>
+                            </span>
+                          );
+                        })()}
                       </div>
                       <span className="text-[11px] text-amber-300">Ошибок: {fails}</span>
                     </button>
