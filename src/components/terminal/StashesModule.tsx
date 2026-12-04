@@ -82,7 +82,7 @@ export function StashesModule({
         sectionKey="stashes"
         targetKey="STASHES_TAB"
         expectedPasswords={ISLAND_SECTION_PASSWORDS.stashesTab}
-        hintCode={ISLAND_SECTION_PASSWORDS.stashesTab[0]}
+        hintCode={ISLAND_SECTION_PASSWORDS.stashesTab[0] ?? ''}
         onUnlock={onUnlockSection}
       />
     );

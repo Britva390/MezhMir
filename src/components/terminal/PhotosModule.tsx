@@ -48,7 +48,7 @@ export function PhotosModule({
         sectionKey="photos"
         targetKey="PHOTOS"
         expectedPasswords={TERMINAL_CONFIG.passwords.photos}
-        hintCode={TERMINAL_CONFIG.passwords.photos[0]}
+        hintCode={TERMINAL_CONFIG.passwords.photos[0] ?? ''}
         onUnlock={onUnlock}
       />
     );

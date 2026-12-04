@@ -102,17 +102,17 @@ export const TERMINAL_CONFIG = {
    */
   requirePasswords: true,
   passwords: {
-    terminal: ['STAG-2025', 'GAGARIN-2025', 'MEZHMIR'],
-    audio: ['AUDIO-1332'],
-    photos: ['PHOTO-0412'],
-    dossierSpecial: ['SPEC-1332'],
-    dossierPatients: ['PAT-0847'],
-    dossierStaff: ['STAFF-99'],
-    docsAdmin: ['456456Aaa'],
+    terminal: [] as string[],
+    audio: [] as string[],
+    photos: [] as string[],
+    dossierSpecial: [] as string[],
+    dossierPatients: [] as string[],
+    dossierStaff: [] as string[],
+    docsAdmin: [] as string[],
     docsUsbCode: '4412',
     docsDirectorName: 'Леонид Петрович Громов',
   },
-  showDemoStickyNote: true,
+  showDemoStickyNote: false,
   discordUrl: 'https://discord.gg/mezhmer-rp',
 };
 
@@ -124,19 +124,19 @@ export const DOSSIER_CATEGORY_META: Record<
     title: 'Особые Засекреченные',
     subtitle: 'Блок «Альфа»: объекты высшей секретности (1332, 1338, 6235)',
     badge: 'ГРИФ: ОМЕГА',
-    passwordHint: 'SPEC-1332',
+    passwordHint: '',
   },
   patients: {
     title: 'Камеры и испытуемые',
     subtitle: 'Вакцины, опыты и зомбированные в разрушенных боксах',
     badge: 'ДОПУСК: БЕТА',
-    passwordHint: 'PAT-0847',
+    passwordHint: '',
   },
   staff: {
     title: 'Персонал [ЗАШИФРОВАНО]',
     subtitle: 'Личные дела исчезнувшего и погибшего состава (10 учёных + 10 охраны)',
     badge: 'ШИФР: АЛЬФА',
-    passwordHint: 'STAFF-99',
+    passwordHint: '',
   },
 };
 

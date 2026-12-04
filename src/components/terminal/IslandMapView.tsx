@@ -7,8 +7,23 @@ import {
   Maximize2,
   Minimize2,
   Move,
+  PlusCircle,
+  Trash2,
+  Package,
+  AlertTriangle,
+  Biohazard,
+  Radio,
+  X,
 } from 'lucide-react';
 import { ISLAND_MAP_IMAGE } from '../../config/islandFactionsData';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import {
+  adminCreateMapMarker,
+  adminDeleteMapMarker,
+  DynamicMapMarker,
+  fetchMapMarkers,
+  MapMarkerType,
+} from '../../services/playerAuthService';
 
 interface IslandMapViewProps {
   subtitle?: string;
@@ -18,17 +33,56 @@ const MIN_SCALE = 1;
 const MAX_SCALE = 6;
 const ZOOM_STEP = 0.5;
 
+const MARKER_META: Record<
+  MapMarkerType,
+  { label: string; badgeCls: string; pinCls: string }
+> = {
+  supply: {
+    label: 'Груз / Снабжение',
+    badgeCls: 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200',
+    pinCls: 'border-emerald-300 bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.85)]',
+  },
+  danger: {
+    label: 'Угроза / Опасность',
+    badgeCls: 'border-red-500/60 bg-red-500/20 text-red-200',
+    pinCls: 'border-red-300 bg-red-600 text-white shadow-[0_0_12px_rgba(239,68,68,0.85)]',
+  },
+  quarantine: {
+    label: 'Карантин / Блокпост',
+    badgeCls: 'border-amber-500/60 bg-amber-500/20 text-amber-200',
+    pinCls: 'border-amber-200 bg-amber-500 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.85)]',
+  },
+  radio: {
+    label: 'Радиосигнал / Маяк',
+    badgeCls: 'border-cyan-500/60 bg-cyan-500/20 text-cyan-200',
+    pinCls: 'border-cyan-200 bg-cyan-500 text-slate-950 shadow-[0_0_12px_rgba(6,182,212,0.85)]',
+  },
+};
+
 export function IslandMapView({
   subtitle = 'КАРТА // ОЛЕНИЙ ОСТРОВ (DEER ISLE)',
 }: IslandMapViewProps) {
+  const { profile, effectiveIsAdmin } = usePlayerAuth();
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Dynamic RP markers
+  const [markers, setMarkers] = useState<DynamicMapMarker[]>([]);
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [placingMode, setPlacingMode] = useState(false);
+  const [draftCoord, setDraftCoord] = useState<{ x: number; y: number } | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+  const [draftType, setDraftType] = useState<MapMarkerType>('supply');
+  const [markerError, setMarkerError] = useState('');
+  const [savingMarker, setSavingMarker] = useState(false);
+
   const scaleRef = useRef(1);
   const offsetRef = useRef({ x: 0, y: 0 });
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const mapBoxRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartRef = useRef<{ dist: number; scale: number } | null>(null);
   const dragStartRef = useRef<{
@@ -37,6 +91,15 @@ export function IslandMapView({
     origX: number;
     origY: number;
   } | null>(null);
+
+  const loadMarkers = useCallback(async () => {
+    const res = await fetchMapMarkers();
+    setMarkers(res.markers);
+  }, []);
+
+  useEffect(() => {
+    void loadMarkers();
+  }, [loadMarkers]);
 
   const resolveSrc = (path: string) =>
     path.startsWith('http') || path.startsWith('/')
@@ -130,10 +193,10 @@ export function IslandMapView({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (placingMode) return;
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
-      // Начало щипка двумя пальцами
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       pinchStartRef.current = { dist, scale: scaleRef.current };
@@ -216,12 +279,76 @@ export function IslandMapView({
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (placingMode) return;
     if (scale >= 3.5) {
       resetView();
     } else {
       applyZoom(Math.min(MAX_SCALE, scale + 1.25), e.clientX, e.clientY);
     }
   };
+
+  const handleMapClickForMarker = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!placingMode || !effectiveIsAdmin || !mapBoxRef.current) return;
+    const rect = mapBoxRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    if (x < 0 || x > 100 || y < 0 || y > 100) return;
+    setDraftCoord({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+    setMarkerError('');
+  };
+
+  const handleCreateMarker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftCoord || !draftTitle.trim()) return;
+    setSavingMarker(true);
+    setMarkerError('');
+    const res = await adminCreateMapMarker({
+      x: draftCoord.x,
+      y: draftCoord.y,
+      title: draftTitle,
+      note: draftNote,
+      markerType: draftType,
+      createdBy: profile?.username ?? 'Админ',
+    });
+    setSavingMarker(false);
+    if (res.error) {
+      setMarkerError(
+        `Ошибка сохранения метки (проверьте migration_v5_rp_suite.sql): ${res.error}`
+      );
+      return;
+    }
+    setDraftCoord(null);
+    setDraftTitle('');
+    setDraftNote('');
+    setPlacingMode(false);
+    void loadMarkers();
+  };
+
+  const handleDeleteMarker = async (id: string) => {
+    const res = await adminDeleteMapMarker(id);
+    if (res.error) {
+      setMarkerError(res.error);
+      return;
+    }
+    setMarkers((prev) => prev.filter((m) => m.id !== id));
+    if (selectedMarkerId === id) setSelectedMarkerId(null);
+  };
+
+  const renderMarkerIcon = (type: MapMarkerType) => {
+    switch (type) {
+      case 'supply':
+        return <Package className="h-3 w-3" />;
+      case 'danger':
+        return <AlertTriangle className="h-3 w-3" />;
+      case 'quarantine':
+        return <Biohazard className="h-3 w-3" />;
+      case 'radio':
+        return <Radio className="h-3 w-3" />;
+    }
+  };
+
+  const selectedMarker =
+    markers.find((m) => m.id === selectedMarkerId) ?? null;
 
   const renderMapFrame = (fullscreenMode: boolean) => (
     <div
@@ -236,10 +363,33 @@ export function IslandMapView({
         <div className="font-mono-tech flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300 sm:text-xs">
           <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
           <span className="truncate">{subtitle}</span>
+          {markers.length > 0 && (
+            <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-200">
+              Меток: {markers.length}
+            </span>
+          )}
         </div>
 
-        {/* Zoom Controls (Touch-friendly) */}
-        <div className="flex items-center gap-1.5">
+        {/* Zoom + Admin Marker Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {effectiveIsAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setPlacingMode((v) => !v);
+                setDraftCoord(null);
+              }}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2.5 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
+                placingMode
+                  ? 'border-amber-400 bg-amber-500 text-slate-950'
+                  : 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+              }`}
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>{placingMode ? 'Кликните на карту' : 'Метка на карту'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => applyZoom(scale - ZOOM_STEP)}
@@ -311,11 +461,13 @@ export function IslandMapView({
         className={`relative w-full overflow-hidden bg-[#5c789c]/15 select-none ${
           fullscreenMode ? 'flex-1 touch-none' : 'aspect-square max-h-[620px]'
         } ${
-          scale > 1
-            ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`
-            : fullscreenMode
-              ? 'cursor-zoom-in'
-              : 'touch-pan-y cursor-zoom-in'
+          placingMode
+            ? 'cursor-crosshair'
+            : scale > 1
+              ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`
+              : fullscreenMode
+                ? 'cursor-zoom-in'
+                : 'touch-pan-y cursor-zoom-in'
         }`}
       >
         <div
@@ -326,12 +478,56 @@ export function IslandMapView({
           }}
           className="flex h-full w-full items-center justify-center"
         >
-          <img
-            src={resolveSrc(ISLAND_MAP_IMAGE)}
-            alt="Карта Оленьего острова (Deer Isle)"
-            draggable={false}
-            className="h-full w-full object-contain"
-          />
+          <div
+            ref={mapBoxRef}
+            onClick={handleMapClickForMarker}
+            className="relative aspect-[1031/1029] h-full max-h-full w-auto max-w-full"
+          >
+            <img
+              src={resolveSrc(ISLAND_MAP_IMAGE)}
+              alt="Карта Оленьего острова (Deer Isle)"
+              draggable={false}
+              className="h-full w-full object-contain"
+            />
+
+            {/* Dynamic Markers Overlay */}
+            {markers.map((m) => {
+              const meta = MARKER_META[m.markerType];
+              const isSelected = selectedMarkerId === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    setSelectedMarkerId(isSelected ? null : m.id);
+                  }}
+                  style={{
+                    left: `${m.x}%`,
+                    top: `${m.y}%`,
+                    transform: `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`,
+                  }}
+                  title={m.title}
+                  className={`absolute z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 transition-transform hover:scale-125 ${meta.pinCls} ${
+                    isSelected ? 'ring-2 ring-white' : ''
+                  }`}
+                >
+                  {renderMarkerIcon(m.markerType)}
+                </button>
+              );
+            })}
+
+            {draftCoord && (
+              <div
+                style={{
+                  left: `${draftCoord.x}%`,
+                  top: `${draftCoord.y}%`,
+                  transform: `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`,
+                }}
+                className="pointer-events-none absolute z-20 flex h-6 w-6 animate-ping items-center justify-center rounded-full border-2 border-white bg-amber-400"
+              />
+            )}
+          </div>
         </div>
 
         {/* Bottom Interactive Hint */}
@@ -339,10 +535,12 @@ export function IslandMapView({
           <div className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-slate-700/80 bg-black/80 px-2 py-1 text-[9px] text-slate-300 backdrop-blur-sm sm:px-2.5 sm:text-[10px]">
             <Move className="h-3 w-3 shrink-0 text-emerald-400" />
             <span className="hidden sm:inline">
-              Колёсико или «+ / −» для приближения • Двойной клик • Зажмите ЛКМ для сдвига
+              {placingMode
+                ? 'РЕЖИМ МЕТКИ: кликните в нужную точку карты'
+                : 'Колёсико или «+ / −» для приближения • Клик по цветным меткам — детали'}
             </span>
             <span className="sm:hidden">
-              Щипок двумя пальцами или «+ / −» • Двойной тап
+              {placingMode ? 'Тапните на точку карты' : 'Щипок / «+ / −» • Тап по метке'}
             </span>
           </div>
           {scale > 1 && (
@@ -352,6 +550,113 @@ export function IslandMapView({
           )}
         </div>
       </div>
+
+      {/* Marker Details or Admin Draft Form */}
+      {markerError && (
+        <div className="border-t border-red-500/40 bg-red-950/30 px-3.5 py-2 font-mono-tech text-xs text-red-200">
+          {markerError}
+        </div>
+      )}
+
+      {draftCoord && effectiveIsAdmin && (
+        <form
+          onSubmit={handleCreateMarker}
+          className="space-y-2.5 border-t border-amber-500/40 bg-[#0b1016] p-3.5"
+        >
+          <div className="flex items-center justify-between font-mono-tech text-xs font-bold text-amber-300 uppercase">
+            <span>
+              Новая метка на карте (X: {draftCoord.x}% · Y: {draftCoord.y}%)
+            </span>
+            <button
+              type="button"
+              onClick={() => setDraftCoord(null)}
+              className="cursor-pointer text-slate-400 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <input
+              type="text"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              placeholder="Название метки..."
+              required
+              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+            />
+            <select
+              value={draftType}
+              onChange={(e) => setDraftType(e.target.value as MapMarkerType)}
+              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
+            >
+              <option value="supply">Груз / Снабжение</option>
+              <option value="danger">Угроза / Опасность</option>
+              <option value="quarantine">Карантин / Блокпост</option>
+              <option value="radio">Радиосигнал / Маяк</option>
+            </select>
+            <input
+              type="text"
+              value={draftNote}
+              onChange={(e) => setDraftNote(e.target.value)}
+              placeholder="Описание (необязательно)..."
+              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingMarker || !draftTitle.trim()}
+            className="cursor-pointer rounded bg-amber-500 px-4 py-1.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-amber-400 disabled:opacity-50"
+          >
+            {savingMarker ? 'Сохранение...' : 'Поставить метку на карту'}
+          </button>
+        </form>
+      )}
+
+      {selectedMarker && (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-slate-800 bg-[#0a1017] p-3.5">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                  MARKER_META[selectedMarker.markerType].badgeCls
+                }`}
+              >
+                {MARKER_META[selectedMarker.markerType].label}
+              </span>
+              <span className="font-display text-base font-bold text-white uppercase">
+                {selectedMarker.title}
+              </span>
+            </div>
+            {selectedMarker.note && (
+              <p className="mt-1 text-xs text-slate-300">{selectedMarker.note}</p>
+            )}
+            <div className="mt-1 font-mono-tech text-[10px] text-slate-500">
+              Координаты: X {selectedMarker.x}% / Y {selectedMarker.y}% ·{' '}
+              {new Date(selectedMarker.createdAt).toLocaleString('ru-RU')}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {effectiveIsAdmin && (
+              <button
+                type="button"
+                onClick={() => void handleDeleteMarker(selectedMarker.id)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 uppercase hover:bg-red-500/30"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Удалить</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSelectedMarkerId(null)}
+              className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 

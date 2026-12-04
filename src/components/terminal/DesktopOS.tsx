@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Users,
   Headphones,
@@ -22,6 +22,12 @@ import {
   EyeOff,
   Mail,
   Skull,
+  Search,
+  StickyNote,
+  Radio,
+  BookOpen,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -39,16 +45,40 @@ import { ACHIEVEMENTS, computePlayerScore } from '../../config/achievementsData'
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { PersistedUnlockState } from '../../services/playerAuthService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
+import { tapeSynth } from '../../utils/tapeSynth';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
 import { DocsModule } from './DocsModule';
-import { ClassificationModule } from './ClassificationModule';
-import { ArchiveRegistryModule } from './ArchiveRegistryModule';
-import { IslandFactionsModule } from './IslandFactionsModule';
-import { StashesModule } from './StashesModule';
-import { AdminPanelModule } from './AdminPanelModule';
-import { AchievementsLeaderboardModule } from './AchievementsLeaderboardModule';
+import { GlobalSearchModal, SearchDestination } from './GlobalSearchModal';
+import { PlayerNotesModal } from './PlayerNotesModal';
+
+const ClassificationModule = lazy(() =>
+  import('./ClassificationModule').then((m) => ({ default: m.ClassificationModule }))
+);
+const ArchiveRegistryModule = lazy(() =>
+  import('./ArchiveRegistryModule').then((m) => ({ default: m.ArchiveRegistryModule }))
+);
+const IslandFactionsModule = lazy(() =>
+  import('./IslandFactionsModule').then((m) => ({ default: m.IslandFactionsModule }))
+);
+const StashesModule = lazy(() =>
+  import('./StashesModule').then((m) => ({ default: m.StashesModule }))
+);
+const AdminPanelModule = lazy(() =>
+  import('./AdminPanelModule').then((m) => ({ default: m.AdminPanelModule }))
+);
+const AchievementsLeaderboardModule = lazy(() =>
+  import('./AchievementsLeaderboardModule').then((m) => ({
+    default: m.AchievementsLeaderboardModule,
+  }))
+);
+const RadioFeedModule = lazy(() =>
+  import('./RadioFeedModule').then((m) => ({ default: m.RadioFeedModule }))
+);
+const RulesAndHelpModule = lazy(() =>
+  import('./RulesAndHelpModule').then((m) => ({ default: m.RulesAndHelpModule }))
+);
 
 type AppTab =
   | 'people'
@@ -59,7 +89,9 @@ type AppTab =
   | 'registry'
   | 'island'
   | 'stashes'
+  | 'radio'
   | 'achievements'
+  | 'help'
   | 'admin';
 
 function makeAllUnlockedState(): PersistedUnlockState {
@@ -108,6 +140,40 @@ export function DesktopOS() {
   // Локальное временное сворачивание секции на экране без удаления сохранённых паролей в БД
   const [tempCollapsed, setTempCollapsed] = useState<Record<string, boolean>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [soundMuted, setSoundMutedState] = useState(() => tapeSynth.isSoundMuted());
+  const prevPersonalMessageRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Звуковое оповещение при новом персональном приказе от администратора
+  useEffect(() => {
+    const msg = profile?.personalMessage?.trim() ?? '';
+    if (prevPersonalMessageRef.current === null) {
+      prevPersonalMessageRef.current = msg;
+      return;
+    }
+    if (msg && msg !== prevPersonalMessageRef.current) {
+      tapeSynth.playAlertBeep();
+    }
+    prevPersonalMessageRef.current = msg;
+  }, [profile?.personalMessage]);
+
+  const toggleSoundMute = () => {
+    const next = !soundMuted;
+    tapeSynth.setSoundMuted(next);
+    setSoundMutedState(next);
+  };
 
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -230,6 +296,41 @@ export function DesktopOS() {
     setActiveTab('people');
   };
 
+  const handleSearchNavigate = (dest: SearchDestination) => {
+    switch (dest.type) {
+      case 'person':
+        openPersonById(dest.personId);
+        break;
+      case 'audio':
+        setSelectedAudioId(dest.audioId);
+        trackFileOpen(`audio:${dest.audioId}`, 'Аудиозапись');
+        setActiveTab('audio');
+        break;
+      case 'photo':
+        setSelectedPhotoId(dest.photoId);
+        setActiveTab('photos');
+        break;
+      case 'doc':
+        setSelectedDocId(dest.docId);
+        trackFileOpen(`doc:${dest.docId}`, 'Документ');
+        setActiveTab('docs');
+        break;
+      case 'registry':
+        setActiveTab('registry');
+        break;
+      case 'island':
+        setActiveTab('island');
+        break;
+      case 'stash':
+        setJumpStashId(dest.stashId);
+        setActiveTab('stashes');
+        break;
+      case 'help':
+        setActiveTab('help');
+        break;
+    }
+  };
+
   const allNavItems: {
     id: AppTab;
     label: string;
@@ -295,6 +396,12 @@ export function DesktopOS() {
       icon: Package,
     },
     {
+      id: 'radio',
+      label: 'Радиоэфир',
+      badge: 'LIVE',
+      icon: Radio,
+    },
+    {
       id: 'achievements',
       label: 'Достижения и лидеры',
       badge: `${
@@ -305,6 +412,12 @@ export function DesktopOS() {
         }).unlockedCount
       }/${ACHIEVEMENTS.length}`,
       icon: Trophy,
+    },
+    {
+      id: 'help',
+      label: 'Памятка и правила',
+      badge: 'INFO',
+      icon: BookOpen,
     },
     ...(isAdmin
       ? [
@@ -358,6 +471,42 @@ export function DesktopOS() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              title="Глобальный поиск по открытым материалам (Ctrl+K)"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/40 px-2 py-1 font-mono-tech text-[11px] text-slate-300 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 sm:px-2.5 sm:py-1.5"
+            >
+              <Search className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="hidden md:inline">Поиск</span>
+              <span className="hidden rounded border border-slate-700 bg-black/60 px-1 text-[9px] text-slate-500 xl:inline">
+                Ctrl+K
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              title="Личные заметки оператора КПК"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/40 px-2 py-1 font-mono-tech text-[11px] text-slate-300 transition-colors hover:border-amber-500/60 hover:text-amber-300 sm:px-2.5 sm:py-1.5"
+            >
+              <StickyNote className="h-3.5 w-3.5 text-amber-400" />
+              <span className="hidden md:inline">Заметки</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSoundMute}
+              title={soundMuted ? 'Включить звуки КПК' : 'Отключить звуки КПК'}
+              className={`inline-flex cursor-pointer items-center justify-center rounded border p-1.5 transition-colors ${
+                soundMuted
+                  ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                  : 'border-slate-700 bg-black/40 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-300'
+              }`}
+            >
+              {soundMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+
             <div className="hidden items-center gap-2 rounded border border-slate-800 bg-black/40 px-3 py-1.5 font-mono-tech text-xs text-slate-300 md:flex">
               <span className="phosphor-dot h-2 w-2 rounded-full bg-emerald-400" />
               <span>{clock}</span>
@@ -934,48 +1083,60 @@ export function DesktopOS() {
             />
           )}
 
-          {activeTab === 'classification' && (
-            <ClassificationModule onOpenPerson={openPersonById} />
-          )}
+          <Suspense
+            fallback={
+              <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-8 text-center font-mono-tech text-xs text-slate-400">
+                Загрузка модуля терминала...
+              </div>
+            }
+          >
+            {activeTab === 'classification' && (
+              <ClassificationModule onOpenPerson={openPersonById} />
+            )}
 
-          {activeTab === 'registry' && (
-            <ArchiveRegistryModule onOpenPerson={openPersonById} />
-          )}
+            {activeTab === 'registry' && (
+              <ArchiveRegistryModule onOpenPerson={openPersonById} />
+            )}
 
-          {activeTab === 'island' && (
-            <IslandFactionsModule
-              isUnlocked={unlocks.island}
-              unlockedFactions={unlocks.factions}
-              unlockedMembers={unlocks.factionMembers}
-              unlockedStashes={unlocks.unlockedStashes}
-              onUnlockSection={() => updateUnlock('island', true)}
-              onLockSection={() => updateUnlock('island', false)}
-              onUnlockFaction={(id) => updateNestedUnlock('factions', id, true)}
-              onLockFaction={(id) => updateNestedUnlock('factions', id, false)}
-              onUnlockMember={(id) => updateNestedUnlock('factionMembers', id, true)}
-              onLockMember={(id) => updateNestedUnlock('factionMembers', id, false)}
-              onJumpToStash={(stashId) => {
-                setJumpStashId(stashId);
-                setActiveTab('stashes');
-              }}
-            />
-          )}
+            {activeTab === 'island' && (
+              <IslandFactionsModule
+                isUnlocked={unlocks.island}
+                unlockedFactions={unlocks.factions}
+                unlockedMembers={unlocks.factionMembers}
+                unlockedStashes={unlocks.unlockedStashes}
+                onUnlockSection={() => updateUnlock('island', true)}
+                onLockSection={() => updateUnlock('island', false)}
+                onUnlockFaction={(id) => updateNestedUnlock('factions', id, true)}
+                onLockFaction={(id) => updateNestedUnlock('factions', id, false)}
+                onUnlockMember={(id) => updateNestedUnlock('factionMembers', id, true)}
+                onLockMember={(id) => updateNestedUnlock('factionMembers', id, false)}
+                onJumpToStash={(stashId) => {
+                  setJumpStashId(stashId);
+                  setActiveTab('stashes');
+                }}
+              />
+            )}
 
-          {activeTab === 'stashes' && (
-            <StashesModule
-              isUnlocked={unlocks.stashes}
-              unlockedStashes={unlocks.unlockedStashes}
-              initialStashId={jumpStashId}
-              onUnlockSection={() => updateUnlock('stashes', true)}
-              onLockSection={() => updateUnlock('stashes', false)}
-              onUnlockStash={(id) => updateNestedUnlock('unlockedStashes', id, true)}
-              onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
-            />
-          )}
+            {activeTab === 'stashes' && (
+              <StashesModule
+                isUnlocked={unlocks.stashes}
+                unlockedStashes={unlocks.unlockedStashes}
+                initialStashId={jumpStashId}
+                onUnlockSection={() => updateUnlock('stashes', true)}
+                onLockSection={() => updateUnlock('stashes', false)}
+                onUnlockStash={(id) => updateNestedUnlock('unlockedStashes', id, true)}
+                onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
+              />
+            )}
 
-          {activeTab === 'achievements' && <AchievementsLeaderboardModule />}
+            {activeTab === 'radio' && <RadioFeedModule />}
 
-          {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
+            {activeTab === 'achievements' && <AchievementsLeaderboardModule />}
+
+            {activeTab === 'help' && <RulesAndHelpModule />}
+
+            {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
+          </Suspense>
         </main>
       </div>
 
@@ -1094,6 +1255,18 @@ export function DesktopOS() {
           </div>
         </div>
       )}
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        unlocks={unlocks}
+        hiddenTabs={isAdmin ? [] : siteSettings.hiddenTabs}
+        onNavigate={handleSearchNavigate}
+      />
+
+      <PlayerNotesModal
+        open={notesOpen}
+        onClose={() => setNotesOpen(false)}
+      />
     </div>
   );
 }

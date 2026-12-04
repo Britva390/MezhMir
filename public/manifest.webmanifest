@@ -1,0 +1,19 @@
+{
+  "name": "АРМ-04 «Горизонт» — S.T.A.G. INDUSTRIES",
+  "short_name": "АРМ-04 КПК",
+  "description": "Полевой терминал и КПК корпорации S.T.A.G. INDUSTRIES. Олений остров. MezhMir Virus RP.",
+  "start_url": "/MezhMir/",
+  "scope": "/MezhMir/",
+  "display": "standalone",
+  "background_color": "#06080a",
+  "theme_color": "#06080a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/MezhMir/images/emblem.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
