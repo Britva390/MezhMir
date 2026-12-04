@@ -62,7 +62,7 @@ export const ISLAND_SECTION_PASSWORDS = {
   stashesTab: ['STASH-20'],
 };
 
-export const ISLAND_MAP_IMAGE = 'images/deer-isle-tactical-map.jpg';
+export const ISLAND_MAP_IMAGE = 'images/deer-isle-map.png';
 
 export const ISLAND_POINTS: IslandPointOfInterest[] = [
   {
