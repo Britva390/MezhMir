@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  AccessBanInfo,
   createEmptyUnlockState,
   getCurrentSessionProfile,
   loginPlayer,
@@ -14,6 +15,7 @@ import {
 
 interface PlayerAuthContextValue {
   profile: PlayerProfile | null;
+  accessBan: AccessBanInfo;
   loading: boolean;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   register: (username: string, password: string) => Promise<{ error?: string }>;
@@ -34,12 +36,14 @@ const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
 
 export function PlayerAuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [accessBan, setAccessBan] = useState<AccessBanInfo>({ banned: false });
   const [loading, setLoading] = useState(true);
 
   const refreshProfile = useCallback(async () => {
     try {
-      const p = await getCurrentSessionProfile();
-      setProfile(p);
+      const res = await getCurrentSessionProfile();
+      setProfile(res.profile);
+      setAccessBan(res.accessBan);
     } finally {
       setLoading(false);
     }
@@ -51,7 +55,13 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await loginPlayer(username, password);
+    if (res.accessBan?.banned) {
+      setAccessBan(res.accessBan);
+      if (res.profile) setProfile(res.profile);
+      return { error: res.accessBan.reason ?? res.error ?? 'Доступ заблокирован.' };
+    }
     if (res.profile) {
+      setAccessBan({ banned: false });
       setProfile(res.profile);
       return {};
     }
@@ -60,7 +70,12 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const register = useCallback(async (username: string, password: string) => {
     const res = await registerPlayer(username, password);
+    if (res.accessBan?.banned) {
+      setAccessBan(res.accessBan);
+      return { error: res.accessBan.reason ?? res.error ?? 'Регистрация заблокирована.' };
+    }
     if (res.profile) {
+      setAccessBan({ banned: false });
       setProfile(res.profile);
       return {};
     }
@@ -70,6 +85,9 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const logout = useCallback(async () => {
     await logoutPlayer();
     setProfile(null);
+    // Перепроверяем бан по IP/устройству, если вышли из забаненного аккаунта
+    const res = await getCurrentSessionProfile();
+    setAccessBan(res.accessBan);
   }, []);
 
   const updateUnlockState = useCallback(
@@ -111,6 +129,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     <PlayerAuthContext.Provider
       value={{
         profile,
+        accessBan,
         loading,
         login,
         register,

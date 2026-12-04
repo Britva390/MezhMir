@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   LogOut,
   User as UserIcon,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -323,6 +324,13 @@ export function DesktopOS() {
               </div>
             )}
 
+            {profile && profile.warnings.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-2 py-1 font-mono-tech text-[10px] font-bold text-red-300">
+                <AlertTriangle className="h-3 w-3 text-red-400" />
+                <span>ВЫГОВОРЫ: {profile.warnings.length}</span>
+              </span>
+            )}
+
             {isAdmin && (
               <button
                 onClick={() => setActiveTab('admin')}
@@ -522,7 +530,47 @@ export function DesktopOS() {
         </aside>
 
         {/* Active Module Content */}
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 space-y-4">
+          {profile && profile.warnings.length > 0 && (
+            <div className="rounded-md border border-red-500/50 bg-red-950/30 p-4">
+              <div className="flex items-center gap-2 font-mono-tech text-xs font-bold text-red-300 uppercase">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                <span>
+                  Дисциплинарные взыскания на вашем аккаунте ({profile.warnings.length})
+                </span>
+              </div>
+              <div className="mt-2.5 space-y-2">
+                {profile.warnings.map((w) => (
+                  <div
+                    key={w.id}
+                    className="flex flex-wrap items-start justify-between gap-2 rounded border border-red-500/25 bg-black/50 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span
+                        className={`mr-2 inline-block rounded border px-1.5 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                          w.severity === 'severe'
+                            ? 'border-red-500/60 bg-red-500/20 text-red-300'
+                            : w.severity === 'reprimand'
+                              ? 'border-amber-500/60 bg-amber-500/20 text-amber-300'
+                              : 'border-slate-600 bg-slate-800 text-slate-200'
+                        }`}
+                      >
+                        {w.severity === 'severe'
+                          ? 'Строгий выговор'
+                          : w.severity === 'reprimand'
+                            ? 'Выговор'
+                            : 'Замечание'}
+                      </span>
+                      <span className="text-slate-100">{w.reason}</span>
+                    </div>
+                    <span className="font-mono-tech text-[10px] text-slate-400">
+                      Выдал: {w.issuedBy} · {new Date(w.createdAt).toLocaleString('ru-RU')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {activeTab === 'people' && (
             <PeopleModule
               people={allPeople}

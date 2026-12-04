@@ -1,17 +1,28 @@
 import { LockScreen } from './components/terminal/LockScreen';
 import { DesktopOS } from './components/terminal/DesktopOS';
 import { AuthScreen } from './components/terminal/AuthScreen';
+import { BannedScreen } from './components/terminal/BannedScreen';
 import { TERMINAL_CONFIG } from './config/terminalData';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 
 function TerminalAppInner() {
-  const { profile, loading, updateUnlockState } = usePlayerAuth();
+  const { profile, accessBan, loading, logout, updateUnlockState } = usePlayerAuth();
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#050709] font-mono-tech text-xs text-emerald-400">
         ЗАГРУЗКА ТЕРМИНАЛА АРМ-04 «ГОРИЗОНТ»...
       </div>
+    );
+  }
+
+  if (accessBan.banned && profile?.role !== 'admin') {
+    return (
+      <BannedScreen
+        ban={accessBan}
+        username={profile?.username}
+        onLogout={profile ? () => void logout() : undefined}
+      />
     );
   }
 
