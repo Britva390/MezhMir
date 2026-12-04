@@ -66,7 +66,7 @@ function makeBalloon(id: number): Balloon {
 }
 
 export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
-  const { recordAttempt } = usePlayerAuth();
+  const { verifyUnlock } = usePlayerAuth();
   // Method 1: Admin Password
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
@@ -90,30 +90,26 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
   const spawnedTotalRef = useRef(0);
   const poppedRef = useRef(0);
 
-  const handleAdminSubmit = (e: FormEvent) => {
+  const handleAdminSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const rawEntered = adminPassword.trim();
-    const entered = rawEntered.toUpperCase();
-    const allowed = TERMINAL_CONFIG.passwords.docsAdmin.map((p) => p.trim().toUpperCase());
-    if (allowed.includes(entered)) {
-      recordAttempt({
-        eventType: 'unlock_section',
-        targetKey: 'DOCS',
-        enteredPassword: rawEntered,
-        success: true,
-      });
+    const res = await verifyUnlock({
+      scope: 'section',
+      targetId: 'docs',
+      enteredPassword: adminPassword,
+      logTargetKey: 'DOCS',
+      fallbackAllowedPasswords: TERMINAL_CONFIG.passwords.docsAdmin,
+    });
+    if (res.ok) {
       tapeSynth.playClick(760);
       setAdminError('');
       onUnlock();
     } else {
-      recordAttempt({
-        eventType: 'failed_password',
-        targetKey: 'DOCS',
-        enteredPassword: rawEntered || '(пусто)',
-        success: false,
-      });
       tapeSynth.playClick(220);
-      setAdminError('ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ ПАРОЛЬ АДМИНИСТРАТОРА');
+      setAdminError(
+        res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : 'ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ ПАРОЛЬ АДМИНИСТРАТОРА'
+      );
       setAdminShake(true);
       setTimeout(() => setAdminShake(false), 450);
     }
@@ -652,12 +648,12 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
                   Уничтожено сфер: {TARGET_BALLOONS} / {TARGET_BALLOONS} · Расшифровка завершена.
                 </p>
                 <button
-                  onClick={() => {
-                    recordAttempt({
-                      eventType: 'unlock_section',
-                      targetKey: 'DOCS (CMD + РОБОКОП)',
+                  onClick={async () => {
+                    await verifyUnlock({
+                      scope: 'docs_cmd',
+                      targetId: 'docs',
                       enteredPassword: 'CMD_ROBOCOP_BYPASS',
-                      success: true,
+                      logTargetKey: 'DOCS (CMD + РОБОКОП)',
                     });
                     tapeSynth.playClick(820);
                     onUnlock();

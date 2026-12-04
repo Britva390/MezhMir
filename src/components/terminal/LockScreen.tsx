@@ -8,12 +8,13 @@ interface LockScreenProps {
 }
 
 export function LockScreen({ onUnlock }: LockScreenProps) {
-  const { profile, logout, recordAttempt } = usePlayerAuth();
+  const { profile, logout, verifyUnlock } = usePlayerAuth();
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [attempts, setAttempts] = useState(0);
   const [shaking, setShaking] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
@@ -31,36 +32,36 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
     return () => clearInterval(t);
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawEntered = password.trim();
-    const cleaned = rawEntered.toUpperCase();
-    const valid = TERMINAL_CONFIG.passwords.terminal.some((p) => p.toUpperCase() === cleaned);
-
-    if (valid) {
-      recordAttempt({
-        eventType: 'unlock_section',
-        targetKey: 'TERMINAL',
-        enteredPassword: rawEntered,
-        success: true,
+    if (checking) return;
+    setChecking(true);
+    try {
+      const res = await verifyUnlock({
+        scope: 'section',
+        targetId: 'terminal',
+        enteredPassword: password,
+        logTargetKey: 'TERMINAL',
+        fallbackAllowedPasswords: TERMINAL_CONFIG.passwords.terminal,
       });
-      setErrorMsg('');
-      onUnlock();
-      return;
-    }
 
-    recordAttempt({
-      eventType: 'failed_password',
-      targetKey: 'TERMINAL',
-      enteredPassword: rawEntered || '(пусто)',
-      success: false,
-    });
-    setAttempts((a) => a + 1);
-    setErrorMsg(
-      `[ERR 403] НЕВЕРНЫЙ КЛЮЧ ДОСТУПА. ПОПЫТКА #${attempts + 1} ЗАФИКСИРОВАНА В ЖУРНАЛЕ.`
-    );
-    setShaking(true);
-    setTimeout(() => setShaking(false), 380);
+      if (res.ok) {
+        setErrorMsg('');
+        onUnlock();
+        return;
+      }
+
+      setAttempts((a) => a + 1);
+      setErrorMsg(
+        res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : `[ERR 403] НЕВЕРНЫЙ КЛЮЧ ДОСТУПА. ПОПЫТКА #${attempts + 1} ЗАФИКСИРОВАНА В ЖУРНАЛЕ.`
+      );
+      setShaking(true);
+      setTimeout(() => setShaking(false), 380);
+    } finally {
+      setChecking(false);
+    }
   };
 
   return (

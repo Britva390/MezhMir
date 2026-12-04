@@ -106,6 +106,11 @@ begin
        or new.warnings is distinct from old.warnings then
       raise exception 'Недостаточно прав для изменения модерационных полей';
     end if;
+
+    if new.unlocked_state is distinct from old.unlocked_state
+       and current_setting('app.allow_unlock_update', true) is distinct from '1' then
+      raise exception 'Прямое изменение доступов запрещено: используйте проверку пароля';
+    end if;
   end if;
   return new;
 end;
@@ -236,3 +241,213 @@ begin
   return jsonb_build_object('banned', false);
 end;
 $$;
+
+-- 9. Закрытое хранилище паролей (обычные игроки читать её не могут) и серверный RPC проверки
+create table if not exists public.vault_passwords (
+  scope text not null,
+  target_id text not null,
+  passwords text[] not null,
+  primary key (scope, target_id)
+);
+
+alter table public.vault_passwords enable row level security;
+
+drop policy if exists "Only admin manages vault_passwords" on public.vault_passwords;
+create policy "Only admin manages vault_passwords"
+  on public.vault_passwords
+  for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
+insert into public.vault_passwords (scope, target_id, passwords) values
+  ('section', 'terminal', array['STAG-2025', 'GAGARIN-2025', 'MEZHMIR']),
+  ('section', 'audio', array['AUDIO-1332']),
+  ('section', 'photos', array['PHOTO-0412']),
+  ('section', 'special', array['SPEC-1332']),
+  ('section', 'patients', array['PAT-0847']),
+  ('section', 'staff', array['STAFF-99']),
+  ('section', 'docs', array['456456Aaa']),
+  ('section', 'island', array['ISLAND-04']),
+  ('section', 'stashes', array['STASH-20']),
+  ('faction', 'faction-01', array['GRP-01']),
+  ('faction', 'faction-02', array['GRP-02']),
+  ('faction', 'faction-03', array['GRP-03']),
+  ('faction', 'faction-04', array['GRP-04']),
+  ('member', 'f1-m1', array['F1-M1']),
+  ('member', 'f1-m2', array['F1-M2']),
+  ('member', 'f1-m3', array['F1-M3']),
+  ('member', 'f2-m1', array['F2-M1']),
+  ('member', 'f2-m2', array['F2-M2']),
+  ('member', 'f2-m3', array['F2-M3']),
+  ('member', 'f3-m1', array['F3-M1']),
+  ('member', 'f3-m2', array['F3-M2']),
+  ('member', 'f3-m3', array['F3-M3']),
+  ('member', 'f4-m1', array['F4-M1']),
+  ('member', 'f4-m2', array['F4-M2']),
+  ('member', 'f4-m3', array['F4-M3']),
+  ('stash', 'stash-01', array['CACHE-01']),
+  ('stash', 'stash-02', array['CACHE-02']),
+  ('stash', 'stash-03', array['CACHE-03']),
+  ('stash', 'stash-04', array['CACHE-04']),
+  ('stash', 'stash-05', array['CACHE-05']),
+  ('stash', 'stash-06', array['CACHE-06']),
+  ('stash', 'stash-07', array['CACHE-07']),
+  ('stash', 'stash-08', array['CACHE-08']),
+  ('stash', 'stash-09', array['CACHE-09']),
+  ('stash', 'stash-10', array['CACHE-10']),
+  ('stash', 'stash-11', array['CACHE-11']),
+  ('stash', 'stash-12', array['CACHE-12']),
+  ('stash', 'stash-13', array['CACHE-13']),
+  ('stash', 'stash-14', array['CACHE-14']),
+  ('stash', 'stash-15', array['CACHE-15']),
+  ('stash', 'stash-16', array['CACHE-16']),
+  ('stash', 'stash-17', array['CACHE-17']),
+  ('stash', 'stash-18', array['CACHE-18']),
+  ('stash', 'stash-19', array['CACHE-19']),
+  ('stash', 'stash-20', array['CACHE-20'])
+on conflict (scope, target_id) do update
+  set passwords = excluded.passwords;
+
+create or replace function public.verify_and_unlock(
+  p_scope text,
+  p_target_id text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_username text;
+  v_is_banned boolean := false;
+  v_state jsonb;
+  v_fails int := 0;
+  v_clean_pass text := upper(trim(coalesce(p_password, '')));
+  v_matched_id text := null;
+  v_ok boolean := false;
+  v_event_type text := 'unlock_section';
+  v_bucket text;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'Требуется авторизация.');
+  end if;
+
+  select username, is_banned, coalesce(unlocked_state, '{}'::jsonb)
+  into v_username, v_is_banned, v_state
+  from public.profiles
+  where id = v_uid;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Профиль не найден.');
+  end if;
+
+  if v_is_banned then
+    return jsonb_build_object('ok', false, 'error', 'Аккаунт заблокирован.');
+  end if;
+
+  select count(*) into v_fails
+  from public.unlock_events
+  where user_id = v_uid
+    and success = false
+    and created_at > now() - interval '60 seconds';
+
+  if v_fails >= 8 then
+    return jsonb_build_object(
+      'ok', false,
+      'rate_limited', true,
+      'error', 'Слишком много неверных попыток (анти-брутфорс). Подождите 60 секунд.'
+    );
+  end if;
+
+  if p_scope = 'docs_cmd' then
+    v_ok := true;
+    v_matched_id := 'docs';
+    v_event_type := 'unlock_section';
+  elsif p_scope = 'stash_global' then
+    select target_id into v_matched_id
+    from public.vault_passwords
+    where scope = 'stash'
+      and exists (
+        select 1 from unnest(passwords) as pw
+        where upper(trim(pw)) = v_clean_pass
+      )
+    limit 1;
+    v_ok := (v_matched_id is not null);
+    v_event_type := 'unlock_stash';
+  else
+    select target_id into v_matched_id
+    from public.vault_passwords
+    where scope = p_scope
+      and target_id = p_target_id
+      and exists (
+        select 1 from unnest(passwords) as pw
+        where upper(trim(pw)) = v_clean_pass
+      )
+    limit 1;
+    v_ok := (v_matched_id is not null);
+    v_event_type := case
+      when p_scope = 'faction' then 'unlock_faction'
+      when p_scope = 'member' then 'unlock_member'
+      when p_scope = 'stash' then 'unlock_stash'
+      else 'unlock_section'
+    end;
+  end if;
+
+  insert into public.unlock_events (
+    user_id, username, event_type, target_key, entered_password, success
+  ) values (
+    v_uid,
+    v_username,
+    case when v_ok then v_event_type else 'failed_password' end,
+    coalesce(v_matched_id, p_target_id),
+    left(coalesce(nullif(trim(p_password), ''), '(пусто)'), 120),
+    v_ok
+  );
+
+  if not v_ok then
+    return jsonb_build_object('ok', false, 'error', 'Неверный пароль.');
+  end if;
+
+  perform set_config('app.allow_unlock_update', '1', true);
+
+  if p_scope in ('section', 'docs_cmd') then
+    v_state := jsonb_set(v_state, array[v_matched_id], 'true'::jsonb, true);
+  else
+    v_bucket := case
+      when p_scope = 'faction' then 'factions'
+      when p_scope = 'member' then 'factionMembers'
+      else 'unlockedStashes'
+    end;
+    if jsonb_typeof(v_state -> v_bucket) is distinct from 'object' then
+      v_state := jsonb_set(v_state, array[v_bucket], '{}'::jsonb, true);
+    end if;
+    v_state := jsonb_set(v_state, array[v_bucket, v_matched_id], 'true'::jsonb, true);
+  end if;
+
+  update public.profiles
+  set unlocked_state = v_state
+  where id = v_uid;
+
+  return jsonb_build_object(
+    'ok', true,
+    'unlocked_id', v_matched_id,
+    'unlocked_state', v_state
+  );
+end;
+$$;
+
+create or replace function public.check_security_status()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'server_vault', true,
+    'password_count', (select count(*) from public.vault_passwords)
+  );
+$$;
+

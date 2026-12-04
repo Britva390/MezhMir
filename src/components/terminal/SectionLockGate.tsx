@@ -7,6 +7,7 @@ interface SectionLockGateProps {
   title: string;
   subtitle: string;
   badge: string;
+  sectionKey: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'island' | 'stashes';
   targetKey?: string;
   expectedPasswords: string[];
   hintCode: string;
@@ -17,44 +18,47 @@ export function SectionLockGate({
   title,
   subtitle,
   badge,
+  sectionKey,
   targetKey,
   expectedPasswords,
   hintCode,
   onUnlock,
 }: SectionLockGateProps) {
-  const { recordAttempt } = usePlayerAuth();
+  const { verifyUnlock } = usePlayerAuth();
   const [input, setInput] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [shaking, setShaking] = useState(false);
+  const [checking, setChecking] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawEntered = input.trim();
-    const cleaned = rawEntered.toUpperCase();
-    const ok = expectedPasswords.some((p) => p.toUpperCase() === cleaned);
-    const keyLabel = targetKey ?? badge;
-    if (ok) {
-      recordAttempt({
-        eventType: 'unlock_section',
-        targetKey: keyLabel,
-        enteredPassword: rawEntered,
-        success: true,
+    if (checking) return;
+    setChecking(true);
+    try {
+      const res = await verifyUnlock({
+        scope: 'section',
+        targetId: sectionKey,
+        enteredPassword: input,
+        logTargetKey: targetKey ?? badge,
+        fallbackAllowedPasswords: expectedPasswords,
       });
-      setError('');
-      onUnlock();
-      return;
-    }
+      if (res.ok) {
+        setError('');
+        onUnlock();
+        return;
+      }
 
-    recordAttempt({
-      eventType: 'failed_password',
-      targetKey: keyLabel,
-      enteredPassword: rawEntered || '(пусто)',
-      success: false,
-    });
-    setError('[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.');
-    setShaking(true);
-    setTimeout(() => setShaking(false), 380);
+      setError(
+        res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : '[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.'
+      );
+      setShaking(true);
+      setTimeout(() => setShaking(false), 380);
+    } finally {
+      setChecking(false);
+    }
   };
 
   return (
@@ -111,10 +115,11 @@ export function SectionLockGate({
 
         <button
           type="submit"
-          className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded bg-emerald-600 px-4 py-2.5 text-xs font-bold tracking-wider text-white uppercase transition-colors hover:bg-emerald-500"
+          disabled={checking}
+          className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded bg-emerald-600 px-4 py-2.5 text-xs font-bold tracking-wider text-white uppercase transition-colors hover:bg-emerald-500 disabled:opacity-60"
         >
           <Lock className="h-3.5 w-3.5" />
-          <span>Разблокировать раздел</span>
+          <span>{checking ? 'ПРОВЕРКА...' : 'Разблокировать раздел'}</span>
         </button>
       </form>
 

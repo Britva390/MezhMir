@@ -6,7 +6,7 @@ import { TERMINAL_CONFIG } from './config/terminalData';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 
 function TerminalAppInner() {
-  const { profile, accessBan, loading, logout, updateUnlockState } = usePlayerAuth();
+  const { profile, accessBan, loading, logout } = usePlayerAuth();
 
   if (loading) {
     return (
@@ -39,7 +39,7 @@ function TerminalAppInner() {
     return (
       <LockScreen
         onUnlock={() => {
-          updateUnlockState((prev) => ({ ...prev, terminal: true }));
+          // Состояние terminal уже обновлено внутри verifyUnlock()
         }}
       />
     );

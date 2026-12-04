@@ -11,6 +11,9 @@ import {
   registerPlayer,
   saveMyUnlocks,
   UnlockEventType,
+  UnlockScope,
+  verifyAndUnlockPassword,
+  VerifyUnlockResult,
 } from '../services/playerAuthService';
 
 interface PlayerAuthContextValue {
@@ -24,6 +27,14 @@ interface PlayerAuthContextValue {
   updateUnlockState: (
     updater: (prev: PersistedUnlockState) => PersistedUnlockState
   ) => void;
+  verifyUnlock: (input: {
+    scope: UnlockScope;
+    targetId: string;
+    enteredPassword: string;
+    logTargetKey: string;
+    fallbackAllowedPasswords?: string[];
+    fallbackStashMap?: { id: string; code: string; password: string }[];
+  }) => Promise<VerifyUnlockResult>;
   recordAttempt: (input: {
     eventType: UnlockEventType;
     targetKey: string;
@@ -85,7 +96,6 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const logout = useCallback(async () => {
     await logoutPlayer();
     setProfile(null);
-    // Перепроверяем бан по IP/устройству, если вышли из забаненного аккаунта
     const res = await getCurrentSessionProfile();
     setAccessBan(res.accessBan);
   }, []);
@@ -103,6 +113,38 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       });
     },
     []
+  );
+
+  const verifyUnlock = useCallback(
+    async (input: {
+      scope: UnlockScope;
+      targetId: string;
+      enteredPassword: string;
+      logTargetKey: string;
+      fallbackAllowedPasswords?: string[];
+      fallbackStashMap?: { id: string; code: string; password: string }[];
+    }): Promise<VerifyUnlockResult> => {
+      if (!profile) {
+        return { ok: false, error: 'Требуется авторизация.' };
+      }
+      const res = await verifyAndUnlockPassword({
+        profile,
+        scope: input.scope,
+        targetId: input.targetId,
+        enteredPassword: input.enteredPassword,
+        logTargetKey: input.logTargetKey,
+        fallbackAllowedPasswords: input.fallbackAllowedPasswords,
+        fallbackStashMap: input.fallbackStashMap,
+      });
+
+      if (res.ok && res.unlockedState) {
+        setProfile((prev) =>
+          prev ? { ...prev, unlockedState: res.unlockedState! } : prev
+        );
+      }
+      return res;
+    },
+    [profile]
   );
 
   const recordAttempt = useCallback(
@@ -136,6 +178,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         logout,
         refreshProfile,
         updateUnlockState,
+        verifyUnlock,
         recordAttempt,
       }}
     >

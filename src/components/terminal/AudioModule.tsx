@@ -96,6 +96,7 @@ export function AudioModule({
         title="Архив аудиозаписей и допросов"
         subtitle="Закрытый звуковой фонд спецблока. Требуется отдельный ключ доступа."
         badge="АУДИОАРХИВ // СЕКРЕТНО"
+        sectionKey="audio"
         targetKey="AUDIO"
         expectedPasswords={TERMINAL_CONFIG.passwords.audio}
         hintCode={TERMINAL_CONFIG.passwords.audio[0]}

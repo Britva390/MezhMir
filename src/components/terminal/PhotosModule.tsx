@@ -43,6 +43,7 @@ export function PhotosModule({
         title="Фотоархив полевых материалов"
         subtitle="Закрытый фонд фотографий и сканов плёнки с Оленьего острова. Требуется отдельный ключ доступа."
         badge="ФОТОАРХИВ // СЕКРЕТНО"
+        sectionKey="photos"
         targetKey="PHOTOS"
         expectedPasswords={TERMINAL_CONFIG.passwords.photos}
         hintCode={TERMINAL_CONFIG.passwords.photos[0]}
