@@ -28,6 +28,7 @@ import {
   BookOpen,
   Volume2,
   VolumeX,
+  Palette,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -46,12 +47,14 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { PersistedUnlockState } from '../../services/playerAuthService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { tapeSynth } from '../../utils/tapeSynth';
+import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
 import { PeopleModule } from './PeopleModule';
 import { AudioModule } from './AudioModule';
 import { PhotosModule } from './PhotosModule';
 import { DocsModule } from './DocsModule';
 import { GlobalSearchModal, SearchDestination } from './GlobalSearchModal';
 import { PlayerNotesModal } from './PlayerNotesModal';
+import { ThemePickerModal } from './ThemePickerModal';
 
 const ClassificationModule = lazy(() =>
   import('./ClassificationModule').then((m) => ({ default: m.ClassificationModule }))
@@ -142,7 +145,14 @@ export function DesktopOS() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [pdaTheme, setPdaTheme] = useState<PdaThemeId>(() => getSavedPdaTheme());
   const [soundMuted, setSoundMutedState] = useState(() => tapeSynth.isSoundMuted());
+
+  const handleSelectPdaTheme = (next: PdaThemeId) => {
+    applyPdaTheme(next);
+    setPdaTheme(next);
+  };
   const prevPersonalMessageRef = useRef<string | null>(null);
   const lastTabSoundAtRef = useRef(0);
 
@@ -509,6 +519,16 @@ export function DesktopOS() {
             >
               <StickyNote className="h-3.5 w-3.5 text-amber-400" />
               <span className="hidden md:inline">Заметки</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setThemeOpen(true)}
+              title="Выбрать стиль оформления КПК"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 bg-black/40 px-2 py-1 font-mono-tech text-[11px] text-slate-300 transition-colors hover:border-cyan-500/60 hover:text-cyan-300 sm:px-2.5 sm:py-1.5"
+            >
+              <Palette className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden md:inline">Стиль</span>
             </button>
 
             <button
@@ -1275,6 +1295,13 @@ export function DesktopOS() {
       <PlayerNotesModal
         open={notesOpen}
         onClose={() => setNotesOpen(false)}
+      />
+
+      <ThemePickerModal
+        open={themeOpen}
+        currentTheme={pdaTheme}
+        onSelectTheme={handleSelectPdaTheme}
+        onClose={() => setThemeOpen(false)}
       />
     </div>
   );

@@ -16,6 +16,7 @@ body {
   color: #d9e2ec;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 220ms ease, color 220ms ease;
 }
 
 button,
@@ -101,6 +102,24 @@ a {
   animation: pulse-phosphor 2.4s infinite;
 }
 
+@keyframes ny-snowfall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(16px, 50vh, 0);
+  }
+  100% {
+    transform: translate3d(-12px, 102vh, 0);
+  }
+}
+
+.ny-snowflake {
+  animation-name: ny-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
 /* Custom dark scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
@@ -115,4 +134,346 @@ a {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #10b981;
+}
+
+/* ============================================================================
+   PDA DEVICE THEMES ([data-pda-theme])
+   ============================================================================ */
+
+/* 1. НОВОГОДНИЙ (ЗИМНИЙ ОЛЕНИЙ ОСТРОВ) */
+[data-pda-theme="newyear"] body {
+  background-color: #06101d;
+  color: #e0f2fe;
+}
+[data-pda-theme="newyear"] .bg-\[\#06080a\] {
+  background-color: #06101d !important;
+}
+[data-pda-theme="newyear"] .bg-\[\#080c10\]\/95,
+[data-pda-theme="newyear"] .bg-\[\#070a0e\],
+[data-pda-theme="newyear"] .bg-\[\#070b0f\] {
+  background-color: rgba(8, 22, 40, 0.95) !important;
+}
+[data-pda-theme="newyear"] .bg-\[\#0a0f14\],
+[data-pda-theme="newyear"] .bg-\[\#0a1016\],
+[data-pda-theme="newyear"] .bg-\[\#0b1117\],
+[data-pda-theme="newyear"] .bg-\[\#0c1117\],
+[data-pda-theme="newyear"] .bg-\[\#0a1017\] {
+  background-color: #0b192c !important;
+}
+[data-pda-theme="newyear"] .border-slate-800 {
+  border-color: rgba(56, 189, 248, 0.22) !important;
+}
+[data-pda-theme="newyear"] .lab-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
+}
+[data-pda-theme="newyear"] .crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(125, 211, 252, 0.03) 0px,
+    rgba(125, 211, 252, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+[data-pda-theme="newyear"] .lab-panel {
+  background: linear-gradient(180deg, rgba(11, 25, 44, 0.96) 0%, rgba(6, 16, 29, 0.98) 100%);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+/* 2. ЧЁРНЫЙ СТЕЛС (OLED) */
+[data-pda-theme="oled"] body {
+  background-color: #000000;
+  color: #e2e8f0;
+}
+[data-pda-theme="oled"] .bg-\[\#06080a\],
+[data-pda-theme="oled"] .bg-\[\#070a0e\],
+[data-pda-theme="oled"] .bg-\[\#070b0f\] {
+  background-color: #000000 !important;
+}
+[data-pda-theme="oled"] .bg-\[\#080c10\]\/95 {
+  background-color: rgba(0, 0, 0, 0.96) !important;
+}
+[data-pda-theme="oled"] .bg-\[\#0a0f14\],
+[data-pda-theme="oled"] .bg-\[\#0a1016\],
+[data-pda-theme="oled"] .bg-\[\#0b1117\],
+[data-pda-theme="oled"] .bg-\[\#0c1117\],
+[data-pda-theme="oled"] .bg-\[\#0a1017\] {
+  background-color: #050505 !important;
+}
+[data-pda-theme="oled"] .border-slate-800 {
+  border-color: #18181b !important;
+}
+[data-pda-theme="oled"] .lab-grid {
+  opacity: 0.14 !important;
+}
+[data-pda-theme="oled"] .crt-scanlines {
+  opacity: 0.12 !important;
+}
+[data-pda-theme="oled"] .lab-panel {
+  background: #040404;
+  border-color: #1f1f23;
+}
+
+/* 3. ЯНТАРНЫЙ 1986 (РЕТРО ЭЛТ) */
+[data-pda-theme="amber"] body {
+  background-color: #0a0702;
+  color: #fde68a;
+}
+[data-pda-theme="amber"] .bg-\[\#06080a\] {
+  background-color: #0a0702 !important;
+}
+[data-pda-theme="amber"] .bg-\[\#080c10\]\/95,
+[data-pda-theme="amber"] .bg-\[\#070a0e\],
+[data-pda-theme="amber"] .bg-\[\#070b0f\] {
+  background-color: rgba(16, 11, 3, 0.96) !important;
+}
+[data-pda-theme="amber"] .bg-\[\#0a0f14\],
+[data-pda-theme="amber"] .bg-\[\#0a1016\],
+[data-pda-theme="amber"] .bg-\[\#0b1117\],
+[data-pda-theme="amber"] .bg-\[\#0c1117\],
+[data-pda-theme="amber"] .bg-\[\#0a1017\] {
+  background-color: #140e04 !important;
+}
+[data-pda-theme="amber"] .border-slate-800 {
+  border-color: rgba(245, 158, 11, 0.25) !important;
+}
+[data-pda-theme="amber"] .lab-grid {
+  background-image:
+    linear-gradient(to right, rgba(245, 158, 11, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 158, 11, 0.06) 1px, transparent 1px);
+}
+[data-pda-theme="amber"] .crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(245, 158, 11, 0.04) 0px,
+    rgba(245, 158, 11, 0.04) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+[data-pda-theme="amber"] .lab-panel {
+  background: linear-gradient(180deg, rgba(22, 15, 5, 0.96) 0%, rgba(12, 8, 2, 0.98) 100%);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+/* 4. КРАСНЫЙ КОД (КАРАНТИН / ТРЕВОГА) */
+[data-pda-theme="biohazard"] body {
+  background-color: #0d0405;
+  color: #fecaca;
+}
+[data-pda-theme="biohazard"] .bg-\[\#06080a\] {
+  background-color: #0d0405 !important;
+}
+[data-pda-theme="biohazard"] .bg-\[\#080c10\]\/95,
+[data-pda-theme="biohazard"] .bg-\[\#070a0e\],
+[data-pda-theme="biohazard"] .bg-\[\#070b0f\] {
+  background-color: rgba(22, 7, 9, 0.96) !important;
+}
+[data-pda-theme="biohazard"] .bg-\[\#0a0f14\],
+[data-pda-theme="biohazard"] .bg-\[\#0a1016\],
+[data-pda-theme="biohazard"] .bg-\[\#0b1117\],
+[data-pda-theme="biohazard"] .bg-\[\#0c1117\],
+[data-pda-theme="biohazard"] .bg-\[\#0a1017\] {
+  background-color: #17080a !important;
+}
+[data-pda-theme="biohazard"] .border-slate-800 {
+  border-color: rgba(239, 68, 68, 0.28) !important;
+}
+[data-pda-theme="biohazard"] .lab-grid {
+  background-image:
+    linear-gradient(to right, rgba(239, 68, 68, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(239, 68, 68, 0.06) 1px, transparent 1px);
+}
+[data-pda-theme="biohazard"] .crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(239, 68, 68, 0.035) 0px,
+    rgba(239, 68, 68, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+[data-pda-theme="biohazard"] .lab-panel {
+  background: linear-gradient(180deg, rgba(26, 9, 12, 0.96) 0%, rgba(14, 4, 6, 0.98) 100%);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+/* 5. НЕОН-РАДАР (НОЧНОЙ ПАТРУЛЬ) */
+[data-pda-theme="cyber"] body {
+  background-color: #040814;
+  color: #cffafe;
+}
+[data-pda-theme="cyber"] .bg-\[\#06080a\] {
+  background-color: #040814 !important;
+}
+[data-pda-theme="cyber"] .bg-\[\#080c10\]\/95,
+[data-pda-theme="cyber"] .bg-\[\#070a0e\],
+[data-pda-theme="cyber"] .bg-\[\#070b0f\] {
+  background-color: rgba(7, 14, 34, 0.96) !important;
+}
+[data-pda-theme="cyber"] .bg-\[\#0a0f14\],
+[data-pda-theme="cyber"] .bg-\[\#0a1016\],
+[data-pda-theme="cyber"] .bg-\[\#0b1117\],
+[data-pda-theme="cyber"] .bg-\[\#0c1117\],
+[data-pda-theme="cyber"] .bg-\[\#0a1017\] {
+  background-color: #081126 !important;
+}
+[data-pda-theme="cyber"] .border-slate-800 {
+  border-color: rgba(6, 182, 212, 0.28) !important;
+}
+[data-pda-theme="cyber"] .lab-grid {
+  background-image:
+    linear-gradient(to right, rgba(6, 182, 212, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(6, 182, 212, 0.07) 1px, transparent 1px);
+}
+[data-pda-theme="cyber"] .crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(6, 182, 212, 0.03) 0px,
+    rgba(6, 182, 212, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+[data-pda-theme="cyber"] .lab-panel {
+  background: linear-gradient(180deg, rgba(10, 20, 44, 0.96) 0%, rgba(5, 10, 24, 0.98) 100%);
+  border-color: rgba(6, 182, 212, 0.35);
+}
+
+/* 6. БЕЛЫЙ БЛАНК (ПОЛНОСТЬЮ НА БЕЛОМ ФОНЕ) */
+[data-pda-theme="white"] {
+  color-scheme: light;
+}
+[data-pda-theme="white"] body {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+[data-pda-theme="white"] .bg-\[\#06080a\],
+[data-pda-theme="white"] .bg-\[\#070a0e\],
+[data-pda-theme="white"] .bg-\[\#070b0f\] {
+  background-color: #f8fafc !important;
+  color: #0f172a;
+}
+[data-pda-theme="white"] .bg-\[\#080c10\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+[data-pda-theme="white"] .bg-\[\#0a0f14\],
+[data-pda-theme="white"] .bg-\[\#0a1016\],
+[data-pda-theme="white"] .bg-\[\#0b1117\],
+[data-pda-theme="white"] .bg-\[\#0c1117\],
+[data-pda-theme="white"] .bg-\[\#0b1016\],
+[data-pda-theme="white"] .bg-\[\#0a1017\],
+[data-pda-theme="white"] .bg-\[\#090d11\],
+[data-pda-theme="white"] .bg-\[\#05080b\],
+[data-pda-theme="white"] .bg-\[\#0d0a0c\],
+[data-pda-theme="white"] .bg-\[\#0d1117\] {
+  background-color: #ffffff !important;
+  color: #0f172a;
+}
+[data-pda-theme="white"] .bg-black,
+[data-pda-theme="white"] .bg-black\/20,
+[data-pda-theme="white"] .bg-black\/25,
+[data-pda-theme="white"] .bg-black\/30,
+[data-pda-theme="white"] .bg-black\/35,
+[data-pda-theme="white"] .bg-black\/40,
+[data-pda-theme="white"] .bg-black\/45,
+[data-pda-theme="white"] .bg-black\/50,
+[data-pda-theme="white"] .bg-black\/60,
+[data-pda-theme="white"] .bg-black\/65,
+[data-pda-theme="white"] .bg-black\/70 {
+  background-color: #f1f5f9 !important;
+}
+[data-pda-theme="white"] .lab-panel {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08) !important;
+}
+[data-pda-theme="white"] .lab-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+}
+[data-pda-theme="white"] .crt-scanlines {
+  display: none !important;
+}
+[data-pda-theme="white"] .border-slate-800,
+[data-pda-theme="white"] .border-slate-800\/80,
+[data-pda-theme="white"] .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+[data-pda-theme="white"] .text-white {
+  color: #0f172a !important;
+}
+[data-pda-theme="white"] .bg-emerald-600 .text-white,
+[data-pda-theme="white"] .bg-emerald-600,
+[data-pda-theme="white"] .bg-red-600,
+[data-pda-theme="white"] .bg-red-600 .text-white,
+[data-pda-theme="white"] .bg-red-950\/90,
+[data-pda-theme="white"] .bg-red-950\/90 .text-white {
+  color: #ffffff !important;
+}
+[data-pda-theme="white"] .text-slate-100,
+[data-pda-theme="white"] .text-slate-200 {
+  color: #1e293b !important;
+}
+[data-pda-theme="white"] .text-slate-300 {
+  color: #334155 !important;
+}
+[data-pda-theme="white"] .text-slate-400,
+[data-pda-theme="white"] .text-slate-500 {
+  color: #475569 !important;
+}
+[data-pda-theme="white"] .text-emerald-200,
+[data-pda-theme="white"] .text-emerald-300,
+[data-pda-theme="white"] .text-emerald-400 {
+  color: #047857 !important;
+}
+[data-pda-theme="white"] .text-amber-200,
+[data-pda-theme="white"] .text-amber-300,
+[data-pda-theme="white"] .text-amber-400 {
+  color: #b45309 !important;
+}
+[data-pda-theme="white"] .text-cyan-200,
+[data-pda-theme="white"] .text-cyan-300,
+[data-pda-theme="white"] .text-cyan-400 {
+  color: #0e7490 !important;
+}
+[data-pda-theme="white"] .text-red-200,
+[data-pda-theme="white"] .text-red-300,
+[data-pda-theme="white"] .text-red-400 {
+  color: #b91c1c !important;
+}
+[data-pda-theme="white"] .text-purple-300 {
+  color: #6d28d9 !important;
+}
+[data-pda-theme="white"] .bg-amber-950\/30,
+[data-pda-theme="white"] .bg-amber-950\/20,
+[data-pda-theme="white"] .bg-amber-950\/15 {
+  background-color: #fef3c7 !important;
+}
+[data-pda-theme="white"] .bg-red-950\/25,
+[data-pda-theme="white"] .bg-red-950\/30,
+[data-pda-theme="white"] .bg-red-950\/20 {
+  background-color: #fee2e2 !important;
+}
+[data-pda-theme="white"] .bg-cyan-950\/30 {
+  background-color: #cffafe !important;
+}
+[data-pda-theme="white"] input,
+[data-pda-theme="white"] select,
+[data-pda-theme="white"] textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+[data-pda-theme="white"] ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+[data-pda-theme="white"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+[data-pda-theme="white"] ::-webkit-scrollbar-thumb:hover {
+  background: #059669;
 }
