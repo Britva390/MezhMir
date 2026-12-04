@@ -144,6 +144,23 @@ export function DesktopOS() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [soundMuted, setSoundMutedState] = useState(() => tapeSynth.isSoundMuted());
   const prevPersonalMessageRef = useRef<string | null>(null);
+  const lastTabSoundAtRef = useRef(0);
+
+  const switchTab = (next: AppTab) => {
+    lastTabSoundAtRef.current = Date.now();
+    tapeSynth.playTabSwitch();
+    setActiveTab(next);
+  };
+
+  const handleGlobalUiTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const btn = target.closest('button, [role="tab"]') as HTMLButtonElement | null;
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.soundToggle === '1') return;
+    if (Date.now() - lastTabSoundAtRef.current < 90) return;
+    tapeSynth.playClick(740);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -443,7 +460,10 @@ export function DesktopOS() {
   }, [activeTab, navItems]);
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#06080a] text-slate-200">
+    <div
+      onClickCapture={handleGlobalUiTap}
+      className="relative flex min-h-screen flex-col bg-[#06080a] text-slate-200"
+    >
       <div className="lab-grid pointer-events-none fixed inset-0 opacity-45" />
       <div className="crt-scanlines pointer-events-none fixed inset-0 opacity-50" />
 
@@ -493,6 +513,7 @@ export function DesktopOS() {
 
             <button
               type="button"
+              data-sound-toggle="1"
               onClick={toggleSoundMute}
               title={soundMuted ? 'Включить звуки КПК' : 'Отключить звуки КПК'}
               className={`inline-flex cursor-pointer items-center justify-center rounded border p-1.5 transition-colors ${
@@ -583,7 +604,7 @@ export function DesktopOS() {
 
             {isAdmin && (
               <button
-                onClick={() => setActiveTab('admin')}
+                onClick={() => switchTab('admin')}
                 className={`hidden cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono-tech text-xs font-semibold transition-colors lg:inline-flex ${
                   activeTab === 'admin'
                     ? 'border-amber-500 bg-amber-600 text-slate-950'
@@ -614,7 +635,7 @@ export function DesktopOS() {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => switchTab(item.id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tech text-[11px] font-medium transition-all ${
                   active
                     ? item.adminOnly
@@ -675,7 +696,7 @@ export function DesktopOS() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => switchTab(item.id)}
                     className={`flex cursor-pointer items-center justify-between gap-2 rounded border px-3 py-2.5 text-left text-xs font-medium transition-all ${
                       active
                         ? item.adminOnly
@@ -720,7 +741,7 @@ export function DesktopOS() {
               </div>
               {!unlocks.docs ? (
                 <button
-                  onClick={() => setActiveTab('docs')}
+                  onClick={() => switchTab('docs')}
                   className="flex w-full cursor-pointer items-center gap-2 rounded border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-left font-mono-tech text-[11px] text-red-300 transition-colors hover:bg-red-500/20"
                 >
                   <Lock className="h-3 w-3 shrink-0" />
@@ -733,7 +754,7 @@ export function DesktopOS() {
                       key={doc.id}
                       onClick={() => {
                         setSelectedDocId(doc.id);
-                        setActiveTab('docs');
+                        switchTab('docs');
                       }}
                       className="flex w-full cursor-pointer items-center gap-2 truncate rounded px-2 py-1.5 text-left font-mono-tech text-[11px] text-slate-400 transition-colors hover:bg-white/5 hover:text-emerald-300"
                     >
@@ -1146,7 +1167,7 @@ export function DesktopOS() {
                 key={btn.id}
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setActiveTab(btn.id);
+                  switchTab(btn.id);
                 }}
                 className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2 font-mono-tech text-[10px] ${
                   active ? 'text-emerald-400' : 'text-slate-400'
@@ -1200,7 +1221,7 @@ export function DesktopOS() {
                   <button
                     key={item.id}
                     onClick={() => {
-                      setActiveTab(item.id);
+                      switchTab(item.id);
                       setMobileMenuOpen(false);
                     }}
                     className={`flex cursor-pointer items-center justify-between rounded border px-3 py-3 text-left text-xs font-medium ${
