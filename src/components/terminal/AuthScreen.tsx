@@ -18,19 +18,33 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { StagBrandLogo } from './StagBrandLogo';
 
 export function AuthScreen() {
-  const { login, register, siteSettings } = usePlayerAuth();
+  const { login, register, loginWithSteam, steamAuthError, clearSteamAuthError, siteSettings } =
+    usePlayerAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [steamRedirecting, setSteamRedirecting] = useState(false);
 
   const cloudConnected = isSupabaseConfigured();
+
+  const handleSteamLogin = async () => {
+    setError('');
+    clearSteamAuthError();
+    setSteamRedirecting(true);
+    const res = await loginWithSteam();
+    if (res.error) {
+      setError(res.error);
+      setSteamRedirecting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    clearSteamAuthError();
     setSubmitting(true);
     try {
       const res =
@@ -44,6 +58,8 @@ export function AuthScreen() {
       setSubmitting(false);
     }
   };
+
+  const activeError = error || steamAuthError || '';
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#050709] p-4 sm:p-8">
@@ -97,7 +113,41 @@ export function AuthScreen() {
             </div>
           )}
 
-          <div className="mt-5 grid grid-cols-2 gap-2 rounded border border-slate-800 bg-black/50 p-1">
+          {/* Primary Steam OpenID Button */}
+          <div className="mt-5 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => void handleSteamLogin()}
+              disabled={steamRedirecting || !cloudConnected}
+              className="group flex w-full cursor-pointer items-center justify-center gap-3 rounded-md border border-[#66c0f4]/45 bg-gradient-to-r from-[#171a21] via-[#1b2838] to-[#2a475e] px-5 py-3.5 font-mono-tech text-xs font-bold tracking-[0.14em] text-white uppercase shadow-[0_0_24px_rgba(102,192,244,0.18)] transition-all hover:border-[#66c0f4] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 shrink-0 fill-[#66c0f4] transition-transform group-hover:scale-105"
+                aria-hidden="true"
+              >
+                <path d="M12 2a10 10 0 0 0-9.8 8.05l5.3 2.19a2.84 2.84 0 0 1 1.61-.5c.09 0 .18.01.26.02l2.36-3.42v-.05a3.78 3.78 0 1 1 3.78 3.78h-.09l-3.36 2.4c.01.07.01.14.01.21a2.85 2.85 0 0 1-5.64.57L2.64 13.7A10 10 0 1 0 12 2zm-4.55 13.3-1.22-.5a2.14 2.14 0 0 0 4.02.31 2.13 2.13 0 0 0-1.15-2.79l1.26.52a1.57 1.57 0 1 1-1.24 2.88l-.67-.28zm8.06-4.52a2.52 2.52 0 1 0 0-5.04 2.52 2.52 0 0 0 0 5.04zm0-4.19a1.67 1.67 0 1 1 0 3.34 1.67 1.67 0 0 1 0-3.34z" />
+              </svg>
+              <span>
+                {steamRedirecting
+                  ? 'ПЕРЕХОД В STEAM...'
+                  : 'Войти / Регистрация через Steam'}
+              </span>
+            </button>
+            <div className="text-center font-mono-tech text-[10px] text-slate-400">
+              Рекомендуется для игроков DayZ: профиль и SteamID64 привязываются автоматически.
+            </div>
+          </div>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-800" />
+            <span className="font-mono-tech text-[10px] tracking-wider text-slate-500 uppercase">
+              или по логину / паролю
+            </span>
+            <div className="h-px flex-1 bg-slate-800" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 rounded border border-slate-800 bg-black/50 p-1">
             <button
               type="button"
               onClick={() => {
@@ -196,10 +246,10 @@ export function AuthScreen() {
               </div>
             </div>
 
-            {error && (
+            {activeError && (
               <div className="flex items-start gap-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2.5 font-mono-tech text-xs text-red-300">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-                <span>{error}</span>
+                <span>{activeError}</span>
               </div>
             )}
 

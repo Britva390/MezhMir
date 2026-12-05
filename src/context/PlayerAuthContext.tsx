@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AccessBanInfo,
+  consumeSteamAuthCallbackFromUrl,
   createEmptyUnlockState,
   DEFAULT_SITE_SETTINGS,
   fetchMyFailCount,
@@ -25,6 +26,7 @@ import {
   saveMyPlayerNotes,
   saveMyUnlocks,
   SiteSettings,
+  startSteamLogin,
   syncStagTraceDecay,
   UnlockEventType,
   UnlockScope,
@@ -78,10 +80,13 @@ interface PlayerAuthContextValue {
   setAdminPreviewAsPlayer: (val: boolean) => void;
   effectiveIsAdmin: boolean;
   loading: boolean;
+  steamAuthError: string | null;
+  clearSteamAuthError: () => void;
   suspicionToast: SuspicionToast | null;
   dismissSuspicionToast: () => void;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   register: (username: string, password: string) => Promise<{ error?: string }>;
+  loginWithSteam: () => Promise<{ error?: string }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshSiteSettings: () => Promise<void>;
@@ -128,6 +133,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [failCount, setFailCount] = useState(0);
   const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState(false);
+  const [steamAuthError, setSteamAuthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [suspicionToast, setSuspicionToast] = useState<SuspicionToast | null>(null);
   const [passwordOverlay, setPasswordOverlay] = useState<PasswordOverlayState | null>(null);
@@ -156,8 +162,15 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     setSiteSettings(s);
   }, []);
 
+  const clearSteamAuthError = useCallback(() => setSteamAuthError(null), []);
+
   const refreshProfile = useCallback(async () => {
     try {
+      const steamCb = await consumeSteamAuthCallbackFromUrl();
+      if (steamCb.error) {
+        setSteamAuthError(steamCb.error);
+      }
+
       const [res, s] = await Promise.all([
         getCurrentSessionProfile(),
         fetchSiteSettings(),
@@ -270,6 +283,15 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       return {};
     }
     return { error: res.error ?? 'Ошибка регистрации' };
+  }, []);
+
+  const loginWithSteam = useCallback(async () => {
+    setSteamAuthError(null);
+    const res = await startSteamLogin();
+    if (res.error) {
+      setSteamAuthError(res.error);
+    }
+    return res;
   }, []);
 
   const logout = useCallback(async () => {
@@ -669,10 +691,13 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setAdminPreviewAsPlayer,
         effectiveIsAdmin,
         loading,
+        steamAuthError,
+        clearSteamAuthError,
         suspicionToast,
         dismissSuspicionToast,
         login,
         register,
+        loginWithSteam,
         logout,
         refreshProfile,
         refreshSiteSettings,

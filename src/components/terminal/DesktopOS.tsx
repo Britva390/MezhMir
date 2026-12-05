@@ -564,13 +564,26 @@ export function DesktopOS() {
 
             {profile && (
               <div
+                title={
+                  profile.steamId
+                    ? `SteamID64: ${profile.steamId}`
+                    : `Позывной: ${profile.username}`
+                }
                 className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[11px] sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                   isAdmin
                     ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                     : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
                 }`}
               >
-                <UserIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                {profile.steamAvatar ? (
+                  <img
+                    src={profile.steamAvatar}
+                    alt=""
+                    className="h-4 w-4 shrink-0 rounded-sm border border-[#66c0f4]/50 object-cover"
+                  />
+                ) : (
+                  <UserIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                )}
                 <span className="max-w-[82px] truncate sm:max-w-none">{profile.username}</span>
                 {isAdmin && (
                   <span className="rounded bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300">
