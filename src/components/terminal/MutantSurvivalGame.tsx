@@ -336,15 +336,15 @@ function createInitialEngine(): EngineState {
       hp: 100,
       maxHp: 100,
       xp: 0,
-      xpNext: 22,
+      xpNext: 45,
       level: 1,
-      speed: 205,
+      speed: 215,
       damageMult: 1,
       fireRateMult: 1,
       multishot: 1,
       pierce: 0,
       critChance: 0.06,
-      magnetRadius: 95,
+      magnetRadius: 100,
       regen: 0,
       armor: 0,
       invulnTimer: 0,
@@ -594,7 +594,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     if (s.player.xp >= s.player.xpNext) {
       s.player.xp -= s.player.xpNext;
       s.player.level += 1;
-      s.player.xpNext = Math.round(s.player.xpNext * 1.28 + 10);
+      s.player.xpNext = Math.round(s.player.xpNext * 1.42 + 25);
       openStatModal();
       return;
     }
@@ -707,21 +707,24 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
 
         // Выпадение жёлтых сфер опыта
+        // Выпадение жёлтых сфер опыта (замедленный, ценный прогресс)
         const xpVal =
           e.kind === 'boss'
             ? 45
             : e.kind === 'elite'
-              ? 22
+              ? 18
               : e.kind === 'brute'
-                ? 14
-                : 7 + Math.floor(s.wave * 0.6);
+                ? 9 + Math.floor(s.wave * 0.5)
+                : e.kind === 'acid'
+                  ? 5 + Math.floor(s.wave * 0.4)
+                  : 3 + Math.floor(s.wave * 0.3);
         s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
 
-        // Выпадение красных шариков
+        // Выпадение красных шариков — редкое и ценное (с элитных зомби и боссов)
         if (e.kind === 'boss') {
           s.orbs.push({ x: e.x - 16, y: e.y, type: 'red', value: 1, r: 9 });
           s.orbs.push({ x: e.x + 16, y: e.y, type: 'red', value: 1, r: 9 });
-        } else if (e.kind === 'elite' || Math.random() < 0.065) {
+        } else if (e.kind === 'elite' || Math.random() < 0.006) {
           s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
         }
 
@@ -739,43 +742,43 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const s = engineRef.current;
       // Спавн по периметру видимого окна вокруг игрока (внутри границ арены)
       const angle = Math.random() * Math.PI * 2;
-      const dist = 420 + Math.random() * 140;
+      const dist = 390 + Math.random() * 140;
       const sx = Math.max(30, Math.min(WORLD_W - 30, s.player.x + Math.cos(angle) * dist));
       const sy = Math.max(30, Math.min(WORLD_H - 30, s.player.y + Math.sin(angle) * dist));
 
-      const waveScale = 1 + (s.wave - 1) * 0.28;
-      const speedScale = 1 + Math.min(1.2, (s.wave - 1) * 0.055);
+      const waveScale = 1 + (s.wave - 1) * 0.25;
+      const speedScale = 1 + Math.min(1.1, (s.wave - 1) * 0.048);
 
       let r = 13;
-      let hp = 26 * waveScale;
+      let hp = 24 * waveScale;
       let speed = 72 * speedScale;
-      let damage = 9 + s.wave * 1.4;
+      let damage = 5 + s.wave * 1.05;
 
       if (kind === 'runner') {
-        r = 11;
-        hp = 18 * waveScale;
-        speed = 118 * speedScale;
-        damage = 10 + s.wave * 1.5;
+        r = 11.5;
+        hp = 17 * waveScale;
+        speed = 114 * speedScale;
+        damage = 6 + s.wave * 1.15;
       } else if (kind === 'brute') {
         r = 21;
-        hp = 92 * waveScale;
+        hp = 85 * waveScale;
         speed = 50 * speedScale;
-        damage = 18 + s.wave * 2.1;
+        damage = 11 + s.wave * 1.6;
       } else if (kind === 'acid') {
         r = 14;
-        hp = 34 * waveScale;
+        hp = 32 * waveScale;
         speed = 66 * speedScale;
-        damage = 12 + s.wave * 1.7;
+        damage = 8 + s.wave * 1.3;
       } else if (kind === 'elite') {
         r = 19;
-        hp = 115 * waveScale;
+        hp = 130 * waveScale;
         speed = 86 * speedScale;
-        damage = 16 + s.wave * 2;
+        damage = 12 + s.wave * 1.7;
       } else if (kind === 'boss') {
         r = 34;
-        hp = 560 * waveScale;
+        hp = 620 * waveScale;
         speed = 62 * speedScale;
-        damage = 28 + s.wave * 2.8;
+        damage = 22 + s.wave * 2.4;
       }
 
       s.enemies.push({
@@ -792,7 +795,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         burnDps: 0,
         slowTimer: 0,
         hitFlash: 0,
-        shootCd: 2.2,
+        shootCd: 2.4,
       });
     };
 
@@ -800,6 +803,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const s = engineRef.current;
       const p = s.player;
       s.elapsedSec += dt;
+
+      // Стартовая волна сразу чтобы не бегать по пустой карте
+      if (s.elapsedSec < 0.1 && s.enemies.length === 0) {
+        for (let k = 0; k < 12; k += 1) {
+          spawnMutant(k % 4 === 0 ? 'runner' : 'walker');
+        }
+      }
 
       // Wave progression
       s.waveTimer -= dt;
@@ -818,22 +828,22 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         tapeSynth.playTabSwitch();
       }
 
-      // Boss every 5 waves + Red elites
+      // Boss every 5 waves + Rare Red Elites (1 на волнах 2-4, до 3 на высоких)
       if (s.wave % 5 === 0 && s.bossSpawnedForWave < s.wave) {
         s.bossSpawnedForWave = s.wave;
         spawnMutant('boss');
       }
-      const targetElites = s.wave >= 2 ? Math.min(4, 1 + Math.floor(s.wave / 3)) : 0;
-      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.25) {
+      const targetElites = s.wave >= 2 ? Math.min(3, 1 + Math.floor((s.wave - 2) / 3)) : 0;
+      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.1) {
         s.elitesSpawnedForWave += 1;
         spawnMutant('elite');
       }
 
-      // Continuous wave spawning (exponentially grows!)
+      // Плотная орда мутантов (в ~2.5 раза больше и быстрее спавн!)
       s.spawnTimer -= dt;
-      const maxEnemiesOnMap = Math.min(180, 22 + s.wave * 11);
+      const maxEnemiesOnMap = Math.min(340, 48 + s.wave * 24);
       if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
-        const batch = Math.min(6, 1 + Math.floor(s.wave / 2));
+        const batch = Math.min(10, 3 + Math.floor(s.wave * 0.9));
         for (let i = 0; i < batch; i += 1) {
           const roll = Math.random();
           let kind: MutantKind = 'walker';
@@ -842,7 +852,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           else if (s.wave >= 2 && roll < 0.58) kind = 'runner';
           spawnMutant(kind);
         }
-        s.spawnTimer = Math.max(0.24, 1.15 - s.wave * 0.065);
+        s.spawnTimer = Math.max(0.12, 0.52 - s.wave * 0.042);
       }
 
       // Player Movement (Keyboard + Touch Stick)
@@ -1359,7 +1369,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (p.xp >= p.xpNext) {
             p.xp -= p.xpNext;
             p.level += 1;
-            p.xpNext = Math.round(p.xpNext * 1.28 + 10);
+            p.xpNext = Math.round(p.xpNext * 1.42 + 25);
             openStatModal();
             return;
           }
@@ -1471,58 +1481,156 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.globalAlpha = 1;
       }
 
-      // Orbs (Yellow XP & Red Mutagens)
+      // Orbs (Yellow XP crystals & Red Mutagen capsules)
       for (const orb of s.orbs) {
         if (orb.type === 'red') {
+          const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
+          ctx.save();
+          ctx.translate(orb.x, orb.y);
+          ctx.scale(pulse, pulse);
           ctx.fillStyle = '#ef4444';
           ctx.shadowColor = '#ef4444';
-          ctx.shadowBlur = 14;
+          ctx.shadowBlur = 16;
           ctx.beginPath();
-          ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+          ctx.arc(0, 0, orb.r, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowBlur = 0;
-          ctx.strokeStyle = '#fecaca';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#fee2e2';
+          ctx.lineWidth = 1.6;
           ctx.stroke();
+          // Внутреннее ядро мутагена
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(0, 0, orb.r * 0.36, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else {
+          ctx.save();
+          ctx.translate(orb.x, orb.y);
+          ctx.rotate(Math.PI / 4);
           ctx.fillStyle = '#facc15';
           ctx.shadowColor = '#facc15';
           ctx.shadowBlur = 6;
-          ctx.beginPath();
-          ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
-          ctx.fill();
+          const sz = orb.r * 1.15;
+          ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
           ctx.shadowBlur = 0;
+          ctx.restore();
         }
       }
 
-      // Enemies
+      // Enemies (2D Zombies & Mutants facing player with animated claws & bodies)
       for (const e of s.enemies) {
+        const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
+        const walkWobble = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 14 : 8) + e.id) * 0.14;
+        const armReach = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 12 : 6) + e.id) * 2.2;
+        const sc = e.r / 13;
+
         if (e.kind === 'elite' || e.kind === 'boss') {
           ctx.strokeStyle = e.kind === 'boss' ? '#facc15' : '#ef4444';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(e.x, e.y, e.r + 5, 0, Math.PI * 2);
+          ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        let fill = '#22c55e';
-        if (e.kind === 'runner') fill = '#fb923c';
-        else if (e.kind === 'brute') fill = '#a855f7';
-        else if (e.kind === 'acid') fill = '#84cc16';
-        else if (e.kind === 'elite') fill = '#ef4444';
-        else if (e.kind === 'boss') fill = '#b91c1c';
+        let skin = '#4ade80';
+        let clothes = '#166534';
+        let eyeColor = '#fef08a';
 
-        if (e.hitFlash > 0) fill = '#ffffff';
-        else if (e.slowTimer > 0) fill = '#38bdf8';
+        if (e.kind === 'runner') {
+          skin = '#fb923c';
+          clothes = '#9a3412';
+          eyeColor = '#ef4444';
+        } else if (e.kind === 'brute') {
+          skin = '#a855f7';
+          clothes = '#4c1d95';
+          eyeColor = '#f472b6';
+        } else if (e.kind === 'acid') {
+          skin = '#a3e635';
+          clothes = '#3f6212';
+          eyeColor = '#ecfccb';
+        } else if (e.kind === 'elite') {
+          skin = '#ef4444';
+          clothes = '#7f1d1d';
+          eyeColor = '#ffffff';
+        } else if (e.kind === 'boss') {
+          skin = '#dc2626';
+          clothes = '#450a0a';
+          eyeColor = '#facc15';
+        }
 
-        ctx.fillStyle = fill;
+        if (e.hitFlash > 0) {
+          skin = '#ffffff';
+          clothes = '#e2e8f0';
+        } else if (e.slowTimer > 0) {
+          skin = '#38bdf8';
+          clothes = '#0369a1';
+        }
+
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(angToPlayer + walkWobble);
+
+        // Вытянутые вперёд руки-когти зомби
+        ctx.fillStyle = skin;
+        ctx.fillRect(3 * sc, -10.5 * sc + armReach * 0.4, (13 + armReach) * sc, 4 * sc);
+        ctx.fillRect(3 * sc, 6.5 * sc - armReach * 0.4, (13 - armReach) * sc, 4 * sc);
+        // Когти на руках
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#1e293b';
+        ctx.fillRect((15 + armReach) * sc, -10 * sc + armReach * 0.4, 3 * sc, 3 * sc);
+        ctx.fillRect((15 - armReach) * sc, 7 * sc - armReach * 0.4, 3 * sc, 3 * sc);
+
+        // Плечи / туловище зомби
+        ctx.fillStyle = clothes;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.ellipse(-1 * sc, 0, 7.5 * sc, 11.5 * sc, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Спец-детали (пузыри у кислотника, шипы у брута/босса, рога у элитки)
+        if (e.kind === 'acid') {
+          ctx.fillStyle = '#bef264';
+          ctx.beginPath();
+          ctx.arc(-4 * sc, -5 * sc, 3.8 * sc, 0, Math.PI * 2);
+          ctx.arc(-5 * sc, 4 * sc, 3.2 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.kind === 'brute' || e.kind === 'boss') {
+          ctx.fillStyle = e.kind === 'boss' ? '#facc15' : '#d8b4fe';
+          ctx.beginPath();
+          ctx.arc(-2 * sc, -9 * sc, 3 * sc, 0, Math.PI * 2);
+          ctx.arc(-2 * sc, 9 * sc, 3 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Голова зомби
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(2.5 * sc, 0, 6.8 * sc, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Светящиеся глаза (смотрят на игрока)
+        ctx.fillStyle = eyeColor;
+        ctx.beginPath();
+        ctx.arc(6.5 * sc, -2.4 * sc, 1.5 * sc, 0, Math.PI * 2);
+        ctx.arc(6.5 * sc, 2.4 * sc, 1.5 * sc, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.kind === 'boss') {
+          ctx.beginPath();
+          ctx.arc(4.8 * sc, -4.3 * sc, 1.2 * sc, 0, Math.PI * 2);
+          ctx.arc(4.8 * sc, 4.3 * sc, 1.2 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
 
         if (e.burnTimer > 0) {
           ctx.strokeStyle = '#f97316';
           ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r + 2, 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -1530,9 +1638,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss')) {
           const bw = e.r * 2;
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(e.x - bw / 2, e.y - e.r - 8, bw, 4);
+          ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw, 4);
           ctx.fillStyle = e.kind === 'elite' || e.kind === 'boss' ? '#ef4444' : '#34d399';
-          ctx.fillRect(e.x - bw / 2, e.y - e.r - 8, bw * (e.hp / e.maxHp), 4);
+          ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw * (e.hp / e.maxHp), 4);
         }
       }
 
@@ -1544,21 +1652,30 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fill();
       }
 
-      // Drones & Ball Lightnings & Orbital Blades
+      // Drones (Quadcopters S.T.A.G.), Ball Lightnings & Saw Blades
       const dronesLvl = s.redPowers.drones;
       if (dronesLvl > 0) {
         const count = Math.min(4, dronesLvl);
         for (let d = 0; d < count; d += 1) {
           const ang = s.elapsedSec * 1.9 + (d * Math.PI * 2) / count;
-          const dx = p.x + Math.cos(ang) * 48;
-          const dy = p.y + Math.sin(ang) * 48;
-          ctx.fillStyle = '#22d3ee';
+          const dx = p.x + Math.cos(ang) * 52;
+          const dy = p.y + Math.sin(ang) * 52;
+          ctx.save();
+          ctx.translate(dx, dy);
+          ctx.rotate(s.elapsedSec * 6);
+          ctx.strokeStyle = '#67e8f9';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(dx, dy, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#cffafe';
-          ctx.lineWidth = 1.5;
+          ctx.moveTo(-7, -7);
+          ctx.lineTo(7, 7);
+          ctx.moveTo(7, -7);
+          ctx.lineTo(-7, 7);
           ctx.stroke();
+          ctx.fillStyle = '#0891b2';
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
 
@@ -1586,28 +1703,85 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const ang = s.elapsedSec * (3.2 + bladesLvl * 0.4) + (i * Math.PI * 2) / count;
           const bx = p.x + Math.cos(ang) * 64;
           const by = p.y + Math.sin(ang) * 64;
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(s.elapsedSec * 14);
           ctx.strokeStyle = '#f8fafc';
-          ctx.lineWidth = 3;
+          ctx.fillStyle = '#94a3b8';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(bx, by, 8, 0, Math.PI * 2);
+          for (let t = 0; t < 8; t += 1) {
+            const ta = (t * Math.PI * 2) / 8;
+            const rOuter = t % 2 === 0 ? 10 : 6;
+            if (t === 0) ctx.moveTo(Math.cos(ta) * rOuter, Math.sin(ta) * rOuter);
+            else ctx.lineTo(Math.cos(ta) * rOuter, Math.sin(ta) * rOuter);
+          }
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
+          ctx.restore();
         }
       }
 
-      // Player
+      // Player (2D Human S.T.A.G. Operative with legs, vest, helmet, NVG visor & rifle)
+      const isMoving =
+        keysRef.current.has('KeyW') ||
+        keysRef.current.has('KeyA') ||
+        keysRef.current.has('KeyS') ||
+        keysRef.current.has('KeyD') ||
+        keysRef.current.has('ArrowUp') ||
+        keysRef.current.has('ArrowDown') ||
+        keysRef.current.has('ArrowLeft') ||
+        keysRef.current.has('ArrowRight') ||
+        touchStickRef.current.active;
+      const legStride = isMoving ? Math.sin(s.elapsedSec * 14) * 5 : 0;
+
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.aimAngle);
+
+      // Шагающие ноги (ботинки)
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-5 + legStride, -8.5, 8, 4.5);
+      ctx.fillRect(-5 - legStride, 4, 8, 4.5);
+
+      // Тактический рюкзак за спиной
+      ctx.fillStyle = '#064e3b';
+      ctx.fillRect(-13, -7, 6, 14);
+
+      // Бронежилет и плечи
+      ctx.fillStyle = p.invulnTimer > 0 ? '#ef4444' : '#059669';
+      ctx.beginPath();
+      ctx.ellipse(-1, 0, 8.5, 11.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#a7f3d0';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Руки, держащие винтовку
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(2, -9.5, 10, 4);
+      ctx.fillRect(4, 5.5, 11, 4);
+
+      // Штурмовая винтовка S.T.A.G.
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(3, -1.5, 18, 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(16, -0.8, 9, 2.4);
+
+      // Голова в шлеме
       ctx.fillStyle = p.invulnTimer > 0 ? '#fca5a5' : '#10b981';
       ctx.beginPath();
-      ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#ecfdf5';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
-      // Weapon barrel
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(6, -3, 14, 6);
+
+      // Тактический зелёный визор ПНВ
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillRect(4.5, -4.2, 3.2, 8.4);
+
       ctx.restore();
 
       // Lightning Bolts
