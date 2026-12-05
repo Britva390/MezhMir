@@ -217,7 +217,103 @@ type RedPowerId =
   | 'blades'
   | 'acid_flask'
   | 'ricochet'
-  | 'shockwave';
+  | 'shockwave'
+  | 'poison_needles'
+  | 'gravity_well'
+  | 'meteor'
+  | 'turret_pod'
+  | 'shadow_clone'
+  | 'blood_spikes';
+
+type FusionId =
+  | 'cold_flame'
+  | 'thunder_storm'
+  | 'death_vortex'
+  | 'plague_reactor'
+  | 'blood_baron'
+  | 'swarm_hive'
+  | 'cosmic_collapse'
+  | 'carpet_bombing';
+
+interface FusionDef {
+  id: FusionId;
+  requires: [RedPowerId, RedPowerId];
+  icon: string;
+  name: string;
+  color: string;
+  desc: string;
+}
+
+const MUTATION_FUSIONS: FusionDef[] = [
+  {
+    id: 'cold_flame',
+    requires: ['fire', 'frost'],
+    icon: '❄️🔥',
+    name: 'Холодное пламя',
+    color: '#38bdf8',
+    desc: 'Наносит двойной урон (Огонь + Лёд): пули поджигают И замораживают врагов, а вокруг бьёт ледяно-огненная вспышка!',
+  },
+  {
+    id: 'thunder_storm',
+    requires: ['thor', 'ball_lightning'],
+    icon: '⛈️',
+    name: 'Грозовой шторм',
+    color: '#facc15',
+    desc: 'Непрерывный шквал молний с неба + усиленные плазменные шары, бьющие цепными разрядами по всей орде!',
+  },
+  {
+    id: 'death_vortex',
+    requires: ['blades', 'ricochet'],
+    icon: '🌪️',
+    name: 'Вихрь смерти',
+    color: '#34d399',
+    desc: 'Ускоренные пилы на орбите + постоянные залпы кровавых рикошетящих дисков сквозь толпу!',
+  },
+  {
+    id: 'plague_reactor',
+    requires: ['acid_flask', 'poison_needles'],
+    icon: '☣️',
+    name: 'Чумной реактор',
+    color: '#a3e635',
+    desc: 'Гигантские кислотные лужи + веера ядовитых игл на 360°, отравляющие всё живое!',
+  },
+  {
+    id: 'blood_baron',
+    requires: ['vampirism', 'blood_spikes'],
+    icon: '🧛',
+    name: 'Кровавый барон',
+    color: '#ef4444',
+    desc: 'Мощнейший вампиризм + широкая кровавая аура + залпы костяных шипов во все стороны!',
+  },
+  {
+    id: 'swarm_hive',
+    requires: ['drones', 'shadow_clone'],
+    icon: '🤖',
+    name: 'Рой «Элеонора»',
+    color: '#22d3ee',
+    desc: 'Эскадрилья боевых дронов (усиленный хил!) + 2 стреляющих голографических клона S.T.A.G.!',
+  },
+  {
+    id: 'cosmic_collapse',
+    requires: ['gravity_well', 'meteor'],
+    icon: '🌌',
+    name: 'Коллапс Вселенной',
+    color: '#c084fc',
+    desc: 'Чёрная дыра стягивает мутантов в центр, а сверху в них сразу обрушивается метеоритный дождь!',
+  },
+  {
+    id: 'carpet_bombing',
+    requires: ['shockwave', 'turret_pod'],
+    icon: '🚀',
+    name: 'Ковровый артобстрел',
+    color: '#fb923c',
+    desc: 'Мощная шок-волна раскидывает врагов и запускает залп из 6 разрывных самонаводящихся ракет!',
+  },
+];
+
+type RedChoiceItem =
+  | { kind: 'power'; def: RedPowerDef }
+  | { kind: 'fusion'; def: FusionDef; isUpgrade: boolean };
 
 interface StatUpgradeDef {
   id: StatUpgradeId;
@@ -352,6 +448,66 @@ const RED_POWERS: RedPowerDef[] = [
         ? 'Периодическая ударная волна отбрасывает мутантов от игрока.'
         : `Сильнее отброс, шире радиус и меньше перезарядка (Ур. ${l + 1}/5).`,
   },
+  {
+    id: 'poison_needles',
+    icon: '🪡',
+    name: 'Отравленные иглы',
+    color: '#a3e635',
+    descByLevel: (l) =>
+      l === 0
+        ? 'Выстреливает кольцо ядовитых игл, пробивающих и отравляющих толпу.'
+        : `Больше игл в кольце и сильнее урон яда (Ур. ${l + 1}/5).`,
+  },
+  {
+    id: 'gravity_well',
+    icon: '🕳️',
+    name: 'Грави-воронка',
+    color: '#8b5cf6',
+    descByLevel: (l) =>
+      l === 0
+        ? 'Создаёт чёрную дыру, которая стягивает мутантов в точку и давит гравитацией.'
+        : `Шире радиус притяжения и выше давление (Ур. ${l + 1}/5).`,
+  },
+  {
+    id: 'meteor',
+    icon: '☄️',
+    name: 'Метеорный дождь',
+    color: '#f97316',
+    descByLevel: (l) =>
+      l === 0
+        ? 'С неба падают раскалённые метеоры на скопления мутантов!'
+        : `Больше метеоров за залп и шире кратер взрыва (Ур. ${l + 1}/5).`,
+  },
+  {
+    id: 'turret_pod',
+    icon: '🚀',
+    name: 'Карманный миномёт',
+    color: '#fb923c',
+    descByLevel: (l) =>
+      l === 0
+        ? 'Выпускает самонаводящиеся разрывные мини-ракеты по врагам.'
+        : `Больше ракет в залпе и сильнее разрывная волна (Ур. ${l + 1}/5).`,
+  },
+  {
+    id: 'shadow_clone',
+    icon: '👥',
+    name: 'Голограмма-клон',
+    color: '#60a5fa',
+    descByLevel: (l) =>
+      l === 0
+        ? 'Создаёт боевого двойника S.T.A.G., который стреляет по мутантам вместе с вами.'
+        : `Клон стреляет быстрее и больнее (Ур. ${l + 1}/5).`,
+  },
+  {
+    id: 'blood_spikes',
+    icon: '🦴',
+    name: 'Костяные шипы',
+    color: '#f87171',
+    descByLevel: (l) =>
+      l === 0
+        ? 'Периодически выпускает острые костяные шипы во все стороны.'
+        : `Больше шипов, выше пробитие и урон (Ур. ${l + 1}/5).`,
+  },
 ];
 
 const WORLD_W = 1600;
@@ -462,9 +618,30 @@ interface Projectile {
   isEnemy?: boolean;
   isFire?: boolean;
   isFrost?: boolean;
+  isColdFlame?: boolean;
+  isPoison?: boolean;
+  isHomingRocket?: boolean;
   isDisc?: boolean;
   isBaibakShot?: boolean;
   isTankShell?: boolean;
+}
+
+interface GravityWell {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  dps: number;
+}
+
+interface MeteorStrike {
+  x: number;
+  y: number;
+  timer: number;
+  maxTimer: number;
+  r: number;
+  dmg: number;
 }
 
 interface Orb {
@@ -728,6 +905,7 @@ interface EngineState {
   } | null;
   statLvls: Record<StatUpgradeId, number>;
   redPowers: Record<RedPowerId, number>;
+  fusions: Record<FusionId, number>;
   wave: number;
   waveTimer: number;
   score: number;
@@ -747,6 +925,14 @@ interface EngineState {
   discCd: number;
   shockCd: number;
   vampAuraCd: number;
+  needleCd: number;
+  gravCd: number;
+  meteorCd: number;
+  rocketCd: number;
+  cloneCd: number;
+  spikeCd: number;
+  gravWells: GravityWell[];
+  meteors: MeteorStrike[];
   shakeTimer: number;
   shakeMag: number;
   nextEnemyId: number;
@@ -899,6 +1085,22 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
       acid_flask: 0,
       ricochet: 0,
       shockwave: 0,
+      poison_needles: 0,
+      gravity_well: 0,
+      meteor: 0,
+      turret_pod: 0,
+      shadow_clone: 0,
+      blood_spikes: 0,
+    },
+    fusions: {
+      cold_flame: 0,
+      thunder_storm: 0,
+      death_vortex: 0,
+      plague_reactor: 0,
+      blood_baron: 0,
+      swarm_hive: 0,
+      cosmic_collapse: 0,
+      carpet_bombing: 0,
     },
     wave: 1,
     waveTimer: WAVE_DURATION_SEC,
@@ -919,6 +1121,14 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
     discCd: 2.0,
     shockCd: 5.5,
     vampAuraCd: 0.7,
+    needleCd: 2.0,
+    gravCd: 4.5,
+    meteorCd: 3.4,
+    rocketCd: 2.4,
+    cloneCd: 0.4,
+    spikeCd: 2.2,
+    gravWells: [],
+    meteors: [],
     shakeTimer: 0,
     shakeMag: 0,
     nextEnemyId: 1,
@@ -960,6 +1170,7 @@ interface HudSnapshot {
   evacuated: boolean;
   extraStats: EngineState['extraStats'];
   redPowers: Record<RedPowerId, number>;
+  fusions: Record<FusionId, number>;
   statLvls: Record<StatUpgradeId, number>;
   bossHp: { name: string; hp: number; maxHp: number; isBaibak?: boolean } | null;
   baibakAlly: { active: boolean; timeLeft: number } | null;
@@ -969,15 +1180,16 @@ interface HudSnapshot {
 
 function getWeaponSynergy(
   weaponId: WeaponId,
-  redPowers: Record<RedPowerId, number>
+  redPowers: Record<RedPowerId, number>,
+  fusions?: Record<FusionId, number>
 ): { id: string; name: string; color: string } | null {
-  if (weaponId === 'pkm' && redPowers.fire > 0) {
+  if (weaponId === 'pkm' && (redPowers.fire > 0 || (fusions?.cold_flame ?? 0) > 0)) {
     return { id: 'gorinych', name: '🔥 ЗМЕЙ ГОРЫНЫЧ', color: '#fb923c' };
   }
-  if (weaponId === 'saiga' && redPowers.ricochet > 0) {
+  if (weaponId === 'saiga' && (redPowers.ricochet > 0 || (fusions?.death_vortex ?? 0) > 0)) {
     return { id: 'shrapnel', name: '🌪️ ШРАПНЕЛЬ-МЯСОРУБКА', color: '#34d399' };
   }
-  if (weaponId === 'vss' && redPowers.thor > 0) {
+  if (weaponId === 'vss' && (redPowers.thor > 0 || (fusions?.thunder_storm ?? 0) > 0)) {
     return { id: 'railgun', name: '⚡ РЕЛЬСОТРОН S.T.A.G.', color: '#38bdf8' };
   }
   return null;
@@ -1004,7 +1216,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   autoAimRef.current = autoAim;
 
   const [statChoices, setStatChoices] = useState<StatUpgradeDef[]>([]);
-  const [redChoices, setRedChoices] = useState<RedPowerDef[]>([]);
+  const [redChoices, setRedChoices] = useState<RedChoiceItem[]>([]);
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const s = engineRef.current;
     return {
@@ -1022,12 +1234,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ultCd: Math.ceil(s.ultCd),
       ultMaxCd: s.ultMaxCd,
       berserkActive: s.berserkTimer > 0,
-      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers)?.name ?? null,
+      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions)?.name ?? null,
       maxCombo: s.maxCombo,
       killedBy: s.killedBy,
       evacuated: s.evacuated,
       extraStats: { ...s.extraStats },
       redPowers: { ...s.redPowers },
+      fusions: { ...s.fusions },
       statLvls: { ...s.statLvls },
       bossHp: null,
       baibakAlly: null,
@@ -1115,12 +1328,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ultCd: Math.ceil(s.ultCd),
       ultMaxCd: s.ultMaxCd,
       berserkActive: s.berserkTimer > 0,
-      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers)?.name ?? null,
+      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions)?.name ?? null,
       maxCombo: s.maxCombo,
       killedBy: s.killedBy,
       evacuated: s.evacuated,
       extraStats: { ...s.extraStats },
       redPowers: { ...s.redPowers },
+      fusions: { ...s.fusions },
       statLvls: { ...s.statLvls },
       bossHp: boss
         ? {
@@ -1164,19 +1378,59 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
   const openRedModal = useCallback(() => {
     const s = engineRef.current;
-    const activeIds = (Object.keys(s.redPowers) as RedPowerId[]).filter(
+    const activeBaseCount = (Object.keys(s.redPowers) as RedPowerId[]).filter(
       (k) => s.redPowers[k] > 0
-    );
-    const hasMaxSlots = activeIds.length >= MAX_RED_SLOTS;
+    ).length;
+    const activeFusionCount = (Object.keys(s.fusions) as FusionId[]).filter(
+      (k) => s.fusions[k] > 0
+    ).length;
+    const hasMaxSlots = activeBaseCount + activeFusionCount >= MAX_RED_SLOTS;
 
-    const available = RED_POWERS.filter((p) => {
+    // 1. Новые Сверхмутации (синтез двух уже взятых базовых мутаций)
+    const readyNewFusions: RedChoiceItem[] = MUTATION_FUSIONS.filter(
+      (f) =>
+        s.fusions[f.id] === 0 &&
+        s.redPowers[f.requires[0]] > 0 &&
+        s.redPowers[f.requires[1]] > 0
+    ).map((f) => ({ kind: 'fusion', def: f, isUpgrade: false }));
+
+    // 2. Прокачка уже собранных Сверхмутаций до Ур. 5
+    const upgradableFusions: RedChoiceItem[] = MUTATION_FUSIONS.filter(
+      (f) => s.fusions[f.id] > 0 && s.fusions[f.id] < 5
+    ).map((f) => ({ kind: 'fusion', def: f, isUpgrade: true }));
+
+    // 3. Обычные базовые красные мутации (нельзя брать базовую, если её Сверхмутация уже собрана)
+    const blockedByFusion = new Set<RedPowerId>();
+    for (const f of MUTATION_FUSIONS) {
+      if (s.fusions[f.id] > 0) {
+        blockedByFusion.add(f.requires[0]);
+        blockedByFusion.add(f.requires[1]);
+      }
+    }
+
+    const normalPowers: RedChoiceItem[] = RED_POWERS.filter((p) => {
+      if (blockedByFusion.has(p.id)) return false;
       const cur = s.redPowers[p.id] ?? 0;
       if (cur >= 5) return false;
       if (hasMaxSlots && cur === 0) return false;
       return true;
-    }).sort(() => Math.random() - 0.5);
+    })
+      .sort(() => Math.random() - 0.5)
+      .map((def) => ({ kind: 'power', def }));
 
-    if (available.length === 0) {
+    // Формируем 3 карточки выбора: если доступен синтез — гарантируем его 1-м или 2-м слотом,
+    // а остальные слоты заполняем обычными прокачками, чтобы игрок ВЫБИРАЛ: качать как есть или объединить!
+    const picked: RedChoiceItem[] = [];
+    if (readyNewFusions.length > 0) {
+      picked.push(readyNewFusions[Math.floor(Math.random() * readyNewFusions.length)]);
+    }
+    const restPool = [...upgradableFusions, ...normalPowers].sort(() => Math.random() - 0.5);
+    for (const item of restPool) {
+      if (picked.length >= 3) break;
+      picked.push(item);
+    }
+
+    if (picked.length === 0) {
       s.player.hp = Math.min(s.player.maxHp, s.player.hp + 35);
       s.score += 450;
       s.texts.push({
@@ -1189,7 +1443,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       });
       return;
     }
-    setRedChoices(available.slice(0, 3));
+    setRedChoices(picked);
     setGamePhase('red_orb');
     tapeSynth.playAlertBeep();
   }, []);
@@ -1509,10 +1763,39 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     setGamePhase('playing');
   };
 
-  const applyRedChoice = (id: RedPowerId) => {
+  const applyRedChoice = (choice: RedChoiceItem) => {
     const s = engineRef.current;
-    s.redPowers[id] = Math.min(5, (s.redPowers[id] ?? 0) + 1);
-    tapeSynth.playClick(960);
+    if (choice.kind === 'power') {
+      const id = choice.def.id;
+      s.redPowers[id] = Math.min(5, (s.redPowers[id] ?? 0) + 1);
+      tapeSynth.playClick(960);
+    } else {
+      const f = choice.def;
+      if (choice.isUpgrade) {
+        s.fusions[f.id] = Math.min(5, (s.fusions[f.id] ?? 1) + 1);
+      } else {
+        const lvlA = s.redPowers[f.requires[0]] ?? 1;
+        const lvlB = s.redPowers[f.requires[1]] ?? 1;
+        s.redPowers[f.requires[0]] = 0;
+        s.redPowers[f.requires[1]] = 0;
+        s.fusions[f.id] = Math.min(5, Math.max(1, Math.round((lvlA + lvlB) * 0.65)));
+        s.banner = {
+          title: `🧬 СИНТЕЗ СВЕРХМУТАЦИИ: ${f.icon} ${f.name.toUpperCase()}!`,
+          subtitle: `${f.desc} (+1 свободный слот под новые мутации!)`,
+          tone: 'baibak',
+          life: 4.5,
+        };
+        s.texts.push({
+          x: s.player.x,
+          y: s.player.y - 38,
+          vy: -16,
+          text: `🧬 ${f.icon} ${f.name}!`,
+          color: f.color,
+          life: 2.0,
+        });
+      }
+      tapeSynth.playTabSwitch();
+    }
     syncHud();
     setGamePhase('playing');
   };
@@ -1683,11 +1966,22 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                     : 30;
         s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
 
-        // Нерфнутый вампиризм: шанс срабатывания 18% + 6%/ур, лечит 1..2.6 HP
-        const vampLvl = s.redPowers.vampirism;
-        if (vampLvl > 0 && Math.random() < 0.16 + vampLvl * 0.06) {
+        // Вампиризм (усиливается Сверхмутацией «Кровавый барон»)
+        const vampLvl = Math.max(s.redPowers.vampirism, s.fusions.blood_baron * 2);
+        if (vampLvl > 0 && Math.random() < Math.min(0.65, 0.16 + vampLvl * 0.06)) {
           const heal = 1 + vampLvl * 0.45;
           s.player.hp = Math.min(s.player.maxHp, s.player.hp + heal);
+        }
+
+        // Чумной реактор: враги при смерти оставляют кислотное облако чумы
+        if (s.fusions.plague_reactor > 0 && s.pools.length < 22 && Math.random() < 0.28) {
+          s.pools.push({
+            x: e.x,
+            y: e.y,
+            r: 36 + s.fusions.plague_reactor * 6,
+            life: 2.2,
+            dps: (18 + s.fusions.plague_reactor * 7) * s.player.damageMult,
+          });
         }
 
         // О-12 «Носитель» оставляет короткое ядовитое облако спор
@@ -3574,6 +3868,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const totalSpread = weap.pellets > 1 ? weap.spread : 0.14 * Math.max(0, totalShots - 1);
           const fireLvl = s.redPowers.fire;
           const frostLvl = s.redPowers.frost;
+          const coldFlameLvl = s.fusions.cold_flame;
           const berserkDmg = s.berserkTimer > 0 ? 1.8 : 1;
 
           for (let i = 0; i < totalShots; i += 1) {
@@ -3585,7 +3880,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             const ang = p.aimAngle + baseOffset + jitter;
             const isCrit = Math.random() < p.critChance + weap.critBonus;
             const synDmg = syn ? 1.45 : 1;
-            const dmg = weap.baseDmg * p.damageMult * berserkDmg * synDmg * (isCrit ? 2.2 : 1);
+            const coldFlameMult = coldFlameLvl > 0 ? 1.45 + coldFlameLvl * 0.14 : 1;
+            const dmg =
+              weap.baseDmg * p.damageMult * berserkDmg * synDmg * coldFlameMult * (isCrit ? 2.2 : 1);
             const speedMult = syn?.id === 'railgun' ? 1.65 : 1;
 
             s.projectiles.push({
@@ -3593,7 +3890,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               y: p.y + Math.sin(ang) * 18,
               vx: Math.cos(ang) * weap.bulletSpeed * speedMult,
               vy: Math.sin(ang) * weap.bulletSpeed * speedMult,
-              r: syn?.id === 'railgun' ? 6 : weap.id === 'vss' ? 5 : weap.id === 'saiga' ? 3.5 : 4.2,
+              r:
+                syn?.id === 'railgun'
+                  ? 6
+                  : coldFlameLvl > 0
+                    ? 5.2
+                    : weap.id === 'vss'
+                      ? 5
+                      : weap.id === 'saiga'
+                        ? 3.5
+                        : 4.2,
               damage: dmg,
               pierce:
                 p.pierce +
@@ -3603,69 +3909,79 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               knockback: weap.knockback,
               hitIds: new Set<number>(),
               color:
-                syn?.color ??
-                (fireLvl > 0
-                  ? '#fb923c'
-                  : frostLvl > 0
+                coldFlameLvl > 0
+                  ? i % 2 === 0
                     ? '#38bdf8'
-                    : isCrit || s.berserkTimer > 0
-                      ? '#facc15'
-                      : weap.color),
+                    : '#fb923c'
+                  : syn?.color ??
+                    (fireLvl > 0
+                      ? '#fb923c'
+                      : frostLvl > 0
+                        ? '#38bdf8'
+                        : isCrit || s.berserkTimer > 0
+                          ? '#facc15'
+                          : weap.color),
               life: weap.id === 'saiga' && syn?.id !== 'shrapnel' ? 0.58 : 1.35,
-              isFire: fireLvl > 0 || syn?.id === 'gorinych',
-              isFrost: frostLvl > 0,
+              isFire: fireLvl > 0 || coldFlameLvl > 0 || syn?.id === 'gorinych',
+              isFrost: frostLvl > 0 || coldFlameLvl > 0,
+              isColdFlame: coldFlameLvl > 0,
             });
           }
           tapeSynth.playClick(weap.id === 'saiga' ? 340 : weap.id === 'pkm' ? 520 : 680);
         }
       }
 
-      // === RED POWER 3: МОЛОТ ТОРА ===
-      const thorLvl = s.redPowers.thor;
+      // === RED POWER 3 + ГРОЗОВОЙ ШТОРМ: МОЛОТ ТОРА ===
+      const stormLvl = s.fusions.thunder_storm;
+      const thorLvl = Math.max(s.redPowers.thor, stormLvl > 0 ? stormLvl + 2 : 0);
       if (thorLvl > 0) {
         s.thorCd -= dt;
         if (s.thorCd <= 0 && s.enemies.length > 0) {
-          s.thorCd = Math.max(1.8, 3.8 - thorLvl * 0.36);
-          const target = s.enemies[Math.floor(Math.random() * Math.min(12, s.enemies.length))];
-          const strikeR = 66 + thorLvl * 15;
-          const dmg = (48 + thorLvl * 26) * p.damageMult;
-          s.shakeTimer = 0.14;
-          s.shakeMag = 3.5;
-          s.bolts.push({
-            points: [
-              { x: target.x + (Math.random() - 0.5) * 40, y: target.y - 240 },
-              { x: target.x + (Math.random() - 0.5) * 26, y: target.y - 120 },
-              { x: target.x, y: target.y },
-            ],
-            color: '#facc15',
-            life: 0.35,
-            width: 4.5,
-          });
-          s.rings.push({
-            x: target.x,
-            y: target.y,
-            r: 10,
-            maxR: strikeR,
-            color: '#facc15',
-            life: 0.38,
-            maxLife: 0.38,
-          });
-          for (const e of s.enemies) {
-            if (Math.hypot(e.x - target.x, e.y - target.y) <= strikeR + e.r) {
-              damageEnemy(e, dmg, true, '#facc15');
+          s.thorCd = stormLvl > 0 ? Math.max(0.7, 1.5 - stormLvl * 0.16) : Math.max(1.8, 3.8 - thorLvl * 0.36);
+          const strikes = stormLvl > 0 ? 2 : 1;
+          for (let st = 0; st < strikes; st += 1) {
+            const target = s.enemies[Math.floor(Math.random() * Math.min(18, s.enemies.length))];
+            const strikeR = 66 + thorLvl * 15;
+            const dmg = (48 + thorLvl * 26) * (stormLvl > 0 ? 1.35 : 1) * p.damageMult;
+            s.shakeTimer = 0.14;
+            s.shakeMag = 3.5;
+            s.bolts.push({
+              points: [
+                { x: target.x + (Math.random() - 0.5) * 40, y: target.y - 240 },
+                { x: target.x + (Math.random() - 0.5) * 26, y: target.y - 120 },
+                { x: target.x, y: target.y },
+              ],
+              color: stormLvl > 0 ? '#fde047' : '#facc15',
+              life: 0.35,
+              width: stormLvl > 0 ? 5.5 : 4.5,
+            });
+            s.rings.push({
+              x: target.x,
+              y: target.y,
+              r: 10,
+              maxR: strikeR,
+              color: '#facc15',
+              life: 0.38,
+              maxLife: 0.38,
+            });
+            for (const e of s.enemies) {
+              if (Math.hypot(e.x - target.x, e.y - target.y) <= strikeR + e.r) {
+                damageEnemy(e, dmg, true, '#facc15');
+              }
             }
+            spawnParticles(target.x, target.y, '#facc15', 14, 160);
           }
-          spawnParticles(target.x, target.y, '#facc15', 14, 160);
         }
       }
 
-      // === RED POWER 2: КРИО-ЗАМОРОЗКА ===
-      const frostLvl = s.redPowers.frost;
+      // === RED POWER 2 + ХОЛОДНОЕ ПЛАМЯ: КРИО-ЗАМОРОЗКА / ЛЕДЯНО-ОГНЕННАЯ ВСПЫШКА ===
+      const coldFlameLvl = s.fusions.cold_flame;
+      const frostLvl = Math.max(s.redPowers.frost, coldFlameLvl > 0 ? coldFlameLvl + 2 : 0);
       if (frostLvl > 0) {
         s.frostNovaCd -= dt;
         if (s.frostNovaCd <= 0) {
-          s.frostNovaCd = Math.max(3.0, 5.4 - frostLvl * 0.4);
-          const novaR = 110 + frostLvl * 20;
+          s.frostNovaCd = coldFlameLvl > 0 ? Math.max(1.8, 3.0 - coldFlameLvl * 0.22) : Math.max(3.0, 5.4 - frostLvl * 0.4);
+          const novaR = 110 + frostLvl * 22;
           s.rings.push({
             x: p.x,
             y: p.y,
@@ -3675,22 +3991,41 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             life: 0.45,
             maxLife: 0.45,
           });
+          if (coldFlameLvl > 0) {
+            s.rings.push({
+              x: p.x,
+              y: p.y,
+              r: 10,
+              maxR: novaR * 0.85,
+              color: '#fb923c',
+              life: 0.38,
+              maxLife: 0.38,
+            });
+          }
           for (const e of s.enemies) {
             if (Math.hypot(e.x - p.x, e.y - p.y) <= novaR) {
               e.slowTimer = Math.max(e.slowTimer, 1.8 + frostLvl * 0.4);
-              damageEnemy(e, (10 + frostLvl * 6) * p.damageMult, false, '#38bdf8');
+              if (coldFlameLvl > 0) {
+                e.burnTimer = Math.max(e.burnTimer, 3.2);
+                e.burnDps = (22 + coldFlameLvl * 11) * p.damageMult;
+                // Двойной урон Холодного пламени (Огонь + Лёд)!
+                damageEnemy(e, (24 + coldFlameLvl * 14) * p.damageMult, true, '#38bdf8');
+                damageEnemy(e, (24 + coldFlameLvl * 14) * p.damageMult, true, '#fb923c');
+              } else {
+                damageEnemy(e, (10 + frostLvl * 6) * p.damageMult, false, '#38bdf8');
+              }
             }
           }
         }
       }
 
-      // === RED POWER 4: ШАРОВАЯ МОЛНИЯ ===
-      const ballLvl = s.redPowers.ball_lightning;
+      // === RED POWER 4 + ГРОЗОВОЙ ШТОРМ: ШАРОВАЯ МОЛНИЯ ===
+      const ballLvl = Math.max(s.redPowers.ball_lightning, stormLvl > 0 ? stormLvl + 2 : 0);
       if (ballLvl > 0) {
         s.ballCd -= dt;
         if (s.ballCd <= 0 && s.enemies.length > 0) {
-          s.ballCd = Math.max(0.85, 1.75 - ballLvl * 0.16);
-          const orbsCount = Math.min(3, 1 + Math.floor(ballLvl / 2));
+          s.ballCd = stormLvl > 0 ? Math.max(0.55, 1.0 - stormLvl * 0.09) : Math.max(0.85, 1.75 - ballLvl * 0.16);
+          const orbsCount = stormLvl > 0 ? Math.min(4, 2 + Math.floor(stormLvl / 2)) : Math.min(3, 1 + Math.floor(ballLvl / 2));
           for (let b = 0; b < orbsCount; b += 1) {
             const ang = s.elapsedSec * 2.2 + (b * Math.PI * 2) / orbsCount;
             const bx = p.x + Math.cos(ang) * 78;
@@ -3718,13 +4053,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // === RED POWER 6: БОЕВЫЕ ДРОНЫ S.T.A.G. (АТАКА + СТАКАЮЩИЙСЯ ХИЛ) ===
-      const dronesLvl = s.redPowers.drones;
+      // === RED POWER 6 + РОЙ «ЭЛЕОНОРА»: БОЕВЫЕ ДРОНЫ S.T.A.G. (АТАКА + СТАКАЮЩИЙСЯ ХИЛ) ===
+      const swarmLvl = s.fusions.swarm_hive;
+      const dronesLvl = Math.max(s.redPowers.drones, swarmLvl > 0 ? swarmLvl + 2 : 0);
       if (s.droneHealFx > 0) s.droneHealFx = Math.max(0, s.droneHealFx - dt);
       if (dronesLvl > 0) {
         const count = Math.min(4, dronesLvl);
         // Медленное лечение от каждого активного дрона (стакается: 0.8 / 1.6 / 2.4 / 3.2 / 4.0 HP/с)
-        const healRate = count * 0.8 * (dronesLvl >= 5 ? 1.25 : 1);
+        const healRate = count * 0.8 * (dronesLvl >= 5 ? 1.25 : 1) * (swarmLvl > 0 ? 1.35 : 1);
         if (p.hp < p.maxHp) {
           const gained = Math.min(p.maxHp - p.hp, healRate * dt);
           p.hp += gained;
@@ -3784,81 +4120,94 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // === RED POWER 7: ОРБИТАЛЬНЫЕ КЛИНКИ ===
-      const bladesLvl = s.redPowers.blades;
+      // === RED POWER 7 + ВИХРЬ СМЕРТИ: ОРБИТАЛЬНЫЕ КЛИНКИ ===
+      const vortexLvl = s.fusions.death_vortex;
+      const bladesLvl = Math.max(s.redPowers.blades, vortexLvl > 0 ? vortexLvl + 2 : 0);
       if (bladesLvl > 0) {
-        const bladeCount = 1 + bladesLvl;
-        const orbitR = 62;
+        const bladeCount = 1 + bladesLvl + (vortexLvl > 0 ? 2 : 0);
+        const orbitR = vortexLvl > 0 ? 74 : 62;
         for (let i = 0; i < bladeCount; i += 1) {
-          const ang = s.elapsedSec * (3.1 + bladesLvl * 0.35) + (i * Math.PI * 2) / bladeCount;
+          const ang =
+            s.elapsedSec * ((3.1 + bladesLvl * 0.35) * (vortexLvl > 0 ? 1.55 : 1)) +
+            (i * Math.PI * 2) / bladeCount;
           const bx = p.x + Math.cos(ang) * orbitR;
           const by = p.y + Math.sin(ang) * orbitR;
           for (const e of s.enemies) {
-            if (Math.hypot(e.x - bx, e.y - by) <= 15 + e.r) {
-              damageEnemy(e, (16 + bladesLvl * 7) * p.damageMult * dt * 2.2, false, '#e2e8f0');
+            if (Math.hypot(e.x - bx, e.y - by) <= 16 + e.r) {
+              damageEnemy(
+                e,
+                (16 + bladesLvl * 7) * (vortexLvl > 0 ? 1.45 : 1) * p.damageMult * dt * 2.2,
+                false,
+                vortexLvl > 0 ? '#34d399' : '#e2e8f0'
+              );
             }
           }
         }
       }
 
-      // === RED POWER 8: КИСЛОТНАЯ ГРАНАТА ===
-      const acidLvl = s.redPowers.acid_flask;
+      // === RED POWER 8 + ЧУМНОЙ РЕАКТОР: КИСЛОТНАЯ ГРАНАТА ===
+      const plagueLvl = s.fusions.plague_reactor;
+      const acidLvl = Math.max(s.redPowers.acid_flask, plagueLvl > 0 ? plagueLvl + 2 : 0);
       if (acidLvl > 0) {
         s.acidCd -= dt;
         if (s.acidCd <= 0 && s.enemies.length > 0) {
-          s.acidCd = Math.max(1.8, 3.8 - acidLvl * 0.35);
-          const throws = acidLvl >= 4 ? 2 : 1;
+          s.acidCd = plagueLvl > 0 ? Math.max(1.2, 2.4 - plagueLvl * 0.25) : Math.max(1.8, 3.8 - acidLvl * 0.35);
+          const throws = acidLvl >= 4 || plagueLvl > 0 ? 2 : 1;
           for (let t = 0; t < throws; t += 1) {
             const target = s.enemies[Math.floor(Math.random() * s.enemies.length)];
             s.pools.push({
               x: target.x,
               y: target.y,
-              r: 44 + acidLvl * 9,
-              life: 4.0,
-              dps: (17 + acidLvl * 8) * p.damageMult,
+              r: (44 + acidLvl * 9) * (plagueLvl > 0 ? 1.25 : 1),
+              life: 4.2,
+              dps: (17 + acidLvl * 8) * (plagueLvl > 0 ? 1.45 : 1) * p.damageMult,
             });
           }
         }
       }
 
-      // === RED POWER 9: ПЛАЗМЕННЫЙ РИКОШЕТ ===
-      const ricoLvl = s.redPowers.ricochet;
+      // === RED POWER 9 + ВИХРЬ СМЕРТИ: ПЛАЗМЕННЫЙ РИКОШЕТ ===
+      const ricoLvl = Math.max(s.redPowers.ricochet, vortexLvl > 0 ? vortexLvl + 2 : 0);
       if (ricoLvl > 0) {
         s.discCd -= dt;
         if (s.discCd <= 0 && nearestEnemy) {
-          s.discCd = Math.max(0.95, 2.1 - ricoLvl * 0.2);
-          const ang = Math.atan2(nearestEnemy.y - p.y, nearestEnemy.x - p.x);
-          s.projectiles.push({
-            x: p.x,
-            y: p.y,
-            vx: Math.cos(ang) * 440,
-            vy: Math.sin(ang) * 440,
-            r: 7,
-            damage: (22 + ricoLvl * 7) * p.damageMult,
-            pierce: 0,
-            ricochetLeft: 2 + ricoLvl,
-            knockback: 4,
-            hitIds: new Set<number>(),
-            color: '#34d399',
-            life: 2.3,
-            isDisc: true,
-          });
+          s.discCd = vortexLvl > 0 ? Math.max(0.55, 1.1 - vortexLvl * 0.1) : Math.max(0.95, 2.1 - ricoLvl * 0.2);
+          const discs = vortexLvl > 0 ? 2 : 1;
+          for (let di = 0; di < discs; di += 1) {
+            const ang = Math.atan2(nearestEnemy.y - p.y, nearestEnemy.x - p.x) + (di === 1 ? 0.35 : 0);
+            s.projectiles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(ang) * (vortexLvl > 0 ? 520 : 440),
+              vy: Math.sin(ang) * (vortexLvl > 0 ? 520 : 440),
+              r: vortexLvl > 0 ? 8.5 : 7,
+              damage: (22 + ricoLvl * 7) * (vortexLvl > 0 ? 1.45 : 1) * p.damageMult,
+              pierce: 0,
+              ricochetLeft: 2 + ricoLvl + (vortexLvl > 0 ? 3 : 0),
+              knockback: 4,
+              hitIds: new Set<number>(),
+              color: vortexLvl > 0 ? '#f43f5e' : '#34d399',
+              life: 2.3,
+              isDisc: true,
+            });
+          }
         }
       }
 
-      // === RED POWER 10: ШОК-ИМПУЛЬС ===
-      const shockLvl = s.redPowers.shockwave;
+      // === RED POWER 10 + КОВРОВЫЙ АРТОБСТРЕЛ: ШОК-ИМПУЛЬС ===
+      const carpetLvl = s.fusions.carpet_bombing;
+      const shockLvl = Math.max(s.redPowers.shockwave, carpetLvl > 0 ? carpetLvl + 2 : 0);
       if (shockLvl > 0) {
         s.shockCd -= dt;
         if (s.shockCd <= 0) {
-          s.shockCd = Math.max(3.6, 6.2 - shockLvl * 0.45);
-          const maxR = 115 + shockLvl * 20;
+          s.shockCd = carpetLvl > 0 ? Math.max(2.2, 4.0 - carpetLvl * 0.3) : Math.max(3.6, 6.2 - shockLvl * 0.45);
+          const maxR = (115 + shockLvl * 20) * (carpetLvl > 0 ? 1.25 : 1);
           s.rings.push({
             x: p.x,
             y: p.y,
             r: 14,
             maxR,
-            color: '#fb7185',
+            color: carpetLvl > 0 ? '#fb923c' : '#fb7185',
             life: 0.42,
             maxLife: 0.42,
           });
@@ -3874,17 +4223,231 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // === RED POWER 5 (Ур 2+): ВАМПИРСКАЯ АУРА (урон без лишнего хила) ===
-      const vampLvl = s.redPowers.vampirism;
-      if (vampLvl >= 2) {
+      // === RED POWER 5 + КРОВАВЫЙ БАРОН: ВАМПИРСКАЯ АУРА ===
+      const baronLvl = s.fusions.blood_baron;
+      const vampLvl = Math.max(s.redPowers.vampirism, baronLvl > 0 ? baronLvl + 2 : 0);
+      if (vampLvl >= 2 || baronLvl > 0) {
         s.vampAuraCd -= dt;
         if (s.vampAuraCd <= 0) {
-          s.vampAuraCd = 0.65;
-          const auraR = 70 + vampLvl * 10;
+          s.vampAuraCd = baronLvl > 0 ? 0.42 : 0.65;
+          const auraR = (70 + vampLvl * 10) * (baronLvl > 0 ? 1.35 : 1);
           for (const e of s.enemies) {
             if (Math.hypot(e.x - p.x, e.y - p.y) <= auraR) {
-              damageEnemy(e, (7 + vampLvl * 3.5) * p.damageMult, false, '#ef4444');
+              damageEnemy(
+                e,
+                (7 + vampLvl * 3.5) * (baronLvl > 0 ? 1.6 : 1) * p.damageMult,
+                false,
+                '#ef4444'
+              );
             }
+          }
+        }
+      }
+
+      // === RED POWER 11 + ЧУМНОЙ РЕАКТОР: ОТРАВЛЕННЫЕ ИГЛЫ ===
+      const needlesLvl = Math.max(s.redPowers.poison_needles, plagueLvl > 0 ? plagueLvl + 2 : 0);
+      if (needlesLvl > 0) {
+        s.needleCd -= dt;
+        if (s.needleCd <= 0 && s.enemies.length > 0) {
+          s.needleCd = plagueLvl > 0 ? Math.max(0.9, 1.6 - plagueLvl * 0.14) : Math.max(1.3, 2.5 - needlesLvl * 0.22);
+          const count = 6 + needlesLvl * 2 + (plagueLvl > 0 ? 4 : 0);
+          for (let ni = 0; ni < count; ni += 1) {
+            const ang = (ni * Math.PI * 2) / count + s.elapsedSec * 0.5;
+            s.projectiles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(ang) * 480,
+              vy: Math.sin(ang) * 480,
+              r: 3.4,
+              damage: (16 + needlesLvl * 6) * (plagueLvl > 0 ? 1.4 : 1) * p.damageMult,
+              pierce: 2,
+              ricochetLeft: 0,
+              knockback: 2,
+              hitIds: new Set<number>(),
+              color: '#a3e635',
+              life: 0.85,
+              isPoison: true,
+            });
+          }
+        }
+      }
+
+      // === RED POWER 12 + КОЛЛАПС ВСЕЛЕННОЙ: ГРАВИ-ВОРОНКА ===
+      const collapseLvl = s.fusions.cosmic_collapse;
+      const gravLvl = Math.max(s.redPowers.gravity_well, collapseLvl > 0 ? collapseLvl + 2 : 0);
+      if (gravLvl > 0) {
+        s.gravCd -= dt;
+        if (s.gravCd <= 0 && s.enemies.length > 0) {
+          s.gravCd = collapseLvl > 0 ? Math.max(2.6, 4.2 - collapseLvl * 0.28) : Math.max(3.6, 6.0 - gravLvl * 0.4);
+          const target = s.enemies[Math.floor(Math.random() * Math.min(14, s.enemies.length))];
+          const wellR = (130 + gravLvl * 18) * (collapseLvl > 0 ? 1.25 : 1);
+          s.gravWells.push({
+            x: target.x,
+            y: target.y,
+            r: wellR,
+            life: 2.8,
+            maxLife: 2.8,
+            dps: (24 + gravLvl * 10) * (collapseLvl > 0 ? 1.5 : 1) * p.damageMult,
+          });
+          if (collapseLvl > 0) {
+            for (let m = 0; m < 2; m += 1) {
+              s.meteors.push({
+                x: target.x + (Math.random() - 0.5) * 45,
+                y: target.y + (Math.random() - 0.5) * 45,
+                timer: 0.45 + m * 0.25,
+                maxTimer: 0.45 + m * 0.25,
+                r: 120,
+                dmg: (180 + collapseLvl * 60) * p.damageMult,
+              });
+            }
+          }
+        }
+      }
+      for (let i = s.gravWells.length - 1; i >= 0; i -= 1) {
+        const gw = s.gravWells[i];
+        gw.life -= dt;
+        if (gw.life <= 0) {
+          s.gravWells.splice(i, 1);
+          continue;
+        }
+        for (const e of s.enemies) {
+          if (e.hp <= 0) continue;
+          const dx = gw.x - e.x;
+          const dy = gw.y - e.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist <= gw.r) {
+            if (e.kind !== 'boss') {
+              e.x += (dx / dist) * 165 * dt;
+              e.y += (dy / dist) * 165 * dt;
+            }
+            e.hp -= gw.dps * dt;
+            if (e.hp <= 0) damageEnemy(e, 1, false, '#c084fc', { x: gw.x, y: gw.y, force: 0.8 });
+          }
+        }
+      }
+
+      // === RED POWER 13 + КОЛЛАПС ВСЕЛЕННОЙ: МЕТЕОРНЫЙ ДОЖДЬ ===
+      const meteorLvl = Math.max(s.redPowers.meteor, collapseLvl > 0 ? collapseLvl + 2 : 0);
+      if (meteorLvl > 0) {
+        s.meteorCd -= dt;
+        if (s.meteorCd <= 0 && s.enemies.length > 0) {
+          s.meteorCd = collapseLvl > 0 ? Math.max(1.5, 2.8 - collapseLvl * 0.25) : Math.max(2.1, 3.8 - meteorLvl * 0.3);
+          const count = Math.min(4, 1 + Math.floor(meteorLvl / 2) + (collapseLvl > 0 ? 1 : 0));
+          for (let m = 0; m < count; m += 1) {
+            const target = s.enemies[Math.floor(Math.random() * s.enemies.length)];
+            s.meteors.push({
+              x: target.x + (Math.random() - 0.5) * 40,
+              y: target.y + (Math.random() - 0.5) * 40,
+              timer: 0.55,
+              maxTimer: 0.55,
+              r: 82 + meteorLvl * 12,
+              dmg: (110 + meteorLvl * 42) * p.damageMult,
+            });
+          }
+        }
+      }
+      for (let i = s.meteors.length - 1; i >= 0; i -= 1) {
+        const mt = s.meteors[i];
+        mt.timer -= dt;
+        if (mt.timer <= 0) {
+          s.meteors.splice(i, 1);
+          s.explosions.push({ x: mt.x, y: mt.y, r: mt.r, life: 0.36, maxLife: 0.36 });
+          s.rings.push({ x: mt.x, y: mt.y, r: 12, maxR: mt.r, color: '#f97316', life: 0.32, maxLife: 0.32 });
+          spawnParticles(mt.x, mt.y, '#f97316', 14, 210);
+          s.shakeTimer = Math.max(s.shakeTimer, 0.14);
+          s.shakeMag = Math.max(s.shakeMag, 4);
+          for (const e of s.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - mt.x, e.y - mt.y) <= mt.r + e.r) {
+              damageEnemy(e, mt.dmg, true, '#f97316', { x: mt.x, y: mt.y, force: 1.5 });
+              e.burnTimer = Math.max(e.burnTimer, 2.0);
+              e.burnDps = 18 * p.damageMult;
+            }
+          }
+        }
+      }
+
+      // === RED POWER 14 + КОВРОВЫЙ АРТОБСТРЕЛ: КАРМАННЫЙ МИНОМЁТ ===
+      const rocketLvl = Math.max(s.redPowers.turret_pod, carpetLvl > 0 ? carpetLvl + 2 : 0);
+      if (rocketLvl > 0) {
+        s.rocketCd -= dt;
+        if (s.rocketCd <= 0 && s.enemies.length > 0) {
+          s.rocketCd = carpetLvl > 0 ? Math.max(1.1, 2.2 - carpetLvl * 0.2) : Math.max(1.6, 3.0 - rocketLvl * 0.25);
+          const count = carpetLvl > 0 ? 5 + Math.min(3, carpetLvl) : 1 + Math.floor(rocketLvl / 2);
+          for (let ri = 0; ri < count; ri += 1) {
+            const target = s.enemies[Math.floor(Math.random() * Math.min(20, s.enemies.length))];
+            const ang = Math.atan2(target.y - p.y, target.x - p.x) + (Math.random() - 0.5) * 0.6;
+            s.projectiles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(ang) * 360,
+              vy: Math.sin(ang) * 360,
+              r: 5.5,
+              damage: (75 + rocketLvl * 28) * (carpetLvl > 0 ? 1.35 : 1) * p.damageMult,
+              pierce: 0,
+              ricochetLeft: 0,
+              knockback: 14,
+              hitIds: new Set<number>(),
+              color: '#fb923c',
+              life: 1.8,
+              isHomingRocket: true,
+            });
+          }
+        }
+      }
+
+      // === RED POWER 15 + РОЙ «ЭЛЕОНОРА»: ГОЛОГРАММА-КЛОН ===
+      const cloneLvl = Math.max(s.redPowers.shadow_clone, swarmLvl > 0 ? swarmLvl + 2 : 0);
+      if (cloneLvl > 0) {
+        s.cloneCd -= dt;
+        if (s.cloneCd <= 0 && nearestEnemy) {
+          s.cloneCd = Math.max(0.18, 0.48 - cloneLvl * 0.05);
+          const cloneCount = swarmLvl > 0 ? 2 : 1;
+          for (let ci = 0; ci < cloneCount; ci += 1) {
+            const sideAng = s.elapsedSec * 1.4 + (ci === 0 ? 0 : Math.PI);
+            const cx = p.x + Math.cos(sideAng) * 38;
+            const cy = p.y + Math.sin(sideAng) * 38;
+            const shootAng = Math.atan2(nearestEnemy.y - cy, nearestEnemy.x - cx);
+            s.projectiles.push({
+              x: cx,
+              y: cy,
+              vx: Math.cos(shootAng) * 580,
+              vy: Math.sin(shootAng) * 580,
+              r: 4,
+              damage: (18 + cloneLvl * 7) * p.damageMult,
+              pierce: 1,
+              ricochetLeft: 0,
+              knockback: 5,
+              hitIds: new Set<number>(),
+              color: '#60a5fa',
+              life: 0.95,
+            });
+          }
+        }
+      }
+
+      // === RED POWER 16 + КРОВАВЫЙ БАРОН: КОСТЯНЫЕ ШИПЫ ===
+      const spikeLvl = Math.max(s.redPowers.blood_spikes, baronLvl > 0 ? baronLvl + 2 : 0);
+      if (spikeLvl > 0) {
+        s.spikeCd -= dt;
+        if (spikeLvl > 0 && s.spikeCd <= 0 && s.enemies.length > 0) {
+          s.spikeCd = baronLvl > 0 ? Math.max(0.95, 1.7 - baronLvl * 0.14) : Math.max(1.3, 2.5 - spikeLvl * 0.22);
+          const count = 8 + spikeLvl * 2 + (baronLvl > 0 ? 4 : 0);
+          for (let si = 0; si < count; si += 1) {
+            const ang = (si * Math.PI * 2) / count + s.elapsedSec;
+            s.projectiles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(ang) * 440,
+              vy: Math.sin(ang) * 440,
+              r: 4.5,
+              damage: (22 + spikeLvl * 8) * (baronLvl > 0 ? 1.45 : 1) * p.damageMult,
+              pierce: 2,
+              ricochetLeft: 0,
+              knockback: 8,
+              hitIds: new Set<number>(),
+              color: '#f87171',
+              life: 0.85,
+            });
           }
         }
       }
@@ -4104,6 +4667,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // Projectiles
       for (let i = s.projectiles.length - 1; i >= 0; i -= 1) {
         const proj = s.projectiles[i];
+        if (proj.isHomingRocket && s.enemies.length > 0) {
+          let bestT: Enemy | null = null;
+          let bestD = 360;
+          for (const cand of s.enemies) {
+            if (cand.hp <= 0) continue;
+            const d = Math.hypot(cand.x - proj.x, cand.y - proj.y);
+            if (d < bestD) {
+              bestD = d;
+              bestT = cand;
+            }
+          }
+          if (bestT) {
+            const wantAng = Math.atan2(bestT.y - proj.y, bestT.x - proj.x);
+            const curAng = Math.atan2(proj.vy, proj.vx);
+            let diff = wantAng - curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const nextAng = curAng + Math.max(-5.5 * dt, Math.min(5.5 * dt, diff));
+            const spd = Math.hypot(proj.vx, proj.vy) || 360;
+            proj.vx = Math.cos(nextAng) * spd;
+            proj.vy = Math.sin(nextAng) * spd;
+          }
+        }
         proj.x += proj.vx * dt;
         proj.y += proj.vy * dt;
         proj.life -= dt;
@@ -4280,8 +4866,36 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               e.y += (proj.vy / spd) * proj.knockback * kbScale;
             }
 
+            if (proj.isHomingRocket) {
+              const blastR = 88;
+              s.explosions.push({ x: proj.x, y: proj.y, r: blastR, life: 0.28, maxLife: 0.28 });
+              s.rings.push({ x: proj.x, y: proj.y, r: 10, maxR: blastR, color: '#fb923c', life: 0.25, maxLife: 0.25 });
+              spawnParticles(proj.x, proj.y, '#fb923c', 10, 180);
+              for (const t of s.enemies) {
+                if (t.hp > 0 && Math.hypot(t.x - proj.x, t.y - proj.y) <= blastR + t.r) {
+                  damageEnemy(t, proj.damage, true, '#fb923c', { x: proj.x, y: proj.y, force: 1.4 });
+                }
+              }
+              s.projectiles.splice(i, 1);
+              removed = true;
+              break;
+            }
+
+            if (proj.isColdFlame) {
+              // Холодное пламя наносит оба стихийных тика урона (Огонь + Лёд)!
+              const cf = s.fusions.cold_flame;
+              const bonusElem = (10 + cf * 7) * p.damageMult;
+              damageEnemy(e, bonusElem, false, '#38bdf8');
+              damageEnemy(e, bonusElem, false, '#fb923c');
+            }
+
+            if (proj.isPoison) {
+              e.burnTimer = Math.max(e.burnTimer, 2.5);
+              e.burnDps = Math.max(e.burnDps, (14 + s.redPowers.poison_needles * 6) * p.damageMult);
+            }
+
             if (proj.isFire) {
-              const fLvl = s.redPowers.fire;
+              const fLvl = Math.max(s.redPowers.fire, s.fusions.cold_flame * 2);
               e.burnTimer = 2.6;
               e.burnDps = (8 + fLvl * 6.5) * p.damageMult;
               if (fLvl >= 2) {
@@ -4304,7 +4918,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             }
 
             if (proj.isFrost) {
-              e.slowTimer = Math.max(e.slowTimer, 1.4 + s.redPowers.frost * 0.35);
+              const frLvl = Math.max(s.redPowers.frost, s.fusions.cold_flame * 2);
+              e.slowTimer = Math.max(e.slowTimer, 1.4 + frLvl * 0.35);
             }
 
             if (proj.isBaibakShot) {
@@ -4945,6 +5560,60 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // Gravity Wells (чёрные дыры)
+      for (const gw of s.gravWells) {
+        const alpha = Math.min(1, gw.life / 0.5);
+        ctx.save();
+        ctx.translate(gw.x, gw.y);
+        ctx.globalAlpha = alpha;
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, gw.r);
+        grad.addColorStop(0, 'rgba(15, 23, 42, 0.96)');
+        grad.addColorStop(0.28, 'rgba(139, 92, 246, 0.45)');
+        grad.addColorStop(0.7, 'rgba(168, 85, 247, 0.16)');
+        grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, gw.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(s.elapsedSec * 3.5);
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, gw.r * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Meteor impact warnings & falling meteors
+      for (const mt of s.meteors) {
+        const prog = 1 - Math.max(0, mt.timer / mt.maxTimer);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mt.x, mt.y, mt.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Сужающееся кольцо таймера
+        ctx.strokeStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(mt.x, mt.y, Math.max(4, mt.r * (1 - prog)), 0, Math.PI * 2);
+        ctx.stroke();
+        // Падающий огненный метеор сверху
+        const fallY = mt.y - (1 - prog) * 240;
+        const fallX = mt.x - (1 - prog) * 65;
+        ctx.fillStyle = '#f97316';
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(fallX, fallY, 10 + prog * 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
         ctx.restore();
       }
 
@@ -5747,6 +6416,44 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fill();
           ctx.shadowBlur = 0;
           ctx.restore();
+        } else if (proj.isHomingRocket) {
+          const ang = Math.atan2(proj.vy, proj.vx);
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(-7, -2.5, 13, 5);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(-8, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (proj.isColdFlame) {
+          ctx.save();
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, proj.r + 1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, Math.max(2, proj.r * 0.58), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (proj.isPoison) {
+          const ang = Math.atan2(proj.vy, proj.vx);
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#a3e635';
+          ctx.beginPath();
+          ctx.moveTo(8, 0);
+          ctx.lineTo(-5, -2.2);
+          ctx.lineTo(-5, 2.2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         } else {
           ctx.fillStyle = proj.color;
           ctx.beginPath();
@@ -5774,8 +6481,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.restore();
       }
 
-      // Drones, Ball Lightnings, Saw Blades
-      const dronesLvl = s.redPowers.drones;
+      // Drones, Ball Lightnings, Saw Blades, Shadow Clones (with Fusion visuals)
+      const swarmDrawLvl = s.fusions.swarm_hive;
+      const dronesLvl = Math.max(s.redPowers.drones, swarmDrawLvl > 0 ? swarmDrawLvl + 2 : 0);
       if (dronesLvl > 0) {
         const count = Math.min(4, dronesLvl);
         for (let d = 0; d < count; d += 1) {
@@ -5796,7 +6504,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.save();
           ctx.translate(dx, dy);
           ctx.rotate(s.elapsedSec * 6);
-          ctx.strokeStyle = '#67e8f9';
+          ctx.strokeStyle = swarmDrawLvl > 0 ? '#a7f3d0' : '#67e8f9';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(-7, -7);
@@ -5812,40 +6520,68 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      const ballLvl = s.redPowers.ball_lightning;
+      const cloneDrawLvl = Math.max(s.redPowers.shadow_clone, swarmDrawLvl > 0 ? swarmDrawLvl + 2 : 0);
+      if (cloneDrawLvl > 0) {
+        const cloneCount = swarmDrawLvl > 0 ? 2 : 1;
+        for (let ci = 0; ci < cloneCount; ci += 1) {
+          const sideAng = s.elapsedSec * 1.4 + (ci === 0 ? 0 : Math.PI);
+          const cx = p.x + Math.cos(sideAng) * 38;
+          const cy = p.y + Math.sin(sideAng) * 38;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.globalAlpha = 0.62 + Math.sin(s.elapsedSec * 12) * 0.14;
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#60a5fa';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      const stormDrawLvl = s.fusions.thunder_storm;
+      const ballLvl = Math.max(s.redPowers.ball_lightning, stormDrawLvl > 0 ? stormDrawLvl + 2 : 0);
       if (ballLvl > 0) {
-        const count = Math.min(3, 1 + Math.floor(ballLvl / 2));
+        const count = stormDrawLvl > 0 ? Math.min(4, 2 + Math.floor(stormDrawLvl / 2)) : Math.min(3, 1 + Math.floor(ballLvl / 2));
         for (let b = 0; b < count; b += 1) {
           const ang = s.elapsedSec * 2.2 + (b * Math.PI * 2) / count;
           const bx = p.x + Math.cos(ang) * 78;
           const by = p.y + Math.sin(ang) * 78;
-          ctx.fillStyle = '#c084fc';
-          ctx.shadowColor = '#a855f7';
-          ctx.shadowBlur = 12;
+          ctx.fillStyle = stormDrawLvl > 0 ? '#fde047' : '#c084fc';
+          ctx.shadowColor = stormDrawLvl > 0 ? '#facc15' : '#a855f7';
+          ctx.shadowBlur = 14;
           ctx.beginPath();
-          ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+          ctx.arc(bx, by, stormDrawLvl > 0 ? 9 : 7.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowBlur = 0;
         }
       }
 
-      const bladesLvl = s.redPowers.blades;
+      const vortexDrawLvl = s.fusions.death_vortex;
+      const bladesLvl = Math.max(s.redPowers.blades, vortexDrawLvl > 0 ? vortexDrawLvl + 2 : 0);
       if (bladesLvl > 0) {
-        const count = 1 + bladesLvl;
+        const count = 1 + bladesLvl + (vortexDrawLvl > 0 ? 2 : 0);
+        const orbitR = vortexDrawLvl > 0 ? 74 : 62;
         for (let i = 0; i < count; i += 1) {
-          const ang = s.elapsedSec * (3.1 + bladesLvl * 0.35) + (i * Math.PI * 2) / count;
-          const bx = p.x + Math.cos(ang) * 62;
-          const by = p.y + Math.sin(ang) * 62;
+          const ang =
+            s.elapsedSec * ((3.1 + bladesLvl * 0.35) * (vortexDrawLvl > 0 ? 1.55 : 1)) +
+            (i * Math.PI * 2) / count;
+          const bx = p.x + Math.cos(ang) * orbitR;
+          const by = p.y + Math.sin(ang) * orbitR;
           ctx.save();
           ctx.translate(bx, by);
           ctx.rotate(s.elapsedSec * 14);
-          ctx.strokeStyle = '#f8fafc';
-          ctx.fillStyle = '#94a3b8';
+          ctx.strokeStyle = vortexDrawLvl > 0 ? '#34d399' : '#f8fafc';
+          ctx.fillStyle = vortexDrawLvl > 0 ? '#f43f5e' : '#94a3b8';
           ctx.lineWidth = 2;
           ctx.beginPath();
           for (let t = 0; t < 8; t += 1) {
             const ta = (t * Math.PI * 2) / 8;
-            const rOuter = t % 2 === 0 ? 10 : 6;
+            const rOuter = t % 2 === 0 ? 11 : 6;
             if (t === 0) ctx.moveTo(Math.cos(ta) * rOuter, Math.sin(ta) * rOuter);
             else ctx.lineTo(Math.cos(ta) * rOuter, Math.sin(ta) * rOuter);
           }
@@ -6594,13 +7330,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   };
 
   const activeRedList = RED_POWERS.filter((p) => (hud.redPowers[p.id] ?? 0) > 0);
+  const activeFusionList = MUTATION_FUSIONS.filter((f) => (hud.fusions[f.id] ?? 0) > 0);
+  const totalMutationSlots = activeRedList.length + activeFusionList.length;
   const xpPct = Math.min(100, Math.round((hud.xp / Math.max(1, hud.xpNext)) * 100));
   const hpPct = Math.min(100, Math.round((hud.hp / Math.max(1, hud.maxHp)) * 100));
   const equippedWeapon = WEAPONS[hud.weaponId];
-  const droneLvl = hud.redPowers.drones ?? 0;
+  const swarmHudLvl = hud.fusions.swarm_hive ?? 0;
+  const droneLvl = Math.max(hud.redPowers.drones ?? 0, swarmHudLvl > 0 ? swarmHudLvl + 2 : 0);
   const droneHealPerSec =
     droneLvl > 0
-      ? (Math.min(4, droneLvl) * 0.8 * (droneLvl >= 5 ? 1.25 : 1)).toFixed(1)
+      ? (
+          Math.min(4, droneLvl) *
+          0.8 *
+          (droneLvl >= 5 ? 1.25 : 1) *
+          (swarmHudLvl > 0 ? 1.35 : 1)
+        ).toFixed(1)
       : null;
 
   return (
@@ -6980,16 +7724,48 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/88 p-4 backdrop-blur-xs">
             <div className="flex items-center gap-2 font-mono-tech text-xs font-bold tracking-widest text-red-400 uppercase">
               <Sparkles className="h-4 w-4" />
-              <span>КРАСНАЯ КАПСУЛА МУТАГЕНА — ВЫБЕРИТЕ БОЕВОЙ МОДУЛЬ!</span>
+              <span>КРАСНАЯ КАПСУЛА МУТАГЕНА — ВЫБЕРИТЕ МОДУЛЬ ИЛИ СИНТЕЗ!</span>
             </div>
-            <div className="mt-4 grid w-full max-w-2xl gap-3 sm:grid-cols-3">
-              {redChoices.map((pow) => {
+            <div className="mt-4 grid w-full max-w-3xl gap-3 sm:grid-cols-3">
+              {redChoices.map((choice) => {
+                if (choice.kind === 'fusion') {
+                  const f = choice.def;
+                  const curLvl = hud.fusions[f.id] ?? 0;
+                  const compA = RED_POWERS.find((r) => r.id === f.requires[0]);
+                  const compB = RED_POWERS.find((r) => r.id === f.requires[1]);
+                  return (
+                    <button
+                      key={`fusion-${f.id}`}
+                      type="button"
+                      onClick={() => applyRedChoice(choice)}
+                      className="flex cursor-pointer flex-col items-start rounded-md border-2 border-amber-400/80 bg-gradient-to-br from-[#2a1205] via-[#1c0a1e] to-[#0d1424] p-4 text-left shadow-[0_0_24px_rgba(251,191,36,0.22)] transition-all hover:scale-[1.03] hover:border-amber-200"
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span className="text-2xl">{f.icon}</span>
+                        <span className="rounded bg-amber-500/30 px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-amber-200">
+                          {curLvl === 0 ? '🧬 СИНТЕЗ' : `🧬 УР. ${curLvl} → ${curLvl + 1}`}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-sm font-bold text-amber-200">{f.name}</div>
+                      {curLvl === 0 && compA && compB && (
+                        <div className="mt-1 rounded bg-black/50 px-1.5 py-0.5 font-mono-tech text-[10px] text-purple-200">
+                          {compA.icon} {compA.name} + {compB.icon} {compB.name} → 1 слот
+                        </div>
+                      )}
+                      <div className="mt-1.5 font-mono-tech text-[11px] leading-relaxed text-slate-200">
+                        {f.desc}
+                      </div>
+                    </button>
+                  );
+                }
+
+                const pow = choice.def;
                 const curLvl = hud.redPowers[pow.id] ?? 0;
                 return (
                   <button
                     key={pow.id}
                     type="button"
-                    onClick={() => applyRedChoice(pow.id)}
+                    onClick={() => applyRedChoice(choice)}
                     className="flex cursor-pointer flex-col items-start rounded-md border border-red-500/60 bg-[#140a0e] p-4 text-left transition-all hover:scale-[1.02] hover:border-red-300 hover:bg-red-500/15"
                   >
                     <div className="flex w-full items-center justify-between">
@@ -7186,15 +7962,27 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           <div className="font-mono-tech mb-2 flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase">
             <Flame className="h-3.5 w-3.5" />
             <span>
-              Боевые модули из красных сфер ({activeRedList.length}/{MAX_RED_SLOTS})
+              Боевые модули и Сверхмутации ({totalMutationSlots}/{MAX_RED_SLOTS})
             </span>
           </div>
-          {activeRedList.length === 0 ? (
+          {totalMutationSlots === 0 ? (
             <div className="font-mono-tech text-[11px] text-slate-500">
-              Убивайте элитных красных зомби и подбирайте красные шарики!
+              Убивайте элитных красных зомби и подбирайте красные шарики! Две подходящие мутации
+              можно синтезировать в Сверхмутацию.
             </div>
           ) : (
             <div className="flex flex-wrap gap-1.5">
+              {activeFusionList.map((f) => (
+                <span
+                  key={f.id}
+                  title={f.desc}
+                  className="inline-flex items-center gap-1 rounded border border-amber-400/70 bg-gradient-to-r from-amber-950/60 to-purple-950/60 px-2 py-1 font-mono-tech text-[11px] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.2)]"
+                >
+                  <span>{f.icon}</span>
+                  <span>{f.name}</span>
+                  <strong className="text-amber-300">Ур.{hud.fusions[f.id]}</strong>
+                </span>
+              ))}
               {activeRedList.map((pow) => (
                 <span
                   key={pow.id}
