@@ -3,6 +3,8 @@ import {
   Crosshair,
   Flame,
   Heart,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -257,10 +259,13 @@ const RED_POWERS: RedPowerDef[] = [
     icon: '🛸',
     name: 'Дроны S.T.A.G.',
     color: '#22d3ee',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Автономный дрон-квадрокоптер летает рядом и стреляет по врагам.'
-        : `+1 дрон / ускорение лазерного огня по мутантам (Ур. ${l + 1}/5).`,
+    descByLevel: (l) => {
+      const nextCount = Math.min(4, l + 1);
+      const nextHeal = (nextCount * 0.8 * (l + 1 >= 5 ? 1.25 : 1)).toFixed(1);
+      return l === 0
+        ? 'Дрон S.T.A.G. атакует врагов лазером и по чуть-чуть лечит бойца (+0.8 HP/с, стакается с кол-вом дронов).'
+        : `+1 дрон (всего ${nextCount} шт.), быстрее огонь и стак лечения: +${nextHeal} HP/с (Ур. ${l + 1}/5).`;
+    },
   },
   {
     id: 'blades',
@@ -481,6 +486,7 @@ interface EngineState {
     pulseCd: number;
     spawnedWaves: number[];
   };
+  baibakWarningWaves: number[];
   banner: {
     title: string;
     subtitle: string;
@@ -501,6 +507,9 @@ interface EngineState {
   frostNovaCd: number;
   ballCd: number;
   droneCd: number;
+  droneHealTick: number;
+  droneHealAcc: number;
+  droneHealFx: number;
   acidCd: number;
   discCd: number;
   shockCd: number;
@@ -562,6 +571,7 @@ function createInitialEngine(): EngineState {
       pulseCd: 0,
       spawnedWaves: [],
     },
+    baibakWarningWaves: [],
     banner: null,
     statLvls: {
       power: 0,
@@ -599,6 +609,9 @@ function createInitialEngine(): EngineState {
     frostNovaCd: 3.8,
     ballCd: 1.5,
     droneCd: 0.55,
+    droneHealTick: 0,
+    droneHealAcc: 0,
+    droneHealFx: 0,
     acidCd: 2.5,
     discCd: 2.0,
     shockCd: 5.5,
@@ -679,6 +692,49 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     profile ? getMyLocalMutantBest(profile.id) : null
   );
   const [savingScore, setSavingScore] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const arenaRootRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = arenaRootRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+        return;
+      }
+      if (!isFullscreen && typeof el.requestFullscreen === 'function') {
+        await el.requestFullscreen();
+        setIsFullscreen(true);
+        return;
+      }
+    } catch {
+      // Fallback to CSS-fullscreen overlay if browser blocks Fullscreen API
+    }
+    setIsFullscreen((prev) => !prev);
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (document.fullscreenElement === arenaRootRef.current) {
+        setIsFullscreen(true);
+      } else if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, []);
 
   const keysRef = useRef<Set<string>>(new Set());
   const mouseRef = useRef<{ x: number; y: number }>({ x: VIEW_W / 2, y: VIEW_H / 2 });
@@ -1260,7 +1316,49 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Союзник «БайБак» внезапно появляется на волнах 2, 4, 6, 8 (до предательства на 9-й)
+      // Предупреждение: «БайБак следит за вами...» перед появлением на волнах 2, 4, 6, 8
+      if (
+        s.wave < 9 &&
+        s.wave % 2 === 0 &&
+        !s.baibakAlly.active &&
+        !s.baibakAlly.spawnedWaves.includes(s.wave) &&
+        !s.baibakWarningWaves.includes(s.wave)
+      ) {
+        s.baibakWarningWaves.push(s.wave);
+        s.banner = {
+          title: '👁️ БАЙБАК СЛЕДИТ ЗА ВАМИ...',
+          subtitle: 'В тенях Блока «Альфа» мелькнул силуэт BIO-SIN01. Скоро он вмешается в бой.',
+          tone: 'warning',
+          life: 4.5,
+        };
+        s.texts.push({
+          x: p.x,
+          y: p.y - 46,
+          vy: -14,
+          text: '👁️ БайБак следит за вами...',
+          color: '#facc15',
+          life: 2.2,
+        });
+        tapeSynth.playClick(340);
+      }
+
+      // Предвестие предательства за 4 секунды до 9-й волны
+      if (
+        s.wave === 8 &&
+        s.waveTimer <= 4.0 &&
+        !s.baibakWarningWaves.includes(9)
+      ) {
+        s.baibakWarningWaves.push(9);
+        s.banner = {
+          title: '👁️ БАЙБАК СЛЕДИТ ЗА ВАМИ... НО ОН БОЛЬШЕ НЕ СОЮЗНИК',
+          subtitle: 'Взгляд BIO-SIN01 налился кровью. Готовьтесь к 9-й волне!',
+          tone: 'warning',
+          life: 4.2,
+        };
+        tapeSynth.playAlertBeep();
+      }
+
+      // Союзник «БайБак» приходит на помощь на волнах 2, 4, 6, 8 (до предательства на 9-й)
       if (
         s.wave < 9 &&
         s.wave % 2 === 0 &&
@@ -1292,17 +1390,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
         const allyLine =
           s.wave === 2
-            ? '«...держись подальше от моей добычи, стаговец.»'
+            ? '«Я помогу расчистить этот сектор... пока. Держись подальше от моей добычи, стаговец.»'
             : s.wave === 4
-              ? '«Хех... эти твари слишком слабы. Дай я расчищу сектор.»'
+              ? '«Хех... эти твари слишком слабы. Прикрою тебя, оперативник.»'
               : s.wave === 6
-                ? '«Не сдохни раньше девятой, оперативник. Ты мне нужен живым... пока.»'
-                : '«Почти всё готово... скоро поговорим без свидетелей.»';
+                ? '«Не сдохни раньше девятой, боец. Я снова выйду помочь... пока.»'
+                : '«Последний раз прикрываю тебя. Скоро поговорим без свидетелей...»';
         s.banner = {
-          title: '⚡ АНОМАЛИЯ «ГРЕХ» // БАЙБАК ВМЕШАЛСЯ В БОЙ',
+          title: '⚡ БАЙБАК ПРИШЁЛ НА ПОМОЩЬ! // BIO-SIN01',
           subtitle: allyLine,
           tone: 'baibak',
-          life: 4.5,
+          life: 4.8,
         };
       }
 
@@ -1567,13 +1665,38 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // === RED POWER 6: БОЕВЫЕ ДРОНЫ S.T.A.G. ===
+      // === RED POWER 6: БОЕВЫЕ ДРОНЫ S.T.A.G. (АТАКА + СТАКАЮЩИЙСЯ ХИЛ) ===
       const dronesLvl = s.redPowers.drones;
+      if (s.droneHealFx > 0) s.droneHealFx = Math.max(0, s.droneHealFx - dt);
       if (dronesLvl > 0) {
+        const count = Math.min(4, dronesLvl);
+        // Медленное лечение от каждого активного дрона (стакается: 0.8 / 1.6 / 2.4 / 3.2 / 4.0 HP/с)
+        const healRate = count * 0.8 * (dronesLvl >= 5 ? 1.25 : 1);
+        if (p.hp < p.maxHp) {
+          const gained = Math.min(p.maxHp - p.hp, healRate * dt);
+          p.hp += gained;
+          s.droneHealAcc += gained;
+        }
+        s.droneHealTick += dt;
+        if (s.droneHealTick >= 2.4) {
+          s.droneHealTick = 0;
+          if (s.droneHealAcc >= 0.6) {
+            s.texts.push({
+              x: p.x,
+              y: p.y - 30,
+              vy: -16,
+              text: `+${Math.max(1, Math.round(s.droneHealAcc))} HP 🛸`,
+              color: '#34d399',
+              life: 0.9,
+            });
+            s.droneHealAcc = 0;
+            s.droneHealFx = 0.35;
+          }
+        }
+
         s.droneCd -= dt;
-        if (dronesLvl > 0 && s.droneCd <= 0 && s.enemies.length > 0) {
+        if (s.droneCd <= 0 && s.enemies.length > 0) {
           s.droneCd = Math.max(0.35, 0.78 - dronesLvl * 0.08);
-          const count = Math.min(4, dronesLvl);
           for (let d = 0; d < count; d += 1) {
             const ang = s.elapsedSec * 1.9 + (d * Math.PI * 2) / count;
             const dx = p.x + Math.cos(ang) * 52;
@@ -2639,6 +2762,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const ang = s.elapsedSec * 1.9 + (d * Math.PI * 2) / count;
           const dx = p.x + Math.cos(ang) * 52;
           const dy = p.y + Math.sin(ang) * 52;
+          if (s.droneHealFx > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(dx, dy);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+            ctx.restore();
+          }
           ctx.save();
           ctx.translate(dx, dy);
           ctx.rotate(s.elapsedSec * 6);
@@ -2650,7 +2784,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.moveTo(7, -7);
           ctx.lineTo(-7, 7);
           ctx.stroke();
-          ctx.fillStyle = '#0891b2';
+          ctx.fillStyle = s.droneHealFx > 0 ? '#34d399' : '#0891b2';
           ctx.beginPath();
           ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
@@ -2853,6 +2987,35 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       ctx.restore();
 
+      // Screen-Space Vignette when БайБак следит за вами
+      if (s.banner?.tone === 'warning') {
+        const pulseAlpha = 0.14 + Math.sin(s.elapsedSec * 5) * 0.06;
+        const grad = ctx.createRadialGradient(
+          VIEW_W / 2,
+          VIEW_H / 2,
+          VIEW_H * 0.3,
+          VIEW_W / 2,
+          VIEW_H / 2,
+          VIEW_W * 0.6
+        );
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, `rgba(220, 38, 38, ${pulseAlpha.toFixed(3)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+        // Зловещие глаза в верхней тени экрана
+        ctx.save();
+        ctx.globalAlpha = 0.45 + Math.sin(s.elapsedSec * 6) * 0.25;
+        ctx.fillStyle = '#facc15';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.ellipse(VIEW_W / 2 - 14, 24, 5.5, 2.5, 0.12, 0, Math.PI * 2);
+        ctx.ellipse(VIEW_W / 2 + 14, 24, 5.5, 2.5, -0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Screen-Space Pointer Arrows for Offscreen Weapon Drops & Red Orbs
       for (const drop of s.weaponDrops) {
         const sx = drop.x - camX;
@@ -2950,9 +3113,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   const xpPct = Math.min(100, Math.round((hud.xp / Math.max(1, hud.xpNext)) * 100));
   const hpPct = Math.min(100, Math.round((hud.hp / Math.max(1, hud.maxHp)) * 100));
   const equippedWeapon = WEAPONS[hud.weaponId];
+  const droneLvl = hud.redPowers.drones ?? 0;
+  const droneHealPerSec =
+    droneLvl > 0
+      ? (Math.min(4, droneLvl) * 0.8 * (droneLvl >= 5 ? 1.25 : 1)).toFixed(1)
+      : null;
 
   return (
-    <div className="space-y-4">
+    <div
+      ref={arenaRootRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col gap-2.5 overflow-y-auto bg-[#05080b] p-3 sm:p-4'
+          : 'space-y-4'
+      }
+    >
       {/* Top Arena Controls & Stats */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-500/35 bg-[#0a0f14] p-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -3008,6 +3183,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               )}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono-tech text-[11px] font-semibold uppercase ${
+              isFullscreen
+                ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                : 'border-slate-700 bg-black/60 text-slate-300 hover:border-cyan-400'
+            }`}
+            title={isFullscreen ? 'Выйти из полноэкранного режима (Esc)' : 'Растянуть игру на весь экран'}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" />
+                <span>Свернуть</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>На весь экран</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -3015,8 +3213,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded border border-slate-800 bg-[#0a0f14] px-3.5 py-2.5">
           <div className="mb-1 flex items-center justify-between font-mono-tech text-[11px]">
-            <span className="inline-flex items-center gap-1 text-red-300">
+            <span className="inline-flex items-center gap-1.5 text-red-300">
               <Heart className="h-3.5 w-3.5 text-red-400" /> Здоровье бойца
+              {droneHealPerSec && (
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                  🛸 +{droneHealPerSec} HP/с
+                </span>
+              )}
             </span>
             <span className="font-bold text-white">
               {hud.hp} / {hud.maxHp}
@@ -3054,9 +3257,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           className={`rounded border px-4 py-2.5 font-mono-tech ${
             hud.banner.tone === 'boss'
               ? 'animate-pulse border-red-500/80 bg-red-950/55 text-red-200'
-              : hud.banner.tone === 'baibak'
-                ? 'border-yellow-400/70 bg-gradient-to-r from-red-950/60 via-amber-950/50 to-black/70 text-yellow-200'
-                : 'border-emerald-500/60 bg-emerald-950/40 text-emerald-200'
+              : hud.banner.tone === 'warning'
+                ? 'animate-pulse border-amber-400/75 bg-amber-950/50 text-amber-200'
+                : hud.banner.tone === 'baibak'
+                  ? 'border-yellow-400/70 bg-gradient-to-r from-red-950/60 via-amber-950/50 to-black/70 text-yellow-200'
+                  : 'border-emerald-500/60 bg-emerald-950/40 text-emerald-200'
           }`}
         >
           <div className="text-xs font-bold tracking-wider uppercase">{hud.banner.title}</div>
@@ -3099,7 +3304,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       )}
 
       {/* Main Canvas Stage */}
-      <div className="relative overflow-hidden rounded-md border border-slate-700 bg-black shadow-2xl">
+      <div
+        className={`relative overflow-hidden rounded-md border border-slate-700 bg-black shadow-2xl ${
+          isFullscreen ? 'flex min-h-0 flex-1 items-center justify-center' : ''
+        }`}
+      >
         <canvas
           ref={canvasRef}
           width={VIEW_W}
@@ -3108,6 +3317,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          style={
+            isFullscreen
+              ? { width: 'min(100%, calc((100vh - 210px) * 900 / 540))' }
+              : undefined
+          }
           className="block aspect-[900/540] w-full touch-none select-none"
         />
 
