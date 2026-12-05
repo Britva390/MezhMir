@@ -29,6 +29,7 @@ import {
   VolumeX,
   Palette,
   Activity,
+  Pencil,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -63,6 +64,7 @@ import { ThemePickerModal } from './ThemePickerModal';
 import { StagBrandLogo } from './StagBrandLogo';
 import { PdaTelemetryWidget } from './PdaTelemetryWidget';
 import { PdaDiagnosticsModal } from './PdaDiagnosticsModal';
+import { CallsignSetupModal } from './CallsignSetupModal';
 
 const ClassificationModule = lazy(() =>
   import('./ClassificationModule').then((m) => ({ default: m.ClassificationModule }))
@@ -154,6 +156,7 @@ export function DesktopOS() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [callsignOpen, setCallsignOpen] = useState(false);
   const [tabScanKey, setTabScanKey] = useState(0);
   const [pdaTheme, setPdaTheme] = useState<PdaThemeId>(() => getSavedPdaTheme());
   const [soundMuted, setSoundMutedState] = useState(() => tapeSynth.isSoundMuted());
@@ -563,16 +566,18 @@ export function DesktopOS() {
             </div>
 
             {profile && (
-              <div
+              <button
+                type="button"
+                onClick={() => setCallsignOpen(true)}
                 title={
                   profile.steamId
-                    ? `SteamID64: ${profile.steamId}`
-                    : `Позывной: ${profile.username}`
+                    ? `Нажмите, чтобы изменить RP-позывной · Steam: ${profile.steamName ?? '—'} (${profile.steamId})`
+                    : `Нажмите, чтобы изменить RP-позывной: ${profile.username}`
                 }
-                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[11px] sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[11px] transition-colors sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                   isAdmin
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:border-amber-400'
+                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400'
                 }`}
               >
                 {profile.steamAvatar ? (
@@ -590,7 +595,8 @@ export function DesktopOS() {
                     ADM
                   </span>
                 )}
-              </div>
+                <Pencil className="hidden h-2.5 w-2.5 opacity-60 sm:inline" />
+              </button>
             )}
 
             {profile && myTrace.percent > 0 && (
@@ -1358,6 +1364,11 @@ export function DesktopOS() {
       <PdaDiagnosticsModal
         open={diagnosticsOpen}
         onClose={() => setDiagnosticsOpen(false)}
+      />
+
+      <CallsignSetupModal
+        open={callsignOpen}
+        onClose={() => setCallsignOpen(false)}
       />
     </div>
   );

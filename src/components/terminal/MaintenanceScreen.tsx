@@ -1,5 +1,5 @@
 import { Wrench, LogOut, Biohazard } from 'lucide-react';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { TERMINAL_CONFIG } from '../../config/terminalConfig';
 
 interface MaintenanceScreenProps {
   message: string;

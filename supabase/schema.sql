@@ -33,7 +33,9 @@ create table if not exists public.profiles (
   last_hacker_at timestamptz,
   player_notes text not null default '',
   steam_id text,
+  steam_name text,
   steam_avatar text,
+  callsign_set boolean not null default false,
   created_at timestamptz not null default now(),
   last_login_at timestamptz not null default now()
 );

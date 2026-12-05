@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lock, Eye, EyeOff, KeyRound, ShieldAlert, Terminal, StickyNote, Biohazard, LogOut, User, Palette } from 'lucide-react';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { TERMINAL_CONFIG } from '../../config/terminalConfig';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';

@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   StickyNote,
 } from 'lucide-react';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { TERMINAL_CONFIG } from '../../config/terminalConfig';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { StagBrandLogo } from './StagBrandLogo';

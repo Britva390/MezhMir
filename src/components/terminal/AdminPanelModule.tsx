@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -104,6 +104,7 @@ const SECTION_LABELS: {
 const EVENT_LABELS: Record<UnlockEventRecord['eventType'], string> = {
   register: 'Регистрация',
   login: 'Вход в аккаунт',
+  callsign: 'Смена позывного',
   unlock_section: 'Открыл раздел',
   unlock_faction: 'Открыл группировку',
   unlock_member: 'Открыл бойца',
@@ -154,6 +155,8 @@ export function AdminPanelModule() {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState<'all' | 'ok' | 'fail' | 'auth'>('all');
+  const [eventLimit, setEventLimit] = useState<number>(200);
+  const eventLimitRef = useRef<number>(200);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
@@ -201,7 +204,7 @@ export function AdminPanelModule() {
     try {
       const [pRes, eRes, bRes, secRes, vRes, sRes, otkRes] = await Promise.all([
         fetchAllPlayersAdmin(),
-        fetchAllEventsAdmin(300),
+        fetchAllEventsAdmin(eventLimitRef.current),
         fetchBansAdmin(),
         checkServerSecurityStatus(),
         fetchVaultPasswordsAdmin(),
@@ -245,6 +248,7 @@ export function AdminPanelModule() {
     return players.filter(
       (p) =>
         p.username.toLowerCase().includes(q) ||
+        (p.steamName ?? '').toLowerCase().includes(q) ||
         (p.steamId ?? '').toLowerCase().includes(q) ||
         (p.lastIp ?? '').toLowerCase().includes(q) ||
         (p.lastDeviceId ?? '').toLowerCase().includes(q) ||
@@ -1057,7 +1061,24 @@ export function AdminPanelModule() {
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-white">{p.username}</span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        {p.steamAvatar && (
+                          <img
+                            src={p.steamAvatar}
+                            alt=""
+                            className="h-5 w-5 shrink-0 rounded-sm border border-[#66c0f4]/50 object-cover"
+                          />
+                        )}
+                        <span className="truncate text-sm font-bold text-white">
+                          {p.username}
+                        </span>
+                        {p.steamName &&
+                          p.steamName.toLowerCase() !== p.username.toLowerCase() && (
+                            <span className="truncate font-mono-tech text-[10px] text-[#66c0f4]">
+                              ({p.steamName})
+                            </span>
+                          )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {p.hackerFlag && (() => {
                           const tr = getStagTraceInfo(
@@ -1157,6 +1178,11 @@ export function AdminPanelModule() {
                     </div>
                     {activePlayer.steamId && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-tech text-[11px]">
+                        {activePlayer.steamName && (
+                          <span className="rounded border border-[#66c0f4]/40 bg-[#1b2838]/70 px-2 py-0.5 text-white">
+                            Steam-ник: <strong className="text-[#66c0f4]">{activePlayer.steamName}</strong>
+                          </span>
+                        )}
                         <span className="rounded border border-[#66c0f4]/40 bg-[#1b2838]/70 px-2 py-0.5 text-[#66c0f4]">
                           SteamID64: {activePlayer.steamId}
                         </span>
@@ -1895,7 +1921,30 @@ export function AdminPanelModule() {
               ))}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded border border-slate-800 bg-black/40 p-0.5 font-mono-tech text-[10px]">
+                <span className="px-1.5 text-slate-500">Лимит:</span>
+                {[200, 500, 1000].map((lim) => (
+                  <button
+                    key={lim}
+                    type="button"
+                    onClick={() => {
+                      eventLimitRef.current = lim;
+                      setEventLimit(lim);
+                      void fetchAllEventsAdmin(lim).then((r) => {
+                        if (!r.error) setEvents(r.events);
+                      });
+                    }}
+                    className={`cursor-pointer rounded px-2 py-0.5 ${
+                      eventLimit === lim
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {lim}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -2710,7 +2759,8 @@ export function AdminPanelModule() {
                   downloadCsv(
                     `stag-players-${new Date().toISOString().slice(0, 10)}.csv`,
                     [
-                      'Ник',
+                      'Ник / Позывной',
+                      'Steam-ник',
                       'SteamID64',
                       'Роль',
                       'Бан',
@@ -2725,6 +2775,7 @@ export function AdminPanelModule() {
                       const s = countUnlockedSummary(p.unlockedState);
                       return [
                         p.username,
+                        p.steamName ?? '',
                         p.steamId ?? '',
                         p.role,
                         p.isBanned ? 'ДА' : 'НЕТ',
