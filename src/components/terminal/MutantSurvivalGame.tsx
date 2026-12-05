@@ -5504,6 +5504,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       const s = engineRef.current;
       const p = s.player;
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+        p.x = WORLD_W / 2;
+        p.y = WORLD_H / 2;
+      }
       const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * s.shakeMag * 2 : 0;
       const shakeY = s.shakeTimer > 0 ? (Math.random() - 0.5) * s.shakeMag * 2 : 0;
       const camX = Math.max(0, Math.min(WORLD_W - VIEW_W, p.x - VIEW_W / 2)) + shakeX;
@@ -5520,8 +5524,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.fillStyle = '#05080b';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-      try {
+      let saveDepth = 0;
+      const pushSave = () => {
         ctx.save();
+        saveDepth += 1;
+      };
+      const popRestore = () => {
+        if (saveDepth > 0) {
+          ctx.restore();
+          saveDepth -= 1;
+        }
+      };
+
+      try {
+        pushSave();
         ctx.translate(-camX, -camY);
 
       // Tactical Grid
@@ -5562,7 +5578,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       for (const gw of s.gravWells) {
         if (!isVisible(gw.x, gw.y, gw.r + 20) || !(gw.r > 1)) continue;
         const alpha = Math.max(0, Math.min(1, gw.life / 0.5));
-        ctx.save();
+        pushSave();
         ctx.translate(gw.x, gw.y);
         ctx.globalAlpha = alpha;
         ctx.fillStyle = 'rgba(139, 92, 246, 0.2)';
@@ -5584,14 +5600,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(0, 0, gw.r * 0.55, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
+        popRestore();
       }
 
       // Meteor impact warnings & falling meteors
       for (const mt of s.meteors) {
         if (!isVisible(mt.x, mt.y, mt.r + 120) || !(mt.r > 1)) continue;
         const prog = 1 - Math.max(0, mt.timer / Math.max(0.01, mt.maxTimer));
-        ctx.save();
+        pushSave();
         ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
         ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
         ctx.lineWidth = 2;
@@ -5615,7 +5631,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(fallX, fallY, 10 + prog * 5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
       }
 
       // Acid Pools & Enemy Spore Clouds
@@ -5638,7 +5654,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       for (const drop of s.weaponDrops) {
         const wMeta = WEAPONS[drop.weaponId];
         const bob = Math.sin(s.elapsedSec * 5 + drop.id) * 2.5;
-        ctx.save();
+        pushSave();
         ctx.translate(drop.x, drop.y + bob);
         // Pulse ring
         ctx.strokeStyle = wMeta.color;
@@ -5660,12 +5676,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(wMeta.name, 0, -16);
-        ctx.restore();
+        popRestore();
       }
 
       // Интерактивные бочки, крио-баллоны и электрощитки на карте
       for (const prop of s.props) {
-        ctx.save();
+        pushSave();
         ctx.translate(prop.x, prop.y);
         if (prop.kind === 'fuel') {
           ctx.fillStyle = '#dc2626';
@@ -5707,13 +5723,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillStyle = '#fde047';
           ctx.fillText('⚡ ЩИТОК', 0, -15);
         }
-        ctx.restore();
+        popRestore();
       }
 
       // Авто-турель Инженера S.T.A.G.
       if (s.turret) {
         const tur = s.turret;
-        ctx.save();
+        pushSave();
         ctx.translate(tur.x, tur.y);
         // Тренога
         ctx.strokeStyle = '#94a3b8';
@@ -5731,7 +5747,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fill();
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(6, -2.5, 16, 5);
-        ctx.restore();
+        popRestore();
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(tur.x - 16, tur.y - 20, 32, 4);
         ctx.fillStyle = '#38bdf8';
@@ -5765,7 +5781,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (!isVisible(orb.x, orb.y, 40)) continue;
         if (orb.type === 'nuke') {
           const pulse = 1 + Math.sin(s.elapsedSec * 9) * 0.12;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y);
           // Сигнальное кольцо вокруг ядерной кнопки
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
@@ -5781,13 +5797,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.lineWidth = 2;
           ctx.strokeRect(-12, -10, 24, 20);
           // Большая красная кнопка в центре
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#ef4444';
-          ctx.shadowColor = '#ef4444';
-          ctx.shadowBlur = 14;
           ctx.beginPath();
           ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = '#fee2e2';
           ctx.lineWidth = 1.4;
           ctx.stroke();
@@ -5796,16 +5813,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#facc15';
           ctx.fillText('☢️ ЯДЕРКА', 0, -16);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'medkit') {
           const bob = Math.sin(s.elapsedSec * 5 + orb.x) * 1.6;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
           ctx.fillStyle = '#f8fafc';
-          ctx.shadowColor = '#4ade80';
-          ctx.shadowBlur = 10;
           ctx.fillRect(-9, -7, 18, 14);
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = '#22c55e';
           ctx.lineWidth = 1.8;
           ctx.strokeRect(-9, -7, 18, 14);
@@ -5813,18 +5827,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillStyle = '#ef4444';
           ctx.fillRect(-2, -4.5, 4, 9);
           ctx.fillRect(-4.5, -2, 9, 4);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'disco') {
           const bob = Math.sin(s.elapsedSec * 7 + orb.x) * 2;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = 'rgba(240, 171, 252, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 13, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#e879f9';
-          ctx.shadowColor = '#f0abfc';
-          ctx.shadowBlur = 12;
           ctx.beginPath();
           ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
           ctx.stroke();
@@ -5832,14 +5847,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#f0abfc';
           ctx.fillText('🪩 ДИСКО', 0, -14);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'megaphone') {
           const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
           ctx.fillStyle = '#38bdf8';
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 10;
           ctx.beginPath();
           ctx.moveTo(-7, -3);
           ctx.lineTo(8, -8);
@@ -5847,15 +5860,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.lineTo(-7, 3);
           ctx.closePath();
           ctx.fill();
-          ctx.shadowBlur = 0;
           ctx.font = 'bold 9px monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#7dd3fc';
           ctx.fillText('📢 РУПОР', 0, -14);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'energy') {
           const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
           ctx.fillStyle = '#fb923c';
           ctx.fillRect(-5, -8, 10, 16);
@@ -5866,9 +5878,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fdba74';
           ctx.fillText('🍺 ЯГА', 0, -14);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'banana') {
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y);
           ctx.beginPath();
           ctx.arc(0, 2, 8, Math.PI * 0.15, Math.PI * 0.85);
@@ -5879,10 +5891,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fef08a';
           ctx.fillText('🍌', 0, -9);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'magnet') {
           const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
           ctx.strokeStyle = '#ef4444';
           ctx.lineWidth = 4;
@@ -5896,10 +5908,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fca5a5';
           ctx.fillText('🧲 МАГНИТ', 0, -13);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'pizza') {
           const bob = Math.sin(s.elapsedSec * 6) * 2;
-          ctx.save();
+          pushSave();
           ctx.translate(orb.x, orb.y + bob);
           ctx.fillStyle = '#facc15';
           ctx.beginPath();
@@ -5917,7 +5929,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fde047';
           ctx.fillText('🍕 ПИЦЦА', 0, -15);
-          ctx.restore();
+          popRestore();
         } else if (orb.type === 'red') {
           const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
           const rr = orb.r * pulse;
@@ -5953,7 +5965,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // Shell Casings & Mutant Gore/Cloth Scraps
       for (const c of s.casings) {
         if (!isVisible(c.x, c.y, 20)) continue;
-        ctx.save();
+        pushSave();
         ctx.translate(c.x, c.y);
         ctx.rotate(c.rot);
         ctx.globalAlpha = Math.min(1, c.life * 2);
@@ -5961,7 +5973,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const cw = c.w ?? 4;
         const ch = c.h ?? 2;
         ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
-        ctx.restore();
+        popRestore();
       }
 
       // 2D Zombie & Lore Experiment Sprites
@@ -6063,7 +6075,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           clothes = '#0369a1';
         }
 
-        ctx.save();
+        pushSave();
         ctx.translate(e.x, e.y);
         if (e.bossVariant === 'phantom') {
           ctx.globalAlpha = 0.65 + Math.sin(s.elapsedSec * 12) * 0.2;
@@ -6158,7 +6170,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fill();
         }
 
-        ctx.restore();
+        popRestore();
 
         if (e.burnTimer > 0) {
           ctx.strokeStyle = '#f97316';
@@ -6169,7 +6181,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
 
         if (e.smokeTimer && e.smokeTimer > 0) {
-          ctx.save();
+          pushSave();
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(e.x + 5, e.y - 4, 7, 2.2);
           ctx.fillStyle = '#ef4444';
@@ -6179,7 +6191,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(e.x + 13, e.y - 6 - smokeLift, 2.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
+          popRestore();
         }
 
         if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute')) {
@@ -6229,7 +6241,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ];
           const label = phrases[(e.id * 7 + (e.kind === 'boss' ? 3 : 0)) % phrases.length];
           const isAlert = e.id % 2 === 0;
-          ctx.save();
+          pushSave();
           ctx.font = 'bold 10px monospace';
           const tw = ctx.measureText(label).width;
           const bx = e.x - tw / 2 - 5;
@@ -6242,7 +6254,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = isAlert ? '#fca5a5' : '#fef08a';
           ctx.fillText(label, e.x, e.y - e.r - 17);
-          ctx.restore();
+          popRestore();
         } else if (
           s.pillScene?.active &&
           (s.pillScene.stage === 'freeze' || s.pillScene.stage === 'flee') &&
@@ -6251,7 +6263,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ) {
           nukeBubbleCount += 1;
           const label = 'НУ НАХЕР';
-          ctx.save();
+          pushSave();
           ctx.font = 'bold 10px monospace';
           const tw = ctx.measureText(label).width;
           const bx = e.x - tw / 2 - 4;
@@ -6264,7 +6276,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#f8fafc';
           ctx.fillText(label, e.x, e.y - e.r - 15.5);
-          ctx.restore();
+          popRestore();
         } else if (
           !s.nukeScene?.active &&
           !s.tankScene?.active &&
@@ -6273,7 +6285,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           e.barkTimer > 0 &&
           e.barkText
         ) {
-          ctx.save();
+          pushSave();
           ctx.font = 'bold 9.5px monospace';
           const tw = ctx.measureText(e.barkText).width;
           const bx = e.x - tw / 2 - 4;
@@ -6287,14 +6299,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fecaca';
           ctx.fillText(e.barkText, e.x, e.y - e.r - 15.5);
-          ctx.restore();
+          popRestore();
         }
       }
 
       // Маленький мутантик в тёмных очках («Синяя таблетка или Красная?»)
       const mini = s.pillScene?.miniMutant ?? s.emptySearch?.fleeingMini;
       if (mini) {
-        ctx.save();
+        pushSave();
         ctx.translate(mini.x, mini.y);
         ctx.rotate(mini.aimAngle);
         // Крошечный зелёный мутантик
@@ -6310,10 +6322,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillStyle = '#020617';
         ctx.fillRect(4.5, -4, 2.5, 3.2);
         ctx.fillRect(4.5, 0.8, 2.5, 3.2);
-        ctx.restore();
+        popRestore();
 
         if (s.pillScene?.miniMutant) {
-          ctx.save();
+          pushSave();
           const msg = 'Синяя или Красная? 💊';
           ctx.font = 'bold 10px monospace';
           const tw = ctx.measureText(msg).width;
@@ -6325,7 +6337,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#e0f2fe';
           ctx.fillText(msg, mini.x, mini.y - 19);
-          ctx.restore();
+          popRestore();
         }
       }
 
@@ -6341,7 +6353,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.arc(ally.x, ally.y, pulseR, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.save();
+        pushSave();
         ctx.translate(ally.x, ally.y);
         ctx.rotate(ally.aimAngle);
 
@@ -6378,7 +6390,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.arc(9, -3.2, 2, 0, Math.PI * 2);
         ctx.arc(9, 3.2, 2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
 
         // Подпись и таймер присутствия
         ctx.font = 'bold 10px monospace';
@@ -6402,7 +6414,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (!isVisible(proj.x, proj.y, 40) || !(proj.r > 0.3)) continue;
         if (proj.isTankShell) {
           const ang = Math.atan2(proj.vy, proj.vx);
-          ctx.save();
+          pushSave();
           ctx.translate(proj.x, proj.y);
           ctx.rotate(ang);
           ctx.fillStyle = 'rgba(249, 115, 22, 0.85)';
@@ -6418,10 +6430,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(6, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
+          popRestore();
         } else if (proj.isHomingRocket) {
           const ang = Math.atan2(proj.vy, proj.vx);
-          ctx.save();
+          pushSave();
           ctx.translate(proj.x, proj.y);
           ctx.rotate(ang);
           ctx.fillStyle = '#fb923c';
@@ -6430,7 +6442,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(-8, 0, 3, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
+          popRestore();
         } else if (proj.isColdFlame) {
           ctx.fillStyle = '#38bdf8';
           ctx.beginPath();
@@ -6442,7 +6454,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fill();
         } else if (proj.isPoison) {
           const ang = Math.atan2(proj.vy, proj.vx);
-          ctx.save();
+          pushSave();
           ctx.translate(proj.x, proj.y);
           ctx.rotate(ang);
           ctx.fillStyle = '#a3e635';
@@ -6452,7 +6464,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.lineTo(-5, 2.2);
           ctx.closePath();
           ctx.fill();
-          ctx.restore();
+          popRestore();
         } else {
           ctx.fillStyle = proj.color;
           ctx.beginPath();
@@ -6493,7 +6505,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const dx = p.x + Math.cos(ang) * 52;
           const dy = p.y + Math.sin(ang) * 52;
           if (s.droneHealFx > 0) {
-            ctx.save();
+            pushSave();
             ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
             ctx.lineWidth = 1.8;
             ctx.setLineDash([4, 3]);
@@ -6501,9 +6513,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             ctx.moveTo(dx, dy);
             ctx.lineTo(p.x, p.y);
             ctx.stroke();
-            ctx.restore();
+            popRestore();
           }
-          ctx.save();
+          pushSave();
           ctx.translate(dx, dy);
           ctx.rotate(s.elapsedSec * 6);
           ctx.strokeStyle = swarmDrawLvl > 0 ? '#a7f3d0' : '#67e8f9';
@@ -6518,7 +6530,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
+          popRestore();
         }
       }
 
@@ -6529,19 +6541,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const sideAng = s.elapsedSec * 1.4 + (ci === 0 ? 0 : Math.PI);
           const cx = p.x + Math.cos(sideAng) * 38;
           const cy = p.y + Math.sin(sideAng) * 38;
-          ctx.save();
+          pushSave();
           ctx.translate(cx, cy);
           ctx.globalAlpha = 0.62 + Math.sin(s.elapsedSec * 12) * 0.14;
+          ctx.fillStyle = 'rgba(96, 165, 250, 0.3)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#38bdf8';
-          ctx.shadowColor = '#60a5fa';
-          ctx.shadowBlur = 10;
           ctx.beginPath();
           ctx.arc(0, 0, 10, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#bae6fd';
           ctx.lineWidth = 1.6;
           ctx.stroke();
-          ctx.restore();
+          popRestore();
         }
       }
 
@@ -6575,7 +6589,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             (i * Math.PI * 2) / count;
           const bx = p.x + Math.cos(ang) * orbitR;
           const by = p.y + Math.sin(ang) * orbitR;
-          ctx.save();
+          pushSave();
           ctx.translate(bx, by);
           ctx.rotate(s.elapsedSec * 14);
           ctx.strokeStyle = vortexDrawLvl > 0 ? '#34d399' : '#f8fafc';
@@ -6591,7 +6605,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.restore();
+          popRestore();
         }
       }
 
@@ -6613,7 +6627,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.stroke();
         }
 
-        ctx.save();
+        pushSave();
         ctx.translate(tx, ty);
         ctx.rotate(bAng);
 
@@ -6633,10 +6647,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.strokeStyle = showWreck ? '#f97316' : '#34d399';
         ctx.lineWidth = 2;
         ctx.strokeRect(-22, -14, 44, 28);
-        ctx.restore();
+        popRestore();
 
         // Вращающаяся башня + 120-мм пушка с откатом
-        ctx.save();
+        pushSave();
         ctx.translate(tx, ty);
         ctx.rotate(tAng);
         // Ствол
@@ -6647,11 +6661,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         // Явный конус дульного пламени и вспышки при выстреле 120-мм пушки!
         if (s.tank.muzzleFlash > 0 && !showWreck) {
           const mfAlpha = Math.min(1, s.tank.muzzleFlash / 0.12);
-          ctx.save();
+          pushSave();
           ctx.globalAlpha = mfAlpha;
           ctx.fillStyle = '#fef08a';
-          ctx.shadowColor = '#f97316';
-          ctx.shadowBlur = 18;
           ctx.beginPath();
           ctx.moveTo(40 - tRecoil, 0);
           ctx.lineTo(74 - tRecoil, -15);
@@ -6663,8 +6675,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(44 - tRecoil, 0, 9, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
-          ctx.restore();
+          popRestore();
         }
         // Спаренный пулемёт
         ctx.fillStyle = '#475569';
@@ -6677,7 +6688,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.strokeStyle = '#a7f3d0';
         ctx.lineWidth = 1.6;
         ctx.stroke();
-        ctx.restore();
+        popRestore();
 
         if (s.tank.state === 'parked') {
           ctx.font = 'bold 10px monospace';
@@ -6711,7 +6722,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const legStride = isMoving ? Math.sin(s.elapsedSec * 14) * 5 : 0;
       const weap = WEAPONS[p.weaponId];
 
-      ctx.save();
+      pushSave();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.aimAngle);
 
@@ -6797,7 +6808,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.fillStyle = '#6ee7b7';
       ctx.fillRect(4.5, -4.2, 3.2, 8.4);
 
-      ctx.restore();
+      popRestore();
 
       if (p.frostTimer > 0) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
@@ -6814,7 +6825,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Сцена «АЛ БИ БЕК!» с огнемётом при выходе из сломанного танка
       if (s.tankScene?.active && s.tankScene.timer >= 0.85 && s.tankScene.timer < 2.55) {
-        ctx.save();
+        pushSave();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.aimAngle);
         // Корпус огнемёта и конус огня
@@ -6831,15 +6842,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.lineTo(135, 36);
         ctx.closePath();
         ctx.fill();
-        ctx.restore();
+        popRestore();
       }
       } // end if (s.tank.state !== 'driving')
 
       // Отлетающие, падающие на пол и постепенно исчезающие тушки поверженных мутантов
       for (const cp of s.corpses) {
+        if (!isVisible(cp.x, cp.y, 40) || !(cp.r > 0.5)) continue;
         const fade = cp.life < 0.45 ? Math.max(0, cp.life / 0.45) : 1;
-        const heightScale = 1 + Math.min(0.45, cp.z * 0.008);
-        ctx.save();
+        const heightScale = 1 + Math.min(0.45, Math.max(0, cp.z) * 0.008);
+        pushSave();
         // Тень на земле (показывает высоту полёта!)
         ctx.globalAlpha = 0.35 * fade;
         ctx.fillStyle = '#000000';
@@ -6866,14 +6878,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(cp.r * 0.48, 0, cp.r * 0.45, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
       }
 
       // Боевой гусь S.T.A.G. с ножом в клюве
       if (s.goose && s.goose.active) {
         const g = s.goose;
         const wing = Math.sin(s.elapsedSec * 22) * 3;
-        ctx.save();
+        pushSave();
         ctx.translate(g.x, g.y);
         ctx.rotate(g.aimAngle);
         // Белое тело и крылья
@@ -6896,7 +6908,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillRect(18, -1.5, 11, 2.5);
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(16, -2.5, 3, 4.5);
-        ctx.restore();
+        popRestore();
         ctx.font = 'bold 9.5px monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f8fafc';
@@ -6906,7 +6918,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // Курьер доставки еды (7-я волна)
       if (s.courier && s.courier.active) {
         const cr = s.courier;
-        ctx.save();
+        pushSave();
         ctx.translate(cr.x, cr.y);
         ctx.rotate(cr.aimAngle);
         // Жёлтый терморюкзак
@@ -6924,7 +6936,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(6, 0, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#facc15';
@@ -6936,7 +6948,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const ff = s.fallingFridge;
         const dropProgress = Math.min(1, ff.timer / 0.9);
         // Тень на земле
-        ctx.save();
+        pushSave();
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2;
         ctx.fillStyle = `rgba(56, 189, 248, ${(0.12 + dropProgress * 0.25).toFixed(2)})`;
@@ -6961,14 +6973,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.font = 'bold 7.5px monospace';
         ctx.textAlign = 'center';
         ctx.fillText('САРАТОВ', 0, -13);
-        ctx.restore();
+        popRestore();
       }
 
       // Пульт с красной ядерной кнопкой и анимацией нажатия стаговцем
       if (s.nukeScene?.active && s.nukeScene.timer < 2.65) {
         const nt = s.nukeScene.timer;
         const pressed = nt >= 2.25;
-        ctx.save();
+        pushSave();
         ctx.translate(p.x + 22, p.y - 4);
         // Корпус пульта
         ctx.fillStyle = '#facc15';
@@ -6985,7 +6997,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const handY = pressed ? -2 : -15 + Math.sin(nt * 12) * 2;
         ctx.fillStyle = '#34d399';
         ctx.fillRect(-3, handY - 4, 6, 8);
-        ctx.restore();
+        popRestore();
       }
 
       // Lightning Bolts
@@ -7024,11 +7036,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
       ctx.globalAlpha = 1;
 
-      ctx.restore();
+      popRestore();
 
       // 🌑 БЛЭКАУТ НА 16-Й ВОЛНЕ: темнота + наствольный фонарик + светящиеся глаза мутантов!
       if (s.blackoutWave16) {
-        ctx.save();
+        pushSave();
         // Затемняем карту, оставляя конус фонаря по aimAngle и небольшой круг вокруг игрока
         const px = p.x - camX;
         const py = p.y - camY;
@@ -7075,7 +7087,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.arc(ex + Math.cos(ang + 0.35) * eo, ey + Math.sin(ang + 0.35) * eo, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
+        popRestore();
       }
 
       // Screen-Space Vignette when БайБак следит за вами
@@ -7095,16 +7107,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
         // Зловещие глаза в верхней тени экрана
-        ctx.save();
+        pushSave();
         ctx.globalAlpha = 0.45 + Math.sin(s.elapsedSec * 6) * 0.25;
         ctx.fillStyle = '#facc15';
-        ctx.shadowColor = '#ef4444';
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.ellipse(VIEW_W / 2 - 14, 24, 5.5, 2.5, 0.12, 0, Math.PI * 2);
         ctx.ellipse(VIEW_W / 2 + 14, 24, 5.5, 2.5, -0.12, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
       }
 
       // Светомузыка + диско-шар при активном Disco
@@ -7114,7 +7124,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
         // Диско-шар сверху по центру
-        ctx.save();
+        pushSave();
         ctx.translate(VIEW_W / 2, 34);
         ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 2;
@@ -7122,20 +7132,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.moveTo(0, -34);
         ctx.lineTo(0, -14);
         ctx.stroke();
+        ctx.fillStyle = `hsla(${hue}, 90%, 65%, 0.35)`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = `hsl(${hue}, 90%, 72%)`;
-        ctx.shadowColor = `hsl(${hue}, 90%, 65%)`;
-        ctx.shadowBlur = 18;
         ctx.beginPath();
         ctx.arc(0, 0, 16, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.restore();
+        popRestore();
       }
 
       // Комбо-счётчик «МЯСОРУБКА xN!» справа вверху на канвасе
       if (s.comboCount >= 3 && s.comboTimer > 0) {
         const pulse = 1 + Math.sin(s.elapsedSec * 18) * 0.06;
-        ctx.save();
+        pushSave();
         ctx.translate(VIEW_W - 115, 36);
         ctx.scale(pulse, pulse);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -7148,7 +7159,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.textBaseline = 'middle';
         ctx.fillStyle = s.comboCount >= 15 ? '#fde047' : '#fca5a5';
         ctx.fillText(`🔥 МЯСОРУБКА x${s.comboCount}!`, 0, -1);
-        ctx.restore();
+        popRestore();
       }
 
       // Screen-Space Pointer Arrows for Offscreen Weapon Drops & Red Orbs
@@ -7159,7 +7170,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const ang = Math.atan2(drop.y - p.y, drop.x - p.x);
         const ax = Math.max(26, Math.min(VIEW_W - 26, VIEW_W / 2 + Math.cos(ang) * 410));
         const ay = Math.max(26, Math.min(VIEW_H - 26, VIEW_H / 2 + Math.sin(ang) * 235));
-        ctx.save();
+        pushSave();
         ctx.translate(ax, ay);
         ctx.fillStyle = WEAPONS[drop.weaponId].color;
         ctx.beginPath();
@@ -7170,7 +7181,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('★', 0, 0.5);
-        ctx.restore();
+        popRestore();
       }
 
       // Экранный указатель на Ядерную кнопку за пределами экрана
@@ -7182,7 +7193,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const ang = Math.atan2(orb.y - p.y, orb.x - p.x);
         const ax = Math.max(28, Math.min(VIEW_W - 28, VIEW_W / 2 + Math.cos(ang) * 405));
         const ay = Math.max(28, Math.min(VIEW_H - 28, VIEW_H / 2 + Math.sin(ang) * 230));
-        ctx.save();
+        pushSave();
         ctx.translate(ax, ay);
         ctx.fillStyle = '#facc15';
         ctx.beginPath();
@@ -7196,7 +7207,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('☢', 0, 0.5);
-        ctx.restore();
+        popRestore();
       }
 
       // Экранный указатель на припаркованный Танк S.T.A.G.
@@ -7207,7 +7218,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const ang = Math.atan2(s.tank.y - p.y, s.tank.x - p.x);
           const ax = Math.max(28, Math.min(VIEW_W - 28, VIEW_W / 2 + Math.cos(ang) * 405));
           const ay = Math.max(28, Math.min(VIEW_H - 28, VIEW_H / 2 + Math.sin(ang) * 230));
-          ctx.save();
+          pushSave();
           ctx.translate(ax, ay);
           ctx.fillStyle = '#10b981';
           ctx.beginPath();
@@ -7221,7 +7232,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('🛡️', 0, 0.5);
-          ctx.restore();
+          popRestore();
         }
       }
 
@@ -7253,7 +7264,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const rh = 82;
         const rx = VIEW_W - rw - 12;
         const ry = VIEW_H - rh - 12;
-        ctx.save();
+        pushSave();
         ctx.fillStyle = 'rgba(5, 8, 12, 0.78)';
         ctx.fillRect(rx, ry, rw, rh);
         ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)';
@@ -7302,7 +7313,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(toRx(p.x), toRy(p.y), 3.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        popRestore();
       }
 
       // Ослепительная вспышка при нажатии Ядерной кнопки или взрыве Танка
@@ -7315,6 +7326,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       }
       } finally {
+        while (saveDepth > 0) {
+          ctx.restore();
+          saveDepth -= 1;
+        }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
         ctx.shadowBlur = 0;
