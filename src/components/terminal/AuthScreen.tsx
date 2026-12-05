@@ -6,7 +6,6 @@ import {
   Eye,
   EyeOff,
   LogIn,
-  UserPlus,
   ShieldAlert,
   Database,
   CheckCircle2,
@@ -18,9 +17,8 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { StagBrandLogo } from './StagBrandLogo';
 
 export function AuthScreen() {
-  const { login, register, loginWithSteam, steamAuthError, clearSteamAuthError, siteSettings } =
+  const { login, loginWithSteam, steamAuthError, clearSteamAuthError, siteSettings } =
     usePlayerAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -47,10 +45,7 @@ export function AuthScreen() {
     clearSteamAuthError();
     setSubmitting(true);
     try {
-      const res =
-        mode === 'login'
-          ? await login(username, password)
-          : await register(username, password);
+      const res = await login(username, password);
       if (res.error) {
         setError(res.error);
       }
@@ -106,14 +101,13 @@ export function AuthScreen() {
             </div>
           </div>
 
-          {/* Mode Tabs */}
           {siteSettings.maintenanceMode && (
             <div className="mt-4 rounded border border-amber-500/45 bg-amber-500/10 px-3 py-2.5 font-mono-tech text-[11px] text-amber-200">
               РЕЖИМ ТЕХРАБОТ АКТИВЕН: вход открыт только для администраторов.
             </div>
           )}
 
-          {/* Primary Steam OpenID Button */}
+          {/* Primary Steam Registration & Login */}
           <div className="mt-5 space-y-2.5">
             <button
               type="button"
@@ -135,49 +129,8 @@ export function AuthScreen() {
               </span>
             </button>
             <div className="text-center font-mono-tech text-[10px] text-slate-400">
-              Рекомендуется для игроков DayZ: профиль и SteamID64 привязываются автоматически.
+              Регистрация новых аккаунтов — только через Steam (профиль и SteamID64 привязываются автоматически).
             </div>
-          </div>
-
-          <div className="my-5 flex items-center gap-3">
-            <div className="h-px flex-1 bg-slate-800" />
-            <span className="font-mono-tech text-[10px] tracking-wider text-slate-500 uppercase">
-              или по логину / паролю
-            </span>
-            <div className="h-px flex-1 bg-slate-800" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 rounded border border-slate-800 bg-black/50 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
-              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded py-2 font-mono-tech text-xs font-semibold uppercase transition-colors ${
-                mode === 'login'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Вход</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
-              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded py-2 font-mono-tech text-xs font-semibold uppercase transition-colors ${
-                mode === 'register'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              <span>Регистрация</span>
-            </button>
           </div>
 
           <div className="mt-4 flex items-start gap-2 rounded border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs leading-relaxed text-emerald-100/85">
@@ -188,7 +141,15 @@ export function AuthScreen() {
             </span>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-800" />
+            <span className="font-mono-tech text-[10px] tracking-wider text-slate-500 uppercase">
+              вход для уже зарегистрированных
+            </span>
+            <div className="h-px flex-1 bg-slate-800" />
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
                 htmlFor="auth-username"
@@ -205,9 +166,8 @@ export function AuthScreen() {
                   setUsername(e.target.value);
                   if (error) setError('');
                 }}
-                placeholder="Например: Ворон-07"
+                placeholder="Введите существующий логин..."
                 autoComplete="username"
-                autoFocus
                 className="font-mono-tech w-full rounded border border-slate-700 bg-[#05080b] px-3.5 py-3 text-sm text-emerald-200 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -215,13 +175,10 @@ export function AuthScreen() {
             <div>
               <label
                 htmlFor="auth-password"
-                className="font-mono-tech mb-1.5 flex items-center justify-between text-xs text-slate-300 uppercase"
+                className="font-mono-tech mb-1.5 flex items-center gap-1.5 text-xs text-slate-300 uppercase"
               >
-                <span className="flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Пароль аккаунта</span>
-                </span>
-                <span className="text-[10px] text-slate-500">мин. 6 символов</span>
+                <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Пароль аккаунта</span>
               </label>
               <div className="relative">
                 <input
@@ -233,7 +190,7 @@ export function AuthScreen() {
                     if (error) setError('');
                   }}
                   placeholder="Введите пароль..."
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   className="font-mono-tech w-full rounded border border-slate-700 bg-[#05080b] py-3 pr-10 pl-3.5 text-sm text-emerald-200 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <button
@@ -256,16 +213,10 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={submitting}
-              className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded bg-emerald-600 px-5 py-3 text-xs font-bold tracking-[0.16em] text-white uppercase shadow-[0_0_24px_rgba(16,185,129,0.25)] transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-emerald-500/50 bg-emerald-600/90 px-5 py-3 text-xs font-bold tracking-[0.16em] text-white uppercase shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {mode === 'login' ? <LogIn className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-              <span>
-                {submitting
-                  ? 'ПОДКЛЮЧЕНИЕ...'
-                  : mode === 'login'
-                    ? 'Войти в терминал'
-                    : 'Зарегистрироваться и войти'}
-              </span>
+              <LogIn className="h-4 w-4" />
+              <span>{submitting ? 'ПОДКЛЮЧЕНИЕ...' : 'Войти по логину'}</span>
             </button>
           </form>
 
@@ -285,7 +236,6 @@ export function AuthScreen() {
                   <button
                     type="button"
                     onClick={() => {
-                      setMode('login');
                       setUsername('admin');
                       setPassword('admin123');
                       setError('');

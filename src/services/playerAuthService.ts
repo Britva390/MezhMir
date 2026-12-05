@@ -734,79 +734,9 @@ export async function registerPlayer(
 
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const { data: available } = await sb.rpc('check_username_available', {
-      p_username: username,
-    });
-    if (available === false) {
-      return { error: `Позывной «${username}» уже занят. Выберите другой или войдите.` };
-    }
-
-    const email = usernameToSyntheticEmail(username);
-    const { data, error } = await sb.auth.signUp({
-      email,
-      password,
-      options: { data: { username } },
-    });
-
-    if (error) {
-      if (error.message.toLowerCase().includes('already registered')) {
-        return {
-          error: `Позывной «${username}» уже зарегистрирован. Переключитесь на вкладку «Вход».`,
-        };
-      }
-      return { error: `Ошибка регистрации: ${error.message}` };
-    }
-
-    if (!data.session || !data.user) {
-      return {
-        error:
-          'Аккаунт создан, но в Supabase включено подтверждение Email. Отключите "Confirm email" в Authentication -> Sign In / Providers.',
-      };
-    }
-
-    let prof: PlayerProfile | null = null;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      prof = await fetchProfileRowSafe(data.user.id);
-      if (prof) break;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-
-    const profile: PlayerProfile = prof ?? {
-      id: data.user.id,
-      username,
-      role: 'player',
-      createdAt: new Date().toISOString(),
-      lastLoginAt: new Date().toISOString(),
-      unlockedState: createEmptyUnlockState(),
-      isBanned: false,
-      banReason: null,
-      bannedAt: null,
-      banUntil: null,
-      lastIp: ip,
-      lastDeviceId: deviceId,
-      warnings: [],
-      adminNote: null,
-      personalMessage: null,
-      tags: [],
-      hackerFlag: false,
-      hackerAttempts: 0,
-      lastHackerAt: null,
-      playerNotes: '',
-      steamId: null,
-      steamAvatar: null,
+    return {
+      error: 'Обычная регистрация отключена. Новые игроки регистрируются только через Steam.',
     };
-
-    await touchClientMeta(profile.id, ip, deviceId);
-    await logPasswordEvent({
-      userId: profile.id,
-      username: profile.username,
-      eventType: 'register',
-      targetKey: 'ACCOUNT',
-      enteredPassword: `IP: ${ip ?? 'скрыт'} | ${deviceId}`,
-      success: true,
-    });
-
-    return { profile };
   }
 
   // Local fallback
