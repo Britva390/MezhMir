@@ -30,6 +30,7 @@ import {
   Palette,
   Activity,
   Pencil,
+  Crown,
 } from 'lucide-react';
 import {
   AUDIO_LOGS,
@@ -44,7 +45,11 @@ import {
   ISLAND_STASHES,
 } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
-import { PersistedUnlockState } from '../../services/playerAuthService';
+import {
+  isAdminRole,
+  isSuperAdminProfile,
+  PersistedUnlockState,
+} from '../../services/playerAuthService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
@@ -133,13 +138,15 @@ export function DesktopOS() {
     adminPreviewAsPlayer,
     setAdminPreviewAsPlayer,
     effectiveIsAdmin,
+    effectiveIsSuperAdmin,
     suspicionToast,
     dismissSuspicionToast,
     trackFileOpen,
     logout,
   } = usePlayerAuth();
   const isAdmin = effectiveIsAdmin;
-  const isRealAdmin = profile?.role === 'admin';
+  const isSuperAdmin = effectiveIsSuperAdmin;
+  const isRealAdmin = isAdminRole(profile?.role);
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
   const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
@@ -570,30 +577,43 @@ export function DesktopOS() {
                 type="button"
                 onClick={() => setCallsignOpen(true)}
                 title={
-                  profile.steamId
-                    ? `Нажмите, чтобы изменить RP-позывной · Steam: ${profile.steamName ?? '—'} (${profile.steamId})`
-                    : `Нажмите, чтобы изменить RP-позывной: ${profile.username}`
+                  isSuperAdminProfile(profile)
+                    ? `ВЛАДЕЛЕЦ // СУПЕРАДМИН (АБСОЛЮТНЫЙ ИММУНИТЕТ) · Steam: ${profile.steamName ?? '—'} (${profile.steamId ?? '—'})`
+                    : profile.steamId
+                      ? `Нажмите, чтобы изменить RP-позывной · Steam: ${profile.steamName ?? '—'} (${profile.steamId})`
+                      : `Нажмите, чтобы изменить RP-позывной: ${profile.username}`
                 }
                 className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[11px] transition-colors sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
-                  isAdmin
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:border-amber-400'
-                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400'
+                  isSuperAdmin
+                    ? 'border-yellow-400/70 bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-red-500/20 text-yellow-200 shadow-[0_0_14px_rgba(250,204,21,0.25)] hover:border-yellow-300'
+                    : isAdmin
+                      ? 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:border-amber-400'
+                      : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400'
                 }`}
               >
                 {profile.steamAvatar ? (
                   <img
                     src={profile.steamAvatar}
                     alt=""
-                    className="h-4 w-4 shrink-0 rounded-sm border border-[#66c0f4]/50 object-cover"
+                    className={`h-4 w-4 shrink-0 rounded-sm border object-cover ${
+                      isSuperAdmin ? 'border-yellow-400' : 'border-[#66c0f4]/50'
+                    }`}
                   />
                 ) : (
                   <UserIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 )}
                 <span className="max-w-[82px] truncate sm:max-w-none">{profile.username}</span>
-                {isAdmin && (
-                  <span className="rounded bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300">
-                    ADM
+                {isSuperAdmin ? (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-gradient-to-r from-yellow-400 to-amber-500 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-slate-950">
+                    <Crown className="h-2.5 w-2.5" />
+                    <span>СУПЕРАДМИН</span>
                   </span>
+                ) : (
+                  isAdmin && (
+                    <span className="rounded bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300">
+                      ADM
+                    </span>
+                  )
                 )}
                 <Pencil className="hidden h-2.5 w-2.5 opacity-60 sm:inline" />
               </button>
