@@ -6,8 +6,9 @@ import {
   Crown,
   Lock,
   CheckCircle2,
-  Sparkles,
   KeyRound,
+  Swords,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   ACHIEVEMENTS,
@@ -16,9 +17,11 @@ import {
 } from '../../config/achievementsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
-  fetchLeaderboard,
-  LeaderboardEntry,
+  fetchMutantLeaderboard,
+  getMyLocalMutantBest,
+  MutantLeaderboardEntry,
 } from '../../services/playerAuthService';
+import { MutantSurvivalGame } from './MutantSurvivalGame';
 
 const TIER_STYLES: Record<AchievementTier, { label: string; cls: string }> = {
   common: {
@@ -44,18 +47,17 @@ const TIER_STYLES: Record<AchievementTier, { label: string; cls: string }> = {
 };
 
 export function AchievementsLeaderboardModule({
-  initialView = 'achievements',
+  initialView = 'game',
 }: {
-  initialView?: 'achievements' | 'leaderboard';
+  initialView?: 'game' | 'leaderboard' | 'achievements';
 }) {
-  const { profile, failCount, effectiveIsAdmin } = usePlayerAuth();
-  const [view, setView] = useState<'achievements' | 'leaderboard'>(initialView);
-  const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked' | 'funny'>(
-    'all'
-  );
-  const [rows, setRows] = useState<LeaderboardEntry[]>([]);
+  const { profile, failCount } = usePlayerAuth();
+  const [view, setView] = useState<'game' | 'leaderboard' | 'achievements'>(initialView);
+  const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked' | 'funny'>('all');
+  const [rows, setRows] = useState<MutantLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [scoreVersion, setScoreVersion] = useState(0);
 
   useEffect(() => {
     setView(initialView);
@@ -65,7 +67,7 @@ export function AchievementsLeaderboardModule({
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetchLeaderboard();
+      const res = await fetchMutantLeaderboard();
       if (res.error) setErrorMsg(res.error);
       setRows(res.entries);
     } finally {
@@ -87,38 +89,33 @@ export function AchievementsLeaderboardModule({
       };
     }
     return computePlayerScore({
+      userId: profile.id,
       unlockedState: profile.unlockedState,
       hackerFlag: profile.hackerFlag,
       failCount,
     });
-  }, [profile, failCount]);
+  }, [profile, failCount, scoreVersion]);
 
   const rankedLeaderboard = useMemo(() => {
-    return rows
+    return [...rows]
       .filter((r) => r.role !== 'admin')
-      .map((r) => {
-        const score = computePlayerScore({
-          unlockedState: r.unlockedState,
-          hackerFlag: r.hackerFlag,
-          failCount: r.failCount,
-        });
-        return {
-          ...r,
-          ...score,
-        };
-      })
       .sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        if (b.totalPasswordsOpened !== a.totalPasswordsOpened) {
-          return b.totalPasswordsOpened - a.totalPasswordsOpened;
-        }
-        return b.unlockedCount - a.unlockedCount;
+        if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+        if (b.bestWave !== a.bestWave) return b.bestWave - a.bestWave;
+        return b.bestKills - a.bestKills;
       });
   }, [rows]);
 
+  const myGameEntry = useMemo(() => {
+    if (!profile) return null;
+    const fromBoard = rows.find((r) => r.userId === profile.id);
+    if (fromBoard) return fromBoard;
+    return getMyLocalMutantBest(profile.id);
+  }, [profile, rows, scoreVersion]);
+
   const myRank = useMemo(() => {
     if (!profile) return null;
-    const idx = rankedLeaderboard.findIndex((r) => r.id === profile.id);
+    const idx = rankedLeaderboard.findIndex((r) => r.userId === profile.id);
     return idx === -1 ? null : idx + 1;
   }, [rankedLeaderboard, profile]);
 
@@ -135,35 +132,34 @@ export function AchievementsLeaderboardModule({
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/35 bg-[#0a0f14] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-500/35 bg-[#0a0f14] p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded border border-amber-500/40 bg-amber-500/15 text-amber-300">
-            <Trophy className="h-5 w-5" />
+          <div className="flex h-11 w-11 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+            <Swords className="h-5 w-5" />
           </div>
           <div>
-            <div className="font-mono-tech text-[10px] tracking-[0.2em] text-amber-400 uppercase">
-              ПРОГРЕСС ОПЕРАТИВНИКА // S.T.A.G.
+            <div className="font-mono-tech text-[10px] tracking-[0.2em] text-emerald-400 uppercase">
+              БОЕВОЙ ПОЛИГОН // S.T.A.G. ARENA
             </div>
             <h2 className="font-display text-2xl font-bold text-white uppercase">
-              Достижения и таблица лидеров
+              Волны мутантов и рейтинг бойцов
             </h2>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setView('achievements')}
+            onClick={() => setView('game')}
             className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
-              view === 'achievements'
-                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+              view === 'game'
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                 : 'border-slate-800 bg-black/50 text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Award className="h-3.5 w-3.5" />
-            <span>
-              Достижения ({mySummary.unlockedCount}/{ACHIEVEMENTS.length})
-            </span>
+            <Swords className="h-3.5 w-3.5" />
+            <span>2D Игра</span>
           </button>
+
           <button
             onClick={() => {
               setView('leaderboard');
@@ -171,44 +167,54 @@ export function AchievementsLeaderboardModule({
             }}
             className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
               view === 'leaderboard'
-                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
                 : 'border-slate-800 bg-black/50 text-slate-400 hover:text-slate-200'
             }`}
           >
             <Crown className="h-3.5 w-3.5" />
-            <span>Таблица лидеров</span>
+            <span>Рейтинг бойцов ({rankedLeaderboard.length})</span>
+          </button>
+
+          <button
+            onClick={() => setView('achievements')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
+              view === 'achievements'
+                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                : 'border-slate-800 bg-black/50 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Award className="h-3.5 w-3.5" />
+            <span>
+              Мои достижения ({mySummary.unlockedCount}/{ACHIEVEMENTS.length})
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Personal Summary Cards */}
+      {/* Personal Game Summary Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded border border-slate-800 bg-[#0a0f14] p-3.5">
           <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
-            Открыто паролей
-          </div>
-          <div className="mt-1 font-display text-2xl font-bold text-emerald-400">
-            {mySummary.totalPasswordsOpened}{' '}
-            <span className="text-sm font-normal text-slate-500">/ 45</span>
-          </div>
-        </div>
-        <div className="rounded border border-slate-800 bg-[#0a0f14] p-3.5">
-          <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
-            Достижений
+            Мой рекорд (Счёт)
           </div>
           <div className="mt-1 font-display text-2xl font-bold text-amber-300">
-            {mySummary.unlockedCount}{' '}
-            <span className="text-sm font-normal text-slate-500">
-              / {ACHIEVEMENTS.length}
-            </span>
+            {myGameEntry?.bestScore ?? 0}
           </div>
         </div>
         <div className="rounded border border-slate-800 bg-[#0a0f14] p-3.5">
           <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
-            Очки рейтинга
+            Макс. волна
+          </div>
+          <div className="mt-1 font-display text-2xl font-bold text-emerald-400">
+            {myGameEntry?.bestWave ?? 0}
+          </div>
+        </div>
+        <div className="rounded border border-slate-800 bg-[#0a0f14] p-3.5">
+          <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
+            Макс. убийств
           </div>
           <div className="mt-1 font-display text-2xl font-bold text-cyan-300">
-            {mySummary.points}
+            {myGameEntry?.bestKills ?? 0}
           </div>
         </div>
         <div className="rounded border border-slate-800 bg-[#0a0f14] p-3.5">
@@ -221,9 +227,118 @@ export function AchievementsLeaderboardModule({
         </div>
       </div>
 
-      {/* ACHIEVEMENTS VIEW */}
+      {/* 2D MUTANT SURVIVAL GAME */}
+      {view === 'game' && (
+        <MutantSurvivalGame
+          onScoreSubmitted={() => {
+            setScoreVersion((v) => v + 1);
+            void loadLeaderboard();
+          }}
+        />
+      )}
+
+      {/* GAME-ONLY LEADERBOARD VIEW */}
+      {view === 'leaderboard' && (
+        <div className="space-y-3 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2 font-mono-tech text-xs text-amber-300 uppercase">
+              <Trophy className="h-4 w-4" />
+              <span>Общий рейтинг по игре «Волны мутантов»</span>
+            </div>
+            <button
+              onClick={() => void loadLeaderboard()}
+              disabled={loading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-black/50 px-3 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
+            >
+              <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+              <span>Обновить</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 rounded border border-emerald-500/25 bg-emerald-950/15 px-3 py-2 font-mono-tech text-[11px] text-emerald-200/90">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>
+              Приватность: в таблице лидеров отображаются только боевые рекорды в 2D-игре. Ваш
+              прогресс расшифровки сайта и личные достижения скрыты от других игроков.
+            </span>
+          </div>
+
+          {errorMsg && (
+            <div className="rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 font-mono-tech text-xs text-amber-200">
+              Для общей онлайн-таблицы лидеров выполните `supabase/migration_v7_mutant_arena.sql`
+              в Supabase SQL Editor ({errorMsg}). Пока показаны локальные рекорды.
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left font-mono-tech text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-[10px] text-slate-500 uppercase">
+                  <th className="py-2 pr-3">Место</th>
+                  <th className="py-2 pr-3">Боец</th>
+                  <th className="py-2 pr-3">Рекорд (Очки)</th>
+                  <th className="py-2 pr-3">Макс. волна</th>
+                  <th className="py-2 pr-3">Убито</th>
+                  <th className="py-2 pr-3">Уровень</th>
+                  <th className="py-2">Игр</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {rankedLeaderboard.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500">
+                      Пока никто не установил рекорд в 2D-игре. Станьте первым!
+                    </td>
+                  </tr>
+                ) : (
+                  rankedLeaderboard.map((entry, idx) => {
+                    const rank = idx + 1;
+                    const isMe = profile?.id === entry.userId;
+                    const medal =
+                      rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+                    return (
+                      <tr
+                        key={entry.userId}
+                        className={isMe ? 'bg-emerald-500/10' : 'hover:bg-white/[0.02]'}
+                      >
+                        <td className="py-2.5 pr-3 text-sm font-bold text-white">{medal}</td>
+                        <td className="py-2.5 pr-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-white">{entry.username}</span>
+                            {isMe && (
+                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                                ВЫ
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 pr-3 font-bold text-amber-300">
+                          {entry.bestScore}
+                        </td>
+                        <td className="py-2.5 pr-3 text-emerald-300">
+                          Волна {entry.bestWave}
+                        </td>
+                        <td className="py-2.5 pr-3 text-slate-200">{entry.bestKills}</td>
+                        <td className="py-2.5 pr-3 text-cyan-300">Ур. {entry.bestLevel}</td>
+                        <td className="py-2.5 text-slate-400">{entry.gamesPlayed}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* PRIVATE PERSONAL ACHIEVEMENTS VIEW */}
       {view === 'achievements' && (
         <div className="space-y-4">
+          <div className="rounded border border-slate-800 bg-[#0a0f14] px-3.5 py-2.5 font-mono-tech text-[11px] text-slate-400">
+            Личный архив достижений ({mySummary.unlockedCount}/{ACHIEVEMENTS.length}). Эти данные
+            видите <strong className="text-slate-200">только вы</strong>.
+          </div>
+
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -312,111 +427,6 @@ export function AchievementsLeaderboardModule({
                 </div>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {/* LEADERBOARD VIEW */}
-      {view === 'leaderboard' && (
-        <div className="space-y-3 rounded-md border border-slate-800 bg-[#0a0f14] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300 uppercase">
-              <Sparkles className="h-4 w-4" />
-              <span>Топ оперативников по расшифрованным паролям и достижениям</span>
-            </div>
-            <button
-              onClick={() => void loadLeaderboard()}
-              disabled={loading}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-black/50 px-3 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
-            >
-              <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-              <span>Обновить</span>
-            </button>
-          </div>
-
-          {errorMsg && (
-            <div className="rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 font-mono-tech text-xs text-amber-200">
-              Для общей таблицы лидеров выполните `supabase/migration_v3_ultimate.sql` в
-              Supabase SQL Editor ({errorMsg}).
-            </div>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono-tech text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-[10px] text-slate-500 uppercase">
-                  <th className="py-2 pr-3">Место</th>
-                  <th className="py-2 pr-3">Позывной</th>
-                  <th className="py-2 pr-3">Паролей</th>
-                  <th className="py-2 pr-3">Достижений</th>
-                  <th className="py-2">Очки XP</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {rankedLeaderboard.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
-                      Пока нет данных для таблицы лидеров.
-                    </td>
-                  </tr>
-                ) : (
-                  rankedLeaderboard.map((entry, idx) => {
-                    const rank = idx + 1;
-                    const isMe = profile?.id === entry.id;
-                    const medal =
-                      rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
-                    const visibleTags = entry.tags.filter(
-                      (t) => effectiveIsAdmin || isMe || t !== 'ВЗЛОМЩИК'
-                    );
-                    return (
-                      <tr
-                        key={entry.id}
-                        className={
-                          isMe ? 'bg-emerald-500/10' : 'hover:bg-white/[0.02]'
-                        }
-                      >
-                        <td className="py-2.5 pr-3 text-sm font-bold text-white">
-                          {medal}
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-white">
-                              {entry.username}
-                            </span>
-                            {isMe && (
-                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
-                                ВЫ
-                              </span>
-                            )}
-                            {visibleTags.map((t) => (
-                              <span
-                                key={t}
-                                className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                                  t === 'ВЗЛОМЩИК'
-                                    ? 'border-red-500/60 bg-red-500/20 text-red-300'
-                                    : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
-                                }`}
-                              >
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-3 text-emerald-300">
-                          {entry.totalPasswordsOpened} / 45
-                        </td>
-                        <td className="py-2.5 pr-3 text-amber-300">
-                          {entry.unlockedCount} / {ACHIEVEMENTS.length}
-                        </td>
-                        <td className="py-2.5 font-bold text-cyan-300">
-                          {entry.points} XP
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
           </div>
         </div>
       )}

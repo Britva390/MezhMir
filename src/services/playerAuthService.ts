@@ -104,6 +104,18 @@ export interface LeaderboardEntry {
   failCount: number;
 }
 
+export interface MutantLeaderboardEntry {
+  userId: string;
+  username: string;
+  role: PlayerRole;
+  bestScore: number;
+  bestWave: number;
+  bestKills: number;
+  bestLevel: number;
+  gamesPlayed: number;
+  updatedAt: string;
+}
+
 export interface AccessBanInfo {
   banned: boolean;
   type?: 'ip' | 'device' | 'account';
@@ -2696,6 +2708,152 @@ export async function reduceStagTraceViaHack(
     hackerAttempts: nextAttempts,
     tags: nextTags,
     reducedBy: clampedSteps,
+  };
+}
+
+// =====================================================================
+// V7: РЕЙТИНГ И РЕКОРДЫ 2D-ИГРЫ «ВОЛНЫ МУТАНТОВ»
+// =====================================================================
+
+const LOCAL_MUTANT_SCORES_KEY = 'stag_mutant_scores_v1';
+
+function loadLocalMutantScores(): MutantLeaderboardEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_MUTANT_SCORES_KEY);
+    return raw ? (JSON.parse(raw) as MutantLeaderboardEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalMutantScores(list: MutantLeaderboardEntry[]): void {
+  try {
+    localStorage.setItem(LOCAL_MUTANT_SCORES_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+export function getMyLocalMutantBest(userId: string): MutantLeaderboardEntry | null {
+  return loadLocalMutantScores().find((x) => x.userId === userId) ?? null;
+}
+
+export async function submitMutantGameScore(input: {
+  userId: string;
+  username: string;
+  role: PlayerRole;
+  score: number;
+  wave: number;
+  kills: number;
+  level: number;
+}): Promise<{ entry: MutantLeaderboardEntry; error?: string }> {
+  const nowIso = new Date().toISOString();
+  const list = loadLocalMutantScores();
+  const idx = list.findIndex((x) => x.userId === input.userId);
+  const prev = idx !== -1 ? list[idx] : null;
+  const localEntry: MutantLeaderboardEntry = {
+    userId: input.userId,
+    username: input.username,
+    role: input.role,
+    bestScore: Math.max(prev?.bestScore ?? 0, Math.round(input.score)),
+    bestWave: Math.max(prev?.bestWave ?? 0, Math.round(input.wave)),
+    bestKills: Math.max(prev?.bestKills ?? 0, Math.round(input.kills)),
+    bestLevel: Math.max(prev?.bestLevel ?? 1, Math.round(input.level)),
+    gamesPlayed: (prev?.gamesPlayed ?? 0) + 1,
+    updatedAt: nowIso,
+  };
+  if (idx !== -1) {
+    list[idx] = localEntry;
+  } else {
+    list.push(localEntry);
+  }
+  saveLocalMutantScores(list);
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('submit_mutant_game_score', {
+        p_score: Math.round(input.score),
+        p_wave: Math.round(input.wave),
+        p_kills: Math.round(input.kills),
+        p_level: Math.round(input.level),
+      });
+      if (error) {
+        return { entry: localEntry, error: error.message };
+      }
+      const res = (data ?? {}) as {
+        ok?: boolean;
+        best_score?: number;
+        best_wave?: number;
+        best_kills?: number;
+        best_level?: number;
+        games_played?: number;
+      };
+      if (res.ok) {
+        const synced: MutantLeaderboardEntry = {
+          userId: input.userId,
+          username: input.username,
+          role: input.role,
+          bestScore: Number(res.best_score ?? localEntry.bestScore),
+          bestWave: Number(res.best_wave ?? localEntry.bestWave),
+          bestKills: Number(res.best_kills ?? localEntry.bestKills),
+          bestLevel: Number(res.best_level ?? localEntry.bestLevel),
+          gamesPlayed: Number(res.games_played ?? localEntry.gamesPlayed),
+          updatedAt: nowIso,
+        };
+        const nextList = loadLocalMutantScores();
+        const sIdx = nextList.findIndex((x) => x.userId === input.userId);
+        if (sIdx !== -1) nextList[sIdx] = synced;
+        else nextList.push(synced);
+        saveLocalMutantScores(nextList);
+        return { entry: synced };
+      }
+    } catch (err) {
+      return {
+        entry: localEntry,
+        error: err instanceof Error ? err.message : 'Ошибка отправки рекорда.',
+      };
+    }
+  }
+
+  return { entry: localEntry };
+}
+
+export async function fetchMutantLeaderboard(): Promise<{
+  entries: MutantLeaderboardEntry[];
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('get_mutant_leaderboard');
+      if (error) {
+        return { entries: loadLocalMutantScores(), error: error.message };
+      }
+      const rows = Array.isArray(data) ? data : [];
+      return {
+        entries: rows.map((r: Record<string, unknown>) => ({
+          userId: String(r.user_id),
+          username: String(r.username ?? 'Боец'),
+          role: r.role === 'admin' ? 'admin' : 'player',
+          bestScore: Number(r.best_score ?? 0),
+          bestWave: Number(r.best_wave ?? 0),
+          bestKills: Number(r.best_kills ?? 0),
+          bestLevel: Number(r.best_level ?? 1),
+          gamesPlayed: Number(r.games_played ?? 0),
+          updatedAt: String(r.updated_at ?? ''),
+        })),
+      };
+    } catch (err) {
+      return {
+        entries: loadLocalMutantScores(),
+        error: err instanceof Error ? err.message : 'Ошибка загрузки рейтинга.',
+      };
+    }
+  }
+
+  return {
+    entries: loadLocalMutantScores().sort((a, b) => b.bestScore - a.bestScore),
   };
 }
 
