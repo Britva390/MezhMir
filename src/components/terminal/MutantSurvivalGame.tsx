@@ -373,7 +373,7 @@ interface Projectile {
 interface Orb {
   x: number;
   y: number;
-  type: 'xp' | 'red';
+  type: 'xp' | 'red' | 'medkit' | 'nuke';
   value: number;
   r: number;
 }
@@ -487,6 +487,15 @@ interface EngineState {
     spawnedWaves: number[];
   };
   baibakWarningWaves: number[];
+  nukeSpawnedWaves: number[];
+  nukeScene: {
+    active: boolean;
+    timer: number;
+    maxTimer: number;
+    phaseAnnounced: boolean;
+    detonated: boolean;
+    flashAlpha: number;
+  } | null;
   banner: {
     title: string;
     subtitle: string;
@@ -572,6 +581,8 @@ function createInitialEngine(): EngineState {
       spawnedWaves: [],
     },
     baibakWarningWaves: [],
+    nukeSpawnedWaves: [],
+    nukeScene: null,
     banner: null,
     statLvls: {
       power: 0,
@@ -1083,6 +1094,57 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
         }
 
+        // Выпадение хилок (аптечек S.T.A.G.) с врагов
+        const medkitsOnMap = s.orbs.filter((o) => o.type === 'medkit').length;
+        const medkitChance =
+          e.kind === 'boss'
+            ? 1
+            : e.kind === 'elite' || e.kind === 'brute'
+              ? 0.2
+              : 0.055;
+        if (medkitsOnMap < 6 && Math.random() < medkitChance) {
+          s.orbs.push({
+            x: e.x - 10,
+            y: e.y + 8,
+            type: 'medkit',
+            value: 24,
+            r: 9.5,
+          });
+        }
+
+        // Ядерная кнопка: 100% падает на 3 и 6 волнах, плюс редкий шанс на остальных
+        const nukesOnMap = s.orbs.some((o) => o.type === 'nuke');
+        const guaranteedWaveNuke =
+          (s.wave === 3 || s.wave === 6) &&
+          !s.nukeSpawnedWaves.includes(s.wave) &&
+          !nukesOnMap;
+        const randomNukeChance =
+          !nukesOnMap &&
+          !s.nukeScene &&
+          (e.kind === 'elite' ? 0.018 : e.kind === 'brute' ? 0.01 : 0.003);
+
+        if (guaranteedWaveNuke || Math.random() < Number(randomNukeChance)) {
+          if (s.wave === 3 || s.wave === 6) {
+            s.nukeSpawnedWaves.push(s.wave);
+          }
+          s.orbs.push({
+            x: e.x + 12,
+            y: e.y - 8,
+            type: 'nuke',
+            value: 1,
+            r: 12,
+          });
+          s.texts.push({
+            x: e.x,
+            y: e.y - 24,
+            vy: -18,
+            text: '☢️ ЯДЕРНАЯ КНОПКА!',
+            color: '#facc15',
+            life: 2.0,
+          });
+          tapeSynth.playTabSwitch();
+        }
+
         spawnParticles(
           e.x,
           e.y,
@@ -1251,6 +1313,148 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (s.banner.life <= 0) s.banner = null;
       }
 
+      // Кинематографическая сцена ЯДЕРНОЙ КНОПКИ (все замирают -> мутанты переглядываются -> стаговец смеётся и жмёт -> все исчезают)
+      if (s.nukeScene && s.nukeScene.active) {
+        const ns = s.nukeScene;
+        ns.timer += dt;
+        if (ns.flashAlpha > 0) {
+          ns.flashAlpha = Math.max(0, ns.flashAlpha - dt * 1.4);
+        }
+
+        if (ns.timer >= 0.85 && !ns.phaseAnnounced) {
+          ns.phaseAnnounced = true;
+          s.banner = {
+            title: '👀 ВСЕ ЗАМЕРЛИ... МУТАНТЫ ПЕРЕГЛЯДЫВАЮТСЯ!',
+            subtitle: 'S.T.A.G.: «АХАХАХА! Сюрприз, ублюдки! Ловите!»',
+            tone: 'warning',
+            life: 2.4,
+          };
+          s.texts.push({
+            x: p.x,
+            y: p.y - 36,
+            vy: -10,
+            text: 'АХАХАХА! 😂',
+            color: '#facc15',
+            life: 1.25,
+          });
+          tapeSynth.playClick(640);
+        }
+
+        if (ns.timer >= 1.95 && !ns.detonated) {
+          ns.detonated = true;
+          ns.flashAlpha = 1.0;
+          s.shakeTimer = 0.55;
+          s.shakeMag = 9;
+          tapeSynth.playCriticalAlarm();
+
+          s.rings.push({
+            x: p.x,
+            y: p.y,
+            r: 20,
+            maxR: 960,
+            color: '#fef08a',
+            life: 0.75,
+            maxLife: 0.75,
+          });
+          s.texts.push({
+            x: p.x,
+            y: p.y - 42,
+            vy: -20,
+            text: '💥 *КЛИК!* ПОКА!',
+            color: '#ef4444',
+            life: 1.4,
+          });
+
+          // Очищаем вражеские снаряды и споры
+          s.projectiles = s.projectiles.filter((pr) => !pr.isEnemy);
+          s.pools = s.pools.filter((pl) => !pl.isEnemy);
+
+          // На 3 и 6 волнах (и для всех обычных/элитных мобов) ВСЕ мутанты исчезают!
+          // Для БайБака на 9-й волне, если выпала случайная кнопка — снимаем 45% HP, а свиту испаряем полностью.
+          const survivors: Enemy[] = [];
+          for (const e of s.enemies) {
+            if (e.kind === 'boss' && e.bossVariant === 'baibak') {
+              const dmg = e.maxHp * 0.45;
+              e.hp -= dmg;
+              e.hitFlash = 0.3;
+              if (e.hp <= 0) {
+                s.kills += 1;
+                s.score += 1800;
+                s.orbs.push({ x: e.x - 14, y: e.y, type: 'red', value: 1, r: 9 });
+                s.orbs.push({ x: e.x + 14, y: e.y, type: 'red', value: 1, r: 9 });
+                s.orbs.push({ x: e.x, y: e.y + 14, type: 'red', value: 1, r: 9.5 });
+              } else {
+                survivors.push(e);
+                s.texts.push({
+                  x: e.x,
+                  y: e.y - e.r - 12,
+                  vy: -16,
+                  text: `-${Math.round(dmg)} ☢️`,
+                  color: '#facc15',
+                  life: 1.2,
+                });
+              }
+              continue;
+            }
+
+            s.kills += 1;
+            const pts =
+              e.kind === 'boss'
+                ? 950
+                : e.kind === 'elite'
+                  ? 220
+                  : e.kind === 'brute'
+                    ? 85
+                    : 45;
+            s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
+            if (e.kind === 'boss') {
+              s.orbs.push({ x: e.x - 16, y: e.y, type: 'red', value: 1, r: 9 });
+              s.orbs.push({ x: e.x + 16, y: e.y, type: 'red', value: 1, r: 9 });
+              s.orbs.push({ x: e.x, y: e.y + 12, type: 'medkit', value: 24, r: 9.5 });
+            } else if (e.kind === 'elite') {
+              s.orbs.push({ x: e.x, y: e.y, type: 'red', value: 1, r: 8.5 });
+            }
+            spawnParticles(e.x, e.y, '#fef08a', e.kind === 'boss' ? 24 : 5, 160);
+          }
+          s.enemies = survivors;
+          s.banner = {
+            title: '☢️ ЯДЕРНЫЙ УДАР S.T.A.G. // ВСЕ МУТАНТЫ ИСЧЕЗЛИ!',
+            subtitle:
+              survivors.length > 0
+                ? 'Вся орда испарилась! BIO-SIN01 «БАЙБАК» чудом уцелел (-45% HP).'
+                : 'Сектор полностью зачищен! Ни одного мутанта не осталось.',
+            tone: 'baibak',
+            life: 4.0,
+          };
+        }
+
+        // Обновляем только частицы/кольца/тексты для плавной анимации взрыва
+        for (let i = s.rings.length - 1; i >= 0; i -= 1) {
+          const ring = s.rings[i];
+          ring.life -= dt;
+          ring.r = ring.maxR * (1 - ring.life / ring.maxLife);
+          if (ring.life <= 0) s.rings.splice(i, 1);
+        }
+        for (let i = s.texts.length - 1; i >= 0; i -= 1) {
+          const txt = s.texts[i];
+          txt.y += txt.vy * dt;
+          txt.life -= dt;
+          if (txt.life <= 0) s.texts.splice(i, 1);
+        }
+        for (let i = s.particles.length - 1; i >= 0; i -= 1) {
+          const pt = s.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) s.particles.splice(i, 1);
+        }
+
+        if (ns.timer >= ns.maxTimer) {
+          s.nukeScene = null;
+        }
+        return;
+      }
+
       if (s.elapsedSec < 0.1 && s.enemies.length === 0) {
         for (let k = 0; k < 14; k += 1) {
           spawnMutant(k % 4 === 0 ? 'runner' : 'walker');
@@ -1410,6 +1614,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         spawnMutant('elite');
       }
 
+      // Гарантированный резервный сброс Ядерной кнопки на 3 и 6 волне (если ещё не выпала с мобов)
+      if (
+        (s.wave === 3 || s.wave === 6) &&
+        !s.nukeSpawnedWaves.includes(s.wave) &&
+        WAVE_DURATION_SEC - s.waveTimer >= 6.5 &&
+        !s.orbs.some((o) => o.type === 'nuke')
+      ) {
+        s.nukeSpawnedWaves.push(s.wave);
+        const ang = Math.random() * Math.PI * 2;
+        const nx = Math.max(60, Math.min(WORLD_W - 60, p.x + Math.cos(ang) * 190));
+        const ny = Math.max(60, Math.min(WORLD_H - 60, p.y + Math.sin(ang) * 190));
+        s.orbs.push({ x: nx, y: ny, type: 'nuke', value: 1, r: 12 });
+        s.texts.push({
+          x: p.x,
+          y: p.y - 48,
+          vy: -16,
+          text: '☢️ СБРОШЕНА ЯДЕРНАЯ КНОПКА!',
+          color: '#facc15',
+          life: 2.1,
+        });
+        tapeSynth.playTabSwitch();
+      }
+
       // Dense Horde Spawning (lore experiments unlocked by wave)
       s.spawnTimer -= dt;
       const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
@@ -1418,11 +1645,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         for (let i = 0; i < batch; i += 1) {
           const roll = Math.random();
           let kind: MutantKind = 'walker';
-          if (s.wave >= 5 && roll < 0.14) kind = 'frost';
-          else if (s.wave >= 4 && roll < 0.28) kind = 'spine';
-          else if (s.wave >= 3 && roll < 0.44) kind = 'acid';
-          else if (s.wave >= 3 && roll < 0.58) kind = 'brute';
-          else if (s.wave >= 2 && roll < 0.76) kind = 'runner';
+          if (s.wave >= 5 && roll < 0.12) kind = 'frost';
+          else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
+          else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
+          else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
+          else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
           spawnMutant(kind);
         }
         s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
@@ -2090,52 +2317,49 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
 
         // О-12 «Носитель» (кислотный плевок)
-        if (e.kind === 'acid' && dist < 390) {
+        if (e.kind === 'acid' && dist < 350) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
-            e.shootCd = Math.max(1.4, 2.2 - s.wave * 0.06);
+            e.shootCd = Math.max(2.0, 2.8 - s.wave * 0.05);
             s.projectiles.push({
               x: e.x,
               y: e.y,
-              vx: (dx / dist) * 245,
-              vy: (dy / dist) * 245,
-              r: 5.2,
-              damage: e.damage * 0.9,
+              vx: (dx / dist) * 215,
+              vy: (dy / dist) * 215,
+              r: 4.8,
+              damage: e.damage * 0.68,
               pierce: 0,
               ricochetLeft: 0,
               knockback: 0,
               hitIds: new Set(),
               color: '#84cc16',
-              life: 2.0,
+              life: 1.9,
               isEnemy: true,
             });
           }
         }
 
-        // М-02 «Спинорост» (веер из 3 костяных шипов)
-        if (e.kind === 'spine' && dist < 420) {
+        // М-02 «Спинорост» (ослабленный одиночный костяной плевок)
+        if (e.kind === 'spine' && dist < 330) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
-            e.shootCd = 2.8;
-            const baseAng = Math.atan2(dy, dx);
-            for (const offset of [-0.22, 0, 0.22]) {
-              const ang = baseAng + offset;
-              s.projectiles.push({
-                x: e.x,
-                y: e.y,
-                vx: Math.cos(ang) * 260,
-                vy: Math.sin(ang) * 260,
-                r: 4.5,
-                damage: e.damage * 0.78,
-                pierce: 0,
-                ricochetLeft: 0,
-                knockback: 0,
-                hitIds: new Set(),
-                color: '#d8b4fe',
-                life: 1.9,
-                isEnemy: true,
-              });
-            }
+            e.shootCd = 4.4;
+            const ang = Math.atan2(dy, dx);
+            s.projectiles.push({
+              x: e.x,
+              y: e.y,
+              vx: Math.cos(ang) * 205,
+              vy: Math.sin(ang) * 205,
+              r: 4.2,
+              damage: e.damage * 0.54,
+              pierce: 0,
+              ricochetLeft: 0,
+              knockback: 0,
+              hitIds: new Set(),
+              color: '#d8b4fe',
+              life: 1.75,
+              isEnemy: true,
+            });
           }
         }
 
@@ -2247,14 +2471,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Orbs
+      // Orbs, Medkits & Nuke Button
       for (let i = s.orbs.length - 1; i >= 0; i -= 1) {
         const orb = s.orbs[i];
         const dx = p.x - orb.x;
         const dy = p.y - orb.y;
         const d = Math.hypot(dx, dy);
 
-        const pullR = orb.type === 'red' ? p.magnetRadius * 1.2 : p.magnetRadius;
+        const pullR =
+          orb.type === 'nuke'
+            ? 55
+            : orb.type === 'medkit'
+              ? p.magnetRadius * 0.75
+              : orb.type === 'red'
+                ? p.magnetRadius * 1.2
+                : p.magnetRadius;
         if (d < pullR && d > 1) {
           const pullSpeed = 320 + (1 - d / pullR) * 180;
           orb.x += (dx / d) * pullSpeed * dt;
@@ -2265,6 +2496,39 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.orbs.splice(i, 1);
           if (orb.type === 'red') {
             openRedModal();
+            return;
+          }
+          if (orb.type === 'medkit') {
+            const healAmt = Math.max(24, Math.round(p.maxHp * 0.24));
+            p.hp = Math.min(p.maxHp, p.hp + healAmt);
+            s.texts.push({
+              x: p.x,
+              y: p.y - 28,
+              vy: -20,
+              text: `+${healAmt} HP ✚`,
+              color: '#4ade80',
+              life: 1.1,
+            });
+            spawnParticles(p.x, p.y, '#4ade80', 14, 120);
+            tapeSynth.playClick(920);
+            continue;
+          }
+          if (orb.type === 'nuke') {
+            s.nukeScene = {
+              active: true,
+              timer: 0,
+              maxTimer: 2.95,
+              phaseAnnounced: false,
+              detonated: false,
+              flashAlpha: 0,
+            };
+            s.banner = {
+              title: '☢️ ЯДЕРНАЯ КНОПКА ПОДОБРАНА // ВРЕМЯ ЗАМЕРЛО',
+              subtitle: 'Все остановились... оперативник S.T.A.G. достаёт детонатор!',
+              tone: 'warning',
+              life: 3.1,
+            };
+            tapeSynth.playAlertBeep();
             return;
           }
           p.xp += orb.value;
@@ -2445,9 +2709,60 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.globalAlpha = 1;
       }
 
-      // Orbs (Yellow XP & Red Mutagens)
+      // Orbs (Yellow XP, Red Mutagens, Medkits & Nuke Button)
       for (const orb of s.orbs) {
-        if (orb.type === 'red') {
+        if (orb.type === 'nuke') {
+          const pulse = 1 + Math.sin(s.elapsedSec * 9) * 0.12;
+          ctx.save();
+          ctx.translate(orb.x, orb.y);
+          // Сигнальное кольцо вокруг ядерной кнопки
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 22 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Жёлто-чёрный корпус пульта
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-12, -10, 24, 20);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-12, -10, 24, 20);
+          // Большая красная кнопка в центре
+          ctx.fillStyle = '#ef4444';
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#fee2e2';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#facc15';
+          ctx.fillText('☢️ ЯДЕРКА', 0, -16);
+          ctx.restore();
+        } else if (orb.type === 'medkit') {
+          const bob = Math.sin(s.elapsedSec * 5 + orb.x) * 1.6;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#f8fafc';
+          ctx.shadowColor = '#4ade80';
+          ctx.shadowBlur = 10;
+          ctx.fillRect(-9, -7, 18, 14);
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#22c55e';
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(-9, -7, 18, 14);
+          // Красный крест
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-2, -4.5, 4, 9);
+          ctx.fillRect(-4.5, -2, 9, 4);
+          ctx.restore();
+        } else if (orb.type === 'red') {
           const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
           ctx.save();
           ctx.translate(orb.x, orb.y);
@@ -2493,10 +2808,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
 
       // 2D Zombie & Lore Experiment Sprites
+      let nukeBubbleCount = 0;
       for (const e of s.enemies) {
         const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
-        const walkWobble = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 14 : 8) + e.id) * 0.14;
-        const armReach = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 12 : 6) + e.id) * 2.2;
+        const nukeActive = Boolean(s.nukeScene?.active);
+        const lookSwing =
+          nukeActive && s.nukeScene
+            ? Math.sin(s.nukeScene.timer * 10 + e.id * 1.9) * 0.85
+            : 0;
+        const walkWobble = nukeActive
+          ? lookSwing
+          : Math.sin(s.elapsedSec * (e.kind === 'runner' ? 14 : 8) + e.id) * 0.14;
+        const armReach = nukeActive
+          ? 0
+          : Math.sin(s.elapsedSec * (e.kind === 'runner' ? 12 : 6) + e.id) * 2.2;
         const sc = e.r / 13;
 
         if (e.kind === 'elite' || e.kind === 'boss') {
@@ -2680,6 +3005,23 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw, 4);
           ctx.fillStyle = e.kind === 'elite' || e.kind === 'boss' ? '#ef4444' : '#34d399';
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw * (e.hp / e.maxHp), 4);
+        }
+
+        // Облачка «переглядывания» над мутантами во время сцены Ядерной кнопки
+        if (
+          s.nukeScene?.active &&
+          s.nukeScene.timer >= 0.55 &&
+          s.nukeScene.timer < 1.95 &&
+          nukeBubbleCount < 14 &&
+          Math.hypot(e.x - p.x, e.y - p.y) < 420
+        ) {
+          nukeBubbleCount += 1;
+          const phrases = ['?!', '👀', 'ЧТО?!', 'Э-Э?!', '...А?'];
+          const label = phrases[e.id % phrases.length];
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(label, e.x, e.y - e.r - 16);
         }
       }
 
@@ -2951,6 +3293,30 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.fillStyle = p.frostTimer > 0 ? '#7dd3fc' : '#6ee7b7';
       ctx.fillText('S.T.A.G.', p.x, p.y - 20);
 
+      // Пульт с красной ядерной кнопкой и анимацией нажатия стаговцем
+      if (s.nukeScene?.active && s.nukeScene.timer < 2.25) {
+        const nt = s.nukeScene.timer;
+        const pressed = nt >= 1.85;
+        ctx.save();
+        ctx.translate(p.x + 22, p.y - 4);
+        // Корпус пульта
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-10, -8, 20, 16);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-10, -8, 20, 16);
+        // Красная кнопка (вдавливается при нажатии)
+        ctx.fillStyle = pressed ? '#991b1b' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, pressed ? 1 : -1, pressed ? 4.5 : 6, 0, Math.PI * 2);
+        ctx.fill();
+        // Рука стаговца заносится и жмёт на кнопку
+        const handY = pressed ? -2 : -15 + Math.sin(nt * 12) * 2;
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(-3, handY - 4, 6, 8);
+        ctx.restore();
+      }
+
       // Lightning Bolts
       for (const bolt of s.bolts) {
         ctx.strokeStyle = bolt.color;
@@ -3036,6 +3402,38 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.textBaseline = 'middle';
         ctx.fillText('★', 0, 0.5);
         ctx.restore();
+      }
+
+      // Экранный указатель на Ядерную кнопку за пределами экрана
+      for (const orb of s.orbs) {
+        if (orb.type !== 'nuke') continue;
+        const sx = orb.x - camX;
+        const sy = orb.y - camY;
+        if (sx >= 12 && sx <= VIEW_W - 12 && sy >= 12 && sy <= VIEW_H - 12) continue;
+        const ang = Math.atan2(orb.y - p.y, orb.x - p.x);
+        const ax = Math.max(28, Math.min(VIEW_W - 28, VIEW_W / 2 + Math.cos(ang) * 405));
+        const ay = Math.max(28, Math.min(VIEW_H - 28, VIEW_H / 2 + Math.sin(ang) * 230));
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('☢', 0, 0.5);
+        ctx.restore();
+      }
+
+      // Ослепительная ядерная вспышка при нажатии кнопки
+      if (s.nukeScene && s.nukeScene.flashAlpha > 0) {
+        ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.92, s.nukeScene.flashAlpha).toFixed(3)})`;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       }
     };
 
