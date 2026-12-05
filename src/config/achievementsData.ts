@@ -1,5 +1,9 @@
 import { ISLAND_FACTIONS, ISLAND_STASHES } from './islandFactionsData';
-import { getHackCascadeStats, PersistedUnlockState } from '../services/playerAuthService';
+import {
+  getHackCascadeStats,
+  getMyLocalMutantBest,
+  PersistedUnlockState,
+} from '../services/playerAuthService';
 
 export type AchievementTier = 'common' | 'rare' | 'epic' | 'legendary' | 'funny';
 
@@ -16,6 +20,7 @@ export interface AchievementDef {
 }
 
 export interface AchievementContext {
+  userId?: string;
   unlockedState: PersistedUnlockState;
   hackerFlag: boolean;
   failCount: number;
@@ -319,6 +324,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     points: 100,
     icon: '👾',
     isUnlocked: () => getHackCascadeStats().ghostCompleted >= 1,
+  },
+  {
+    id: 'ach-mutant-wave5',
+    title: 'Чистильщик сектора',
+    description: 'Выжил до 5-й волны и победил босса в 2D-игре «Волны мутантов».',
+    codeHint: '2D Арена мутантов (Волна 5)',
+    tier: 'rare',
+    points: 40,
+    icon: '🧟',
+    isUnlocked: (c) => (c.userId ? (getMyLocalMutantBest(c.userId)?.bestWave ?? 0) >= 5 : false),
+  },
+  {
+    id: 'ach-mutant-wave10',
+    title: 'Легенда карантина',
+    description: 'Дошёл до 10-й волны в 2D-игре «Волны мутантов».',
+    codeHint: '2D Арена мутантов (Волна 10)',
+    tier: 'epic',
+    points: 80,
+    icon: '⚡',
+    isUnlocked: (c) => (c.userId ? (getMyLocalMutantBest(c.userId)?.bestWave ?? 0) >= 10 : false),
+  },
+  {
+    id: 'ach-mutant-kills500',
+    title: 'Мясорубка BIO-Z',
+    description: 'Уничтожил 500+ мутантов за один забег в 2D-игре.',
+    codeHint: '2D Арена мутантов (500 убийств)',
+    tier: 'epic',
+    points: 75,
+    icon: '🔥',
+    isUnlocked: (c) => (c.userId ? (getMyLocalMutantBest(c.userId)?.bestKills ?? 0) >= 500 : false),
   },
   {
     id: 'ach-legend',

@@ -42,7 +42,6 @@ import {
   ISLAND_FACTIONS,
   ISLAND_STASHES,
 } from '../../config/islandFactionsData';
-import { ACHIEVEMENTS, computePlayerScore } from '../../config/achievementsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { PersistedUnlockState } from '../../services/playerAuthService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
@@ -129,7 +128,6 @@ export function DesktopOS() {
   const {
     profile,
     siteSettings,
-    failCount,
     adminPreviewAsPlayer,
     setAdminPreviewAsPlayer,
     effectiveIsAdmin,
@@ -454,14 +452,8 @@ export function DesktopOS() {
     },
     {
       id: 'achievements',
-      label: 'Достижения и лидеры',
-      badge: `${
-        computePlayerScore({
-          unlockedState: profile?.unlockedState ?? makeAllUnlockedState(),
-          hackerFlag: Boolean(profile?.hackerFlag),
-          failCount,
-        }).unlockedCount
-      }/${ACHIEVEMENTS.length}`,
+      label: 'Арена и рейтинг',
+      badge: '2D // ТОП',
       icon: Trophy,
     },
     {
@@ -1212,7 +1204,7 @@ export function DesktopOS() {
             { id: 'stashes' as AppTab, label: 'Схроны', icon: Package },
             isAdmin
               ? { id: 'admin' as AppTab, label: 'Админ', icon: ShieldCheck }
-              : { id: 'achievements' as AppTab, label: 'Лидеры', icon: Trophy },
+              : { id: 'achievements' as AppTab, label: 'Арена', icon: Trophy },
           ].map((btn) => {
             const Icon = btn.icon;
             const active = activeTab === btn.id;
