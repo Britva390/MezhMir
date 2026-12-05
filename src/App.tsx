@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { LockScreen } from './components/terminal/LockScreen';
-import { DesktopOS } from './components/terminal/DesktopOS';
 import { AuthScreen } from './components/terminal/AuthScreen';
 import { BannedScreen } from './components/terminal/BannedScreen';
 import { MaintenanceScreen } from './components/terminal/MaintenanceScreen';
@@ -9,6 +8,10 @@ import { AccessBootOverlay } from './components/terminal/AccessBootOverlay';
 import { TERMINAL_CONFIG } from './config/terminalData';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 import { initPdaTheme } from './utils/pdaTheme';
+
+const DesktopOS = lazy(() =>
+  import('./components/terminal/DesktopOS').then((m) => ({ default: m.DesktopOS }))
+);
 
 function TerminalAppInner() {
   const { profile, accessBan, siteSettings, loading, logout } = usePlayerAuth();
@@ -76,7 +79,15 @@ function TerminalAppInner() {
 
   return (
     <>
-      <DesktopOS />
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#050709] font-mono-tech text-xs text-emerald-400">
+            ИНИЦИАЛИЗАЦИЯ МОДУЛЕЙ АРМ-04 «ГОРИЗОНТ»...
+          </div>
+        }
+      >
+        <DesktopOS />
+      </Suspense>
       {showBootSplash && (
         <AccessBootOverlay
           username={profile.username}

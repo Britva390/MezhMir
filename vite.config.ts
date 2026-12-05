@@ -14,7 +14,7 @@ function productionCspPlugin(): Plugin {
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob:",
+        "img-src 'self' data: blob: https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://steamcdn-a.akamaihd.net",
         "media-src 'self' data: blob:",
         "connect-src 'self' https://gqsumzxvpmwiblarryqq.supabase.co wss://gqsumzxvpmwiblarryqq.supabase.co https://api.ipify.org",
         "object-src 'none'",
