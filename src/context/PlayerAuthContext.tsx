@@ -25,6 +25,7 @@ import {
   reportCmdHackFail,
   saveMyPlayerNotes,
   saveMyUnlocks,
+  setMyRpCallsign,
   SiteSettings,
   startSteamLogin,
   syncStagTraceDecay,
@@ -119,6 +120,7 @@ interface PlayerAuthContextValue {
   ) => Promise<{ newTracePercent: number }>;
   trackFileOpen: (fileKey: string, label?: string) => void;
   savePlayerNotes: (notes: string) => Promise<{ error?: string }>;
+  setMyCallsign: (callsign: string) => Promise<{ error?: string }>;
 }
 
 const FILE_BURST_WINDOW_MS = 12_000;
@@ -680,6 +682,26 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
+  const setMyCallsign = useCallback(
+    async (callsign: string) => {
+      if (!profile) return { error: 'Не выполнен вход.' };
+      const res = await setMyRpCallsign(profile.id, callsign);
+      if (res.error) return { error: res.error };
+      const nextName = res.username ?? callsign.trim();
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              username: nextName,
+              callsignSet: true,
+            }
+          : prev
+      );
+      return {};
+    },
+    [profile]
+  );
+
   return (
     <PlayerAuthContext.Provider
       value={{
@@ -709,6 +731,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         rewardStagTraceMasking,
         trackFileOpen,
         savePlayerNotes,
+        setMyCallsign,
       }}
     >
       {children}

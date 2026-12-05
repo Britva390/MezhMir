@@ -57,7 +57,9 @@ export interface PlayerProfile {
   lastHackerAt: string | null;
   playerNotes: string;
   steamId: string | null;
+  steamName: string | null;
   steamAvatar: string | null;
+  callsignSet: boolean;
 }
 
 export interface RadioFeedItem {
@@ -141,6 +143,7 @@ export interface BannedDeviceEntry {
 export type UnlockEventType =
   | 'register'
   | 'login'
+  | 'callsign'
   | 'unlock_section'
   | 'unlock_faction'
   | 'unlock_member'
@@ -301,7 +304,9 @@ function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
     lastHackerAt: row.last_hacker_at ? String(row.last_hacker_at) : null,
     playerNotes: row.player_notes ? String(row.player_notes) : '',
     steamId: row.steam_id ? String(row.steam_id) : null,
+    steamName: row.steam_name ? String(row.steam_name) : null,
     steamAvatar: row.steam_avatar ? String(row.steam_avatar) : null,
+    callsignSet: row.callsign_set === undefined ? true : Boolean(row.callsign_set),
   };
 }
 
@@ -380,7 +385,9 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
           lastHackerAt: p.lastHackerAt ?? null,
           playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
           steamId: p.steamId ?? null,
+          steamName: p.steamName ?? null,
           steamAvatar: p.steamAvatar ?? null,
+          callsignSet: p.callsignSet ?? true,
         }));
       }
     }
@@ -415,7 +422,9 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
       lastHackerAt: null,
       playerNotes: '',
       steamId: null,
+      steamName: null,
       steamAvatar: null,
+      callsignSet: true,
     },
   ];
   saveLocalPlayers(initial);
@@ -508,7 +517,9 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     lastHackerAt: p.lastHackerAt ?? null,
     playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
     steamId: p.steamId ?? null,
+    steamName: p.steamName ?? null,
     steamAvatar: p.steamAvatar ?? null,
+    callsignSet: p.callsignSet ?? true,
   };
 }
 
@@ -516,6 +527,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
 // CLIENT ENVIRONMENT + BAN CHECKS
 // =====================================================================
 
+const V10_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, steam_id, steam_name, steam_avatar, callsign_set, created_at, last_login_at';
 const V9_PROFILE_SELECT =
   'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, steam_id, steam_avatar, created_at, last_login_at';
 const V5_PROFILE_SELECT =
@@ -530,6 +543,15 @@ const BASIC_PROFILE_SELECT =
 async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
+
+  const v10Res = await sb
+    .from('profiles')
+    .select(V10_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+  if (!v10Res.error && v10Res.data) {
+    return mapDbRowToProfile(v10Res.data as unknown as Record<string, unknown>);
+  }
 
   const v9Res = await sb
     .from('profiles')
@@ -767,11 +789,13 @@ export async function registerPlayer(
     hackerFlag: false,
     hackerAttempts: 0,
     lastHackerAt: null,
-    playerNotes: '',
-    steamId: null,
-    steamAvatar: null,
-  };
-  saveLocalPlayers([created, ...players]);
+      playerNotes: '',
+      steamId: null,
+      steamName: null,
+      steamAvatar: null,
+      callsignSet: true,
+    };
+    saveLocalPlayers([created, ...players]);
   try {
     localStorage.setItem(LOCAL_SESSION_KEY, created.id);
   } catch {
@@ -987,6 +1011,19 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
+    const v10 = await sb
+      .from('profiles')
+      .select(V10_PROFILE_SELECT)
+      .order('last_login_at', { ascending: false });
+
+    if (!v10.error && v10.data) {
+      return {
+        players: v10.data.map((r) =>
+          mapDbRowToProfile(r as unknown as Record<string, unknown>)
+        ),
+      };
+    }
+
     const v9 = await sb
       .from('profiles')
       .select(V9_PROFILE_SELECT)
@@ -1046,7 +1083,7 @@ export async function fetchAllPlayersAdmin(): Promise<{
   return { players: local };
 }
 
-export async function fetchAllEventsAdmin(limit = 300): Promise<{
+export async function fetchAllEventsAdmin(limit = 200): Promise<{
   events: UnlockEventRecord[];
   error?: string;
 }> {
@@ -2932,5 +2969,72 @@ export async function consumeSteamAuthCallbackFromUrl(): Promise<{
     };
   }
 }
+
+export async function setMyRpCallsign(
+  userId: string,
+  rawCallsign: string
+): Promise<{ username?: string; error?: string }> {
+  const clean = sanitizeInputText(rawCallsign, 32).replace(/\s+/g, ' ').trim();
+  if (clean.length < 2) {
+    return { error: 'Позывной должен содержать минимум 2 символа.' };
+  }
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('set_my_rp_callsign', {
+        p_callsign: clean,
+      });
+
+      const fnMissing =
+        error &&
+        (error.code === 'PGRST202' ||
+          error.code === '42883' ||
+          error.message.toLowerCase().includes('could not find the function'));
+
+      if (!fnMissing) {
+        if (error) return { error: error.message };
+        const res = (data ?? {}) as { ok?: boolean; username?: string; error?: string };
+        if (!res.ok) {
+          return { error: res.error ?? 'Не удалось сохранить позывной.' };
+        }
+        return { username: res.username ?? clean };
+      }
+
+      // Fallback до выполнения migration_v10_rp_callsign.sql
+      const { error: updErr } = await sb
+        .from('profiles')
+        .update({ username: clean })
+        .eq('id', userId);
+      if (updErr) {
+        if (updErr.message.toLowerCase().includes('unique')) {
+          return { error: 'Этот позывной уже занят другим игроком.' };
+        }
+        return { error: updErr.message };
+      }
+      return { username: clean };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Ошибка сохранения позывного.',
+      };
+    }
+  }
+
+  const players = loadLocalPlayers();
+  if (
+    players.some(
+      (p) => p.id !== userId && p.username.toLowerCase() === clean.toLowerCase()
+    )
+  ) {
+    return { error: 'Этот позывной уже занят другим игроком.' };
+  }
+  const idx = players.findIndex((p) => p.id === userId);
+  if (idx !== -1) {
+    players[idx] = { ...players[idx], username: clean, callsignSet: true };
+    saveLocalPlayers(players);
+  }
+  return { username: clean };
+}
+
 
 

@@ -243,7 +243,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: existingProfile } = await supabaseAdmin
         .from('profiles')
-        .select('id, username, steam_avatar')
+        .select('id, username, steam_name, steam_avatar')
         .eq('steam_id', steamId)
         .maybeSingle();
 
@@ -258,6 +258,9 @@ Deno.serve(async (req: Request) => {
         }
 
         const updates: Record<string, string> = {};
+        if (personaName && personaName !== existingProfile.steam_name) {
+          updates.steam_name = personaName;
+        }
         if (avatarUrl && avatarUrl !== existingProfile.steam_avatar) {
           updates.steam_avatar = avatarUrl;
         }
@@ -293,6 +296,7 @@ Deno.serve(async (req: Request) => {
           user_metadata: {
             username: finalUsername,
             steam_id: steamId,
+            steam_name: personaName,
             steam_avatar: avatarUrl,
           },
         });
@@ -316,6 +320,7 @@ Deno.serve(async (req: Request) => {
 
         const profileUpdate: Record<string, string | null> = {
           steam_id: steamId,
+          steam_name: personaName,
           steam_avatar: avatarUrl,
         };
         const { data: curProf } = await supabaseAdmin

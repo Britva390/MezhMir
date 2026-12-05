@@ -1,6 +1,6 @@
 import { Ban, ShieldAlert, LogOut } from 'lucide-react';
 import { AccessBanInfo } from '../../services/playerAuthService';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
+import { TERMINAL_CONFIG } from '../../config/terminalConfig';
 
 interface BannedScreenProps {
   ban: AccessBanInfo;

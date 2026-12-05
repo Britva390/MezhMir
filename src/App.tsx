@@ -5,7 +5,8 @@ import { BannedScreen } from './components/terminal/BannedScreen';
 import { MaintenanceScreen } from './components/terminal/MaintenanceScreen';
 import { NewYearSnowOverlay } from './components/terminal/NewYearSnowOverlay';
 import { AccessBootOverlay } from './components/terminal/AccessBootOverlay';
-import { TERMINAL_CONFIG } from './config/terminalData';
+import { CallsignSetupModal } from './components/terminal/CallsignSetupModal';
+import { TERMINAL_CONFIG } from './config/terminalConfig';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
 import { initPdaTheme } from './utils/pdaTheme';
 
@@ -67,13 +68,19 @@ function TerminalAppInner() {
     );
   }
 
+  const needsCallsignSetup =
+    Boolean(profile?.steamId) && !profile?.callsignSet && profile?.role !== 'admin';
+
   if (!isTerminalOpen) {
     return (
-      <LockScreen
-        onUnlock={() => {
-          // Анимация проверки/доступа уже отыграла в PasswordCheckOverlay
-        }}
-      />
+      <>
+        <LockScreen
+          onUnlock={() => {
+            // Анимация проверки/доступа уже отыграла в PasswordCheckOverlay
+          }}
+        />
+        {needsCallsignSetup && <CallsignSetupModal open forced />}
+      </>
     );
   }
 
@@ -88,12 +95,13 @@ function TerminalAppInner() {
       >
         <DesktopOS />
       </Suspense>
-      {showBootSplash && (
+      {showBootSplash && !needsCallsignSetup && (
         <AccessBootOverlay
           username={profile.username}
           onComplete={() => setShowBootSplash(false)}
         />
       )}
+      {needsCallsignSetup && <CallsignSetupModal open forced />}
     </>
   );
 }
