@@ -501,6 +501,22 @@ interface EngineState {
   baibakWarningWaves: number[];
   nukeSpawnedWaves: number[];
   tankSpawnedWaves: number[];
+  pillWaveTriggered: boolean;
+  pillScene: {
+    active: boolean;
+    stage: 'freeze' | 'flee' | 'approach';
+    timer: number;
+    miniMutant: { x: number; y: number; aimAngle: number } | null;
+  } | null;
+  emptySearch: {
+    active: boolean;
+    timer: number;
+    shoutIndex: number;
+    shoutCd: number;
+    returning: boolean;
+    returnSpawnCd: number;
+    fleeingMini: { x: number; y: number; aimAngle: number; life: number } | null;
+  } | null;
   barkCd: number;
   tank: {
     state: 'none' | 'parked' | 'driving';
@@ -628,6 +644,9 @@ function createInitialEngine(): EngineState {
     baibakWarningWaves: [],
     nukeSpawnedWaves: [],
     tankSpawnedWaves: [],
+    pillWaveTriggered: false,
+    pillScene: null,
+    emptySearch: null,
     barkCd: 1.8,
     tank: {
       state: 'none',
@@ -734,7 +753,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   const engineRef = useRef<EngineState>(createInitialEngine());
 
   const [gamePhase, setGamePhase] = useState<
-    'ready' | 'playing' | 'paused' | 'levelup' | 'red_orb' | 'gameover'
+    'ready' | 'playing' | 'paused' | 'levelup' | 'red_orb' | 'pill_choice' | 'gameover'
   >('ready');
   const [autoAim, setAutoAim] = useState(true);
   const autoAimRef = useRef(true);
@@ -912,6 +931,95 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     setGamePhase('red_orb');
     tapeSynth.playAlertBeep();
   }, []);
+
+  const openPillModal = useCallback(() => {
+    setGamePhase('pill_choice');
+    tapeSynth.playTabSwitch();
+  }, []);
+
+  const applyPillChoice = (choice: 'blue' | 'red') => {
+    const s = engineRef.current;
+    const p = s.player;
+    const mini = s.pillScene?.miniMutant;
+    s.pillScene = null;
+
+    if (choice === 'red') {
+      // Красная таблетка: сразу кидает на 10-ю волну + полное лечение + 1 красная сфера!
+      s.wave = 10;
+      s.waveTimer = WAVE_DURATION_SEC;
+      s.bossSpawnedForWave = 9;
+      s.elitesSpawnedForWave = 0;
+      s.enemies = [];
+      s.projectiles = [];
+      s.pools = [];
+      p.hp = p.maxHp;
+      s.orbs.push({
+        x: Math.max(60, Math.min(WORLD_W - 60, p.x + 42)),
+        y: p.y,
+        type: 'red',
+        value: 1,
+        r: 9,
+      });
+      s.rings.push({
+        x: p.x,
+        y: p.y,
+        r: 18,
+        maxR: 360,
+        color: '#ef4444',
+        life: 0.55,
+        maxLife: 0.55,
+      });
+      s.banner = {
+        title: '🔴 КРАСНАЯ ТАБЛЕТКА // ТЕЛЕПОРТ НА 10-Ю ВОЛНУ!',
+        subtitle: 'Матрица перезагружена — добро пожаловать в пекло 10-й волны!',
+        tone: 'boss',
+        life: 4.5,
+      };
+      s.texts.push({
+        x: p.x,
+        y: p.y - 38,
+        vy: -20,
+        text: '🔴 НА 10-Ю ВОЛНУ!',
+        color: '#ef4444',
+        life: 2.0,
+      });
+      tapeSynth.playCriticalAlarm();
+    } else {
+      // Синяя таблетка: мутантик убегает, игрок бегает по пустой карте и орёт «эу вы где?»
+      const fleeAng = mini ? Math.atan2(mini.y - p.y, mini.x - p.x) : 0;
+      s.emptySearch = {
+        active: true,
+        timer: 0,
+        shoutIndex: 0,
+        shoutCd: 0.45,
+        returning: false,
+        returnSpawnCd: 0,
+        fleeingMini: mini
+          ? { x: mini.x, y: mini.y, aimAngle: fleeAng, life: 2.0 }
+          : null,
+      };
+      if (mini) {
+        s.texts.push({
+          x: mini.x,
+          y: mini.y - 24,
+          vy: -18,
+          text: 'НУ БЫВАЙ! 💊',
+          color: '#60a5fa',
+          life: 1.5,
+        });
+      }
+      s.banner = {
+        title: '🔵 СИНЯЯ ТАБЛЕТКА // КУДА ВСЕ ДЕЛИСЬ?!',
+        subtitle: 'S.T.A.G.: «Эу, вы где? Есть кто тут? Ауууу!»',
+        tone: 'warning',
+        life: 4.5,
+      };
+      tapeSynth.playClick(540);
+    }
+
+    syncHud();
+    setGamePhase('playing');
+  };
 
   const handleFinishGame = useCallback(async () => {
     const s = engineRef.current;
@@ -1753,6 +1861,78 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         return;
       }
 
+      // Событие 5-й волны: мутанты резко тормозят -> «НУ НАХЕР» -> уходят -> маленький мутантик «Синяя или Красная?»
+      if (s.pillScene && s.pillScene.active) {
+        const ps = s.pillScene;
+        ps.timer += dt;
+
+        if (ps.stage === 'freeze' && ps.timer >= 1.55) {
+          ps.stage = 'flee';
+          s.projectiles = s.projectiles.filter((pr) => !pr.isEnemy);
+          s.pools = s.pools.filter((pl) => !pl.isEnemy);
+          s.banner = {
+            title: '🏃 ВСЕ МУТАНТЫ: «НУ НАХЕР!» — И ДРУЖНО УШЛИ!',
+            subtitle: 'Толпа разбегается прочь с арены...',
+            tone: 'warning',
+            life: 2.2,
+          };
+          tapeSynth.playClick(380);
+        }
+
+        if (ps.stage === 'flee') {
+          for (let i = s.enemies.length - 1; i >= 0; i -= 1) {
+            const e = s.enemies[i];
+            const ang = Math.atan2(e.y - p.y, e.x - p.x);
+            e.x += Math.cos(ang) * 380 * dt;
+            e.y += Math.sin(ang) * 380 * dt;
+            if (Math.hypot(e.x - p.x, e.y - p.y) > 560) {
+              s.enemies.splice(i, 1);
+            }
+          }
+          if (ps.timer >= 3.15) {
+            s.enemies = [];
+            ps.stage = 'approach';
+            const enterAng = Math.random() * Math.PI * 2;
+            const mx = Math.max(50, Math.min(WORLD_W - 50, p.x + Math.cos(enterAng) * 230));
+            const my = Math.max(50, Math.min(WORLD_H - 50, p.y + Math.sin(enterAng) * 230));
+            ps.miniMutant = {
+              x: mx,
+              y: my,
+              aimAngle: Math.atan2(p.y - my, p.x - mx),
+            };
+            s.banner = {
+              title: '💊 ИЗ ТЕНИ ПОДБЕГАЕТ ОДИН МАЛЕНЬКИЙ МУТАНТИК...',
+              subtitle: '«Постой, стаговец... есть вопрос.»',
+              tone: 'baibak',
+              life: 2.5,
+            };
+          }
+        }
+
+        if (ps.stage === 'approach' && ps.miniMutant) {
+          const m = ps.miniMutant;
+          const dx = p.x - m.x;
+          const dy = p.y - m.y;
+          const dist = Math.hypot(dx, dy);
+          m.aimAngle = Math.atan2(dy, dx);
+          if (dist > 46) {
+            m.x += (dx / dist) * 185 * dt;
+            m.y += (dy / dist) * 185 * dt;
+          } else {
+            openPillModal();
+            return;
+          }
+        }
+
+        for (let i = s.texts.length - 1; i >= 0; i -= 1) {
+          const txt = s.texts[i];
+          txt.y += txt.vy * dt;
+          txt.life -= dt;
+          if (txt.life <= 0) s.texts.splice(i, 1);
+        }
+        return;
+      }
+
       if (s.elapsedSec < 0.1 && s.enemies.length === 0) {
         for (let k = 0; k < 14; k += 1) {
           spawnMutant(k % 4 === 0 ? 'runner' : 'walker');
@@ -1766,8 +1946,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         spawnWeaponBox();
       }
 
-      // Wave progression
-      s.waveTimer -= dt;
+      // Wave progression (paused while looking around on empty map after Blue Pill)
+      if (!s.emptySearch || s.emptySearch.returning) {
+        s.waveTimer -= dt;
+      }
       if (s.waveTimer <= 0) {
         s.wave += 1;
         s.waveTimer = WAVE_DURATION_SEC;
@@ -1940,22 +2122,123 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         tapeSynth.playTabSwitch();
       }
 
-      // Dense Horde Spawning (lore experiments unlocked by wave)
-      s.spawnTimer -= dt;
-      const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
-      if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
-        const batch = Math.min(11, 3 + Math.floor(s.wave * 0.95));
-        for (let i = 0; i < batch; i += 1) {
-          const roll = Math.random();
-          let kind: MutantKind = 'walker';
-          if (s.wave >= 5 && roll < 0.12) kind = 'frost';
-          else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
-          else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
-          else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
-          else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
-          spawnMutant(kind);
+      // Событие 5-й волны: запускается через ~4с на 5-й волне, когда есть мутанты на арене
+      if (
+        s.wave === 5 &&
+        !s.pillWaveTriggered &&
+        !s.nukeScene &&
+        !s.tankScene &&
+        WAVE_DURATION_SEC - s.waveTimer >= 4.0 &&
+        s.enemies.length >= 6
+      ) {
+        s.pillWaveTriggered = true;
+        s.pillScene = {
+          active: true,
+          stage: 'freeze',
+          timer: 0,
+          miniMutant: null,
+        };
+        s.banner = {
+          title: '👀 ВСЕ МУТАНТЫ РЕЗКО ОСТАНОВИЛИСЬ: «НУ НАХЕР...»',
+          subtitle: 'Орда переглядывается и собирается сваливать...',
+          tone: 'warning',
+          life: 2.0,
+        };
+        tapeSynth.playClick(420);
+        return;
+      }
+
+      // Состояние после Синей таблетки: пустая карта -> крики «Эу, вы где?» -> постепенный возврат с «Да хватит на нас ОРАТЬ!»
+      if (s.emptySearch && s.emptySearch.active) {
+        const es = s.emptySearch;
+        es.timer += dt;
+
+        if (es.fleeingMini) {
+          es.fleeingMini.life -= dt;
+          es.fleeingMini.x += Math.cos(es.fleeingMini.aimAngle) * 340 * dt;
+          es.fleeingMini.y += Math.sin(es.fleeingMini.aimAngle) * 340 * dt;
+          if (es.fleeingMini.life <= 0) {
+            es.fleeingMini = null;
+          }
         }
-        s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
+
+        if (!es.returning) {
+          es.shoutCd -= dt;
+          if (es.shoutCd <= 0) {
+            es.shoutCd = 1.45;
+            const shouts = [
+              'ЭУ, ВЫ ГДЕ?!',
+              'ЕСТЬ КТО ТУТ?!',
+              'АУУУУ!!',
+              'ЭЙ, ВЫ КУДА ДЕЛИСЬ?! АУУУ!',
+            ];
+            const phrase = shouts[es.shoutIndex % shouts.length];
+            es.shoutIndex += 1;
+            s.texts.push({
+              x: p.x,
+              y: p.y - 34,
+              vy: -16,
+              text: phrase,
+              color: '#60a5fa',
+              life: 1.5,
+            });
+            tapeSynth.playClick(760);
+          }
+          if (es.timer >= 6.0) {
+            es.returning = true;
+            es.returnSpawnCd = 0.05;
+            s.banner = {
+              title: '😡 МУТАНТЫ ВОЗВРАЩАЮТСЯ: «ДА ХВАТИТ НА НАС ОРАТЬ!!»',
+              subtitle: 'Из темноты по чуть-чуть начинают выбегать разозлённые мутанты!',
+              tone: 'warning',
+              life: 4.5,
+            };
+            tapeSynth.playAlertBeep();
+          }
+        } else {
+          es.returnSpawnCd -= dt;
+          if (es.returnSpawnCd <= 0) {
+            es.returnSpawnCd = 0.95;
+            const waveChunk = es.timer < 7.8 ? 3 : 5;
+            const replies = [
+              'ДА ХВАТИТ НА НАС ОРАТЬ!!',
+              'МЫ ТУТ, ХВАТИТ ОРАТЬ!',
+              'ЗАЕБАЛ ОРАТЬ, ИДЁМ МЫ!',
+              'ОГЛОХНУТЬ МОЖНО, БЛЯ!',
+            ];
+            for (let k = 0; k < waveChunk; k += 1) {
+              spawnMutant(k % 3 === 0 ? 'runner' : 'walker');
+              const lastE = s.enemies[s.enemies.length - 1];
+              if (lastE) {
+                lastE.barkText = replies[(lastE.id + k) % replies.length];
+                lastE.barkTimer = 2.8;
+              }
+            }
+          }
+          if (es.timer >= 10.2) {
+            s.emptySearch = null;
+          }
+        }
+      }
+
+      // Dense Horde Spawning (paused during emptySearch after Blue Pill)
+      if (!s.emptySearch?.active) {
+        s.spawnTimer -= dt;
+        const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
+        if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
+          const batch = Math.min(11, 3 + Math.floor(s.wave * 0.95));
+          for (let i = 0; i < batch; i += 1) {
+            const roll = Math.random();
+            let kind: MutantKind = 'walker';
+            if (s.wave >= 5 && roll < 0.12) kind = 'frost';
+            else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
+            else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
+            else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
+            else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
+            spawnMutant(kind);
+          }
+          s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
+        }
       }
 
       // Сброс прочного Танка S.T.A.G. на 10-й и 18-й волне
@@ -3471,9 +3754,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       let nukeBubbleCount = 0;
       for (const e of s.enemies) {
         const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
-        const nukeActive = Boolean(s.nukeScene?.active);
+        const nukeActive = Boolean(s.nukeScene?.active || s.tankScene?.active || s.pillScene?.stage === 'freeze');
         const lookSwing =
-          nukeActive && s.nukeScene
+          s.nukeScene?.active
             ? Math.sin(s.nukeScene.timer * 10 + e.id * 1.9) * 0.85
             : 0;
         const walkWobble = nukeActive
@@ -3707,8 +3990,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillText(label, e.x, e.y - e.r - 17);
           ctx.restore();
         } else if (
+          s.pillScene?.active &&
+          (s.pillScene.stage === 'freeze' || s.pillScene.stage === 'flee') &&
+          nukeBubbleCount < 22 &&
+          Math.hypot(e.x - p.x, e.y - p.y) < 460
+        ) {
+          nukeBubbleCount += 1;
+          const label = 'НУ НАХЕР';
+          ctx.save();
+          ctx.font = 'bold 10px monospace';
+          const tw = ctx.measureText(label).width;
+          const bx = e.x - tw / 2 - 4;
+          const by = e.y - e.r - 25;
+          ctx.fillStyle = 'rgba(10, 12, 18, 0.84)';
+          ctx.fillRect(bx, by, tw + 8, 13);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, by, tw + 8, 13);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(label, e.x, e.y - e.r - 15.5);
+          ctx.restore();
+        } else if (
           !s.nukeScene?.active &&
           !s.tankScene?.active &&
+          !s.pillScene?.active &&
           e.barkTimer &&
           e.barkTimer > 0 &&
           e.barkText
@@ -3727,6 +4033,44 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fecaca';
           ctx.fillText(e.barkText, e.x, e.y - e.r - 15.5);
+          ctx.restore();
+        }
+      }
+
+      // Маленький мутантик в тёмных очках («Синяя таблетка или Красная?»)
+      const mini = s.pillScene?.miniMutant ?? s.emptySearch?.fleeingMini;
+      if (mini) {
+        ctx.save();
+        ctx.translate(mini.x, mini.y);
+        ctx.rotate(mini.aimAngle);
+        // Крошечный зелёный мутантик
+        ctx.fillStyle = '#166534';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.arc(2, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Тёмные очки «Матрицы»
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(4.5, -4, 2.5, 3.2);
+        ctx.fillRect(4.5, 0.8, 2.5, 3.2);
+        ctx.restore();
+
+        if (s.pillScene?.miniMutant) {
+          ctx.save();
+          const msg = 'Синяя или Красная? 💊';
+          ctx.font = 'bold 10px monospace';
+          const tw = ctx.measureText(msg).width;
+          ctx.fillStyle = 'rgba(10, 12, 18, 0.88)';
+          ctx.fillRect(mini.x - tw / 2 - 5, mini.y - 29, tw + 10, 14);
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mini.x - tw / 2 - 5, mini.y - 29, tw + 10, 14);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillText(msg, mini.x, mini.y - 19);
           ctx.restore();
         }
       }
@@ -4300,7 +4644,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [handleFinishGame, openRedModal, openStatModal, syncHud]);
+  }, [handleFinishGame, openPillModal, openRedModal, openStatModal, syncHud]);
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -4704,6 +5048,48 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                   </button>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* Pill Choice Easter Egg Modal (Wave 5) */}
+        {gamePhase === 'pill_choice' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/88 p-4 backdrop-blur-xs">
+            <div className="font-mono-tech text-xs font-bold tracking-widest text-emerald-300 uppercase">
+              💊 МАЛЕНЬКИЙ МУТАНТИК В ТЁМНЫХ ОЧКАХ СПРАШИВАЕТ:
+            </div>
+            <h3 className="font-display mt-2 text-2xl font-bold text-white uppercase sm:text-3xl">
+              Синяя таблетка или Красная?
+            </h3>
+            <div className="mt-5 grid w-full max-w-xl gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => applyPillChoice('blue')}
+                className="flex cursor-pointer flex-col items-center rounded-md border-2 border-blue-500/70 bg-blue-950/45 p-5 text-center transition-all hover:scale-[1.03] hover:border-blue-300 hover:bg-blue-900/55"
+              >
+                <span className="text-4xl">🔵</span>
+                <div className="mt-2 font-mono-tech text-base font-bold text-blue-300 uppercase">
+                  Синяя таблетка
+                </div>
+                <div className="mt-1 font-mono-tech text-xs text-slate-300">
+                  Мутантик убежит, а вы останетесь бегать на пустой карте... пока не докричитесь!
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => applyPillChoice('red')}
+                className="flex cursor-pointer flex-col items-center rounded-md border-2 border-red-500/75 bg-red-950/45 p-5 text-center transition-all hover:scale-[1.03] hover:border-red-300 hover:bg-red-900/55"
+              >
+                <span className="text-4xl">🔴</span>
+                <div className="mt-2 font-mono-tech text-base font-bold text-red-300 uppercase">
+                  Красная таблетка
+                </div>
+                <div className="mt-1 font-mono-tech text-xs text-slate-300">
+                  Мгновенный рывок сразу на <strong className="text-amber-300">10-ю волну</strong>{' '}
+                  (+полное HP и красная сфера)!
+                </div>
+              </button>
             </div>
           </div>
         )}
