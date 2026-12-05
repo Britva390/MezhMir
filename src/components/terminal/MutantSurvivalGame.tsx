@@ -310,7 +310,17 @@ const VIEW_W = 900;
 const VIEW_H = 540;
 const WAVE_DURATION_SEC = 23;
 
-type MutantKind = 'walker' | 'runner' | 'brute' | 'acid' | 'elite' | 'boss';
+type MutantKind =
+  | 'walker'
+  | 'runner'
+  | 'brute'
+  | 'acid'
+  | 'spine'
+  | 'frost'
+  | 'elite'
+  | 'boss';
+
+type BossVariant = 'hypertroph' | 'symbiont' | 'baibak' | 'chronometer';
 
 interface Enemy {
   id: number;
@@ -322,11 +332,18 @@ interface Enemy {
   speed: number;
   damage: number;
   kind: MutantKind;
+  tag?: string;
+  bossVariant?: BossVariant;
   burnTimer: number;
   burnDps: number;
   slowTimer: number;
   hitFlash: number;
   shootCd: number;
+  dashCd: number;
+  dashTimer: number;
+  dashVx: number;
+  dashVy: number;
+  phaseMark?: number;
 }
 
 interface Projectile {
@@ -370,6 +387,7 @@ interface AcidPool {
   r: number;
   life: number;
   dps: number;
+  isEnemy?: boolean;
 }
 
 interface LightningBolt {
@@ -446,11 +464,29 @@ interface EngineState {
     regen: number;
     armor: number;
     invulnTimer: number;
+    frostTimer: number;
     aimAngle: number;
     weaponId: WeaponId;
     muzzleFlash: number;
     recoil: number;
   };
+  baibakAlly: {
+    active: boolean;
+    x: number;
+    y: number;
+    aimAngle: number;
+    life: number;
+    maxLife: number;
+    attackCd: number;
+    pulseCd: number;
+    spawnedWaves: number[];
+  };
+  banner: {
+    title: string;
+    subtitle: string;
+    tone: 'baibak' | 'boss' | 'warning';
+    life: number;
+  } | null;
   statLvls: Record<StatUpgradeId, number>;
   redPowers: Record<RedPowerId, number>;
   wave: number;
@@ -509,11 +545,24 @@ function createInitialEngine(): EngineState {
       regen: 0,
       armor: 0,
       invulnTimer: 0,
+      frostTimer: 0,
       aimAngle: 0,
       weaponId: 'pm',
       muzzleFlash: 0,
       recoil: 0,
     },
+    baibakAlly: {
+      active: false,
+      x: WORLD_W / 2 + 120,
+      y: WORLD_H / 2,
+      aimAngle: 0,
+      life: 0,
+      maxLife: 11.5,
+      attackCd: 0,
+      pulseCd: 0,
+      spawnedWaves: [],
+    },
+    banner: null,
     statLvls: {
       power: 0,
       firerate: 0,
@@ -587,7 +636,9 @@ interface HudSnapshot {
   weaponId: WeaponId;
   redPowers: Record<RedPowerId, number>;
   statLvls: Record<StatUpgradeId, number>;
-  bossHp: { hp: number; maxHp: number } | null;
+  bossHp: { name: string; hp: number; maxHp: number; isBaibak?: boolean } | null;
+  baibakAlly: { active: boolean; timeLeft: number } | null;
+  banner: { title: string; subtitle: string; tone: 'baibak' | 'boss' | 'warning' } | null;
 }
 
 export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps) {
@@ -620,6 +671,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       redPowers: { ...s.redPowers },
       statLvls: { ...s.statLvls },
       bossHp: null,
+      baibakAlly: null,
+      banner: null,
     };
   });
   const [myBest, setMyBest] = useState<MutantLeaderboardEntry | null>(() =>
@@ -657,7 +710,24 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       weaponId: s.player.weaponId,
       redPowers: { ...s.redPowers },
       statLvls: { ...s.statLvls },
-      bossHp: boss ? { hp: Math.max(0, Math.ceil(boss.hp)), maxHp: boss.maxHp } : null,
+      bossHp: boss
+        ? {
+            name: boss.tag ?? `БОСС ВОЛНЫ ${s.wave}`,
+            hp: Math.max(0, Math.ceil(boss.hp)),
+            maxHp: boss.maxHp,
+            isBaibak: boss.bossVariant === 'baibak',
+          }
+        : null,
+      baibakAlly: s.baibakAlly.active
+        ? { active: true, timeLeft: Math.max(0, Math.ceil(s.baibakAlly.life)) }
+        : null,
+      banner: s.banner
+        ? {
+            title: s.banner.title,
+            subtitle: s.banner.subtitle,
+            tone: s.banner.tone,
+          }
+        : null,
     });
   }, []);
 
@@ -853,11 +923,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     };
 
     const damageEnemy = (e: Enemy, rawDmg: number, isCrit = false, labelColor?: string) => {
+      if (e.hp <= 0) return;
       const s = engineRef.current;
       e.hp -= rawDmg;
       e.hitFlash = 0.08;
 
-      if (s.texts.length < 40) {
+      if (s.texts.length < 44) {
         s.texts.push({
           x: e.x + (Math.random() - 0.5) * 12,
           y: e.y - e.r - 4,
@@ -872,14 +943,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.kills += 1;
         const pts =
           e.kind === 'boss'
-            ? 900
+            ? e.bossVariant === 'baibak'
+              ? 1800
+              : 950
             : e.kind === 'elite'
-              ? 200
+              ? 220
               : e.kind === 'brute'
-                ? 80
-                : e.kind === 'acid'
-                  ? 60
-                  : 30;
+                ? 85
+                : e.kind === 'spine' || e.kind === 'frost'
+                  ? 75
+                  : e.kind === 'acid'
+                    ? 60
+                    : 30;
         s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
 
         // Нерфнутый вампиризм: шанс срабатывания 18% + 6%/ур, лечит 1..2.6 HP
@@ -887,6 +962,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (vampLvl > 0 && Math.random() < 0.16 + vampLvl * 0.06) {
           const heal = 1 + vampLvl * 0.45;
           s.player.hp = Math.min(s.player.maxHp, s.player.hp + heal);
+        }
+
+        // О-12 «Носитель» оставляет короткое ядовитое облако спор
+        if (e.kind === 'acid' && s.pools.length < 18) {
+          s.pools.push({
+            x: e.x,
+            y: e.y,
+            r: 32,
+            life: 2.5,
+            dps: 6,
+            isEnemy: true,
+          });
         }
 
         // Лужа крови/слизи на полу
@@ -897,30 +984,43 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             r: e.r * (0.75 + Math.random() * 0.45),
             color:
               e.kind === 'elite' || e.kind === 'boss'
-                ? 'rgba(185, 28, 28, 0.32)'
-                : e.kind === 'acid'
-                  ? 'rgba(132, 204, 22, 0.28)'
-                  : 'rgba(22, 101, 52, 0.26)',
+                ? 'rgba(185, 28, 28, 0.34)'
+                : e.kind === 'frost'
+                  ? 'rgba(56, 189, 248, 0.28)'
+                  : e.kind === 'acid'
+                    ? 'rgba(132, 204, 22, 0.28)'
+                    : 'rgba(22, 101, 52, 0.26)',
             life: 6.0,
           });
         }
 
         const xpVal =
           e.kind === 'boss'
-            ? 48
+            ? 56
             : e.kind === 'elite'
               ? 18
               : e.kind === 'brute'
                 ? 9 + Math.floor(s.wave * 0.45)
-                : e.kind === 'acid'
-                  ? 5 + Math.floor(s.wave * 0.35)
-                  : 3 + Math.floor(s.wave * 0.25);
+                : e.kind === 'spine' || e.kind === 'frost'
+                  ? 7 + Math.floor(s.wave * 0.4)
+                  : e.kind === 'acid'
+                    ? 5 + Math.floor(s.wave * 0.35)
+                    : 3 + Math.floor(s.wave * 0.25);
         s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
 
-        // Красные шары: 0% с обычных мутантов, ТОЛЬКО с Элитных (100%) и Боссов (2 шт.)
+        // Красные шары: 0% с обычных мутантов, ТОЛЬКО с Элитных (100%) и Боссов (2-3 шт.)
         if (e.kind === 'boss') {
           s.orbs.push({ x: e.x - 16, y: e.y, type: 'red', value: 1, r: 9 });
           s.orbs.push({ x: e.x + 16, y: e.y, type: 'red', value: 1, r: 9 });
+          if (e.bossVariant === 'baibak') {
+            s.orbs.push({ x: e.x, y: e.y + 18, type: 'red', value: 1, r: 9.5 });
+            s.banner = {
+              title: 'ПРОЕКТ «ГРЕХ» ПОДАВЛЕН!',
+              subtitle: 'BIO-SIN01 «БАЙБАК» УСТРАНЁН — ЗАЧИСТКА ПРОДОЛЖАЕТСЯ.',
+              tone: 'warning',
+              life: 4.5,
+            };
+          }
           s.shakeTimer = 0.35;
           s.shakeMag = 6;
         } else if (e.kind === 'elite') {
@@ -930,9 +1030,15 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         spawnParticles(
           e.x,
           e.y,
-          e.kind === 'elite' || e.kind === 'boss' ? '#ef4444' : '#4ade80',
-          e.kind === 'boss' ? 30 : 8,
-          e.kind === 'boss' ? 200 : 115
+          e.kind === 'elite' || e.kind === 'boss'
+            ? '#ef4444'
+            : e.kind === 'frost'
+              ? '#7dd3fc'
+              : e.kind === 'spine'
+                ? '#c084fc'
+                : '#4ade80',
+          e.kind === 'boss' ? 34 : 8,
+          e.kind === 'boss' ? 210 : 115
         );
       }
     };
@@ -952,6 +1058,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       let hp = 26 * waveScale;
       let speed = 78 * speedScale;
       let damage = 8 + s.wave * 1.65;
+      let tag: string | undefined;
+      let bossVariant: BossVariant | undefined;
 
       if (kind === 'runner') {
         r = 11.5;
@@ -960,24 +1068,66 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         damage = 9 + s.wave * 1.8;
       } else if (kind === 'brute') {
         r = 21;
-        hp = 105 * waveScale;
+        hp = 110 * waveScale;
         speed = 56 * speedScale;
         damage = 16 + s.wave * 2.4;
+        tag = 'М-03 POLICE';
       } else if (kind === 'acid') {
         r = 14;
         hp = 36 * waveScale;
         speed = 74 * speedScale;
         damage = 12 + s.wave * 2.0;
+      } else if (kind === 'spine') {
+        r = 15;
+        hp = 48 * waveScale;
+        speed = 82 * speedScale;
+        damage = 13 + s.wave * 2.1;
+        tag = 'М-02';
+      } else if (kind === 'frost') {
+        r = 14.5;
+        hp = 54 * waveScale;
+        speed = 86 * speedScale;
+        damage = 12 + s.wave * 1.9;
+        tag = 'О-19';
       } else if (kind === 'elite') {
         r = 19;
-        hp = 160 * waveScale;
+        hp = 165 * waveScale;
         speed = 92 * speedScale;
         damage = 18 + s.wave * 2.4;
+        tag = 'О-13 «ГОЛЕМ»';
       } else if (kind === 'boss') {
-        r = 34;
-        hp = 820 * waveScale;
-        speed = 70 * speedScale;
-        damage = 30 + s.wave * 3.2;
+        if (s.wave === 9) {
+          bossVariant = 'baibak';
+          tag = 'BIO-SIN01 «БАЙБАК» // ЛЕНЬ';
+          r = 38;
+          hp = 1150 * waveScale;
+          speed = 88 * speedScale;
+          damage = 34 + s.wave * 3.0;
+        } else if (s.wave === 3) {
+          bossVariant = 'hypertroph';
+          tag = 'П-0945 «ГИПЕРТРОФ» (И-06)';
+          r = 33;
+          hp = 680 * waveScale;
+          speed = 76 * speedScale;
+          damage = 26 + s.wave * 2.8;
+        } else if (s.wave === 6) {
+          bossVariant = 'symbiont';
+          tag = 'О-15 «СИМБИОНТ» (С-88)';
+          r = 34;
+          hp = 820 * waveScale;
+          speed = 72 * speedScale;
+          damage = 28 + s.wave * 3.0;
+        } else {
+          bossVariant = s.wave % 9 === 0 ? 'baibak' : 'chronometer';
+          tag =
+            bossVariant === 'baibak'
+              ? 'BIO-SIN01 «БАЙБАК» II'
+              : 'О-17 «ХРОНОМЕТР» (С-101)';
+          r = 36;
+          hp = 980 * waveScale;
+          speed = 82 * speedScale;
+          damage = 32 + s.wave * 3.2;
+        }
       }
 
       s.enemies.push({
@@ -990,11 +1140,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         speed,
         damage,
         kind,
+        tag,
+        bossVariant,
         burnTimer: 0,
         burnDps: 0,
         slowTimer: 0,
         hitFlash: 0,
         shootCd: 1.5 + Math.random() * 0.8,
+        dashCd: 3.2,
+        dashTimer: 0,
+        dashVx: 0,
+        dashVy: 0,
+        phaseMark: 0,
       });
     };
 
@@ -1031,7 +1188,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
       if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 18);
+      if (p.frostTimer > 0) p.frostTimer = Math.max(0, p.frostTimer - dt);
       if (s.shakeTimer > 0) s.shakeTimer -= dt;
+      if (s.banner) {
+        s.banner.life -= dt;
+        if (s.banner.life <= 0) s.banner = null;
+      }
 
       if (s.elapsedSec < 0.1 && s.enemies.length === 0) {
         for (let k = 0; k < 14; k += 1) {
@@ -1063,18 +1225,94 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         tapeSynth.playTabSwitch();
       }
 
-      // Boss every 5 waves + 1-2 Red Elites per wave (starting Wave 2)
-      if (s.wave % 5 === 0 && s.bossSpawnedForWave < s.wave) {
+      // Boss every 3 waves (3: Гипертроф, 6: Симбионт, 9: БАЙБАК-ПРЕДАТЕЛЬ!) + Red Elites (О-13 Голем)
+      if (s.wave % 3 === 0 && s.bossSpawnedForWave < s.wave) {
         s.bossSpawnedForWave = s.wave;
         spawnMutant('boss');
+        if (s.wave === 9) {
+          if (s.baibakAlly.active) {
+            s.baibakAlly.active = false;
+            spawnParticles(s.baibakAlly.x, s.baibakAlly.y, '#dc2626', 24, 180);
+          }
+          s.banner = {
+            title: '☠ ПРОТОКОЛ «ГРЕХ» // ПРЕДАТЕЛЬСТВО БАЙБАКА!',
+            subtitle: '«Спасибо за зачистку комплекса, стаговец. Теперь твоя очередь лечь в камеру.»',
+            tone: 'boss',
+            life: 6.0,
+          };
+          s.shakeTimer = 0.45;
+          s.shakeMag = 7;
+          tapeSynth.playCriticalAlarm();
+        } else {
+          const bossLabel =
+            s.wave === 3
+              ? 'П-0945 «ГИПЕРТРОФ» (КАМЕРА И-06)'
+              : s.wave === 6
+                ? 'О-15 «СИМБИОНТ» (СУБЪЕКТ 88)'
+                : 'ПРОРЫВ СВЕРХЪЕСТЕСТВЕННОГО ОБЪЕКТА';
+          s.banner = {
+            title: `⚠ ПРОРЫВ КАМЕРЫ // ${bossLabel}`,
+            subtitle: 'Угроза 3-го уровня допуска! Держите дистанцию и маневрируйте.',
+            tone: 'boss',
+            life: 4.5,
+          };
+          tapeSynth.playAlertBeep();
+        }
       }
+
+      // Союзник «БайБак» внезапно появляется на волнах 2, 4, 6, 8 (до предательства на 9-й)
+      if (
+        s.wave < 9 &&
+        s.wave % 2 === 0 &&
+        !s.baibakAlly.active &&
+        !s.baibakAlly.spawnedWaves.includes(s.wave) &&
+        (WAVE_DURATION_SEC - s.waveTimer >= 4.2 || s.enemies.length >= 16)
+      ) {
+        s.baibakAlly.spawnedWaves.push(s.wave);
+        const enterAng = Math.random() * Math.PI * 2;
+        const bx = Math.max(60, Math.min(WORLD_W - 60, p.x + Math.cos(enterAng) * 165));
+        const by = Math.max(60, Math.min(WORLD_H - 60, p.y + Math.sin(enterAng) * 165));
+        s.baibakAlly.active = true;
+        s.baibakAlly.x = bx;
+        s.baibakAlly.y = by;
+        s.baibakAlly.life = s.baibakAlly.maxLife;
+        s.baibakAlly.attackCd = 0.15;
+        s.baibakAlly.pulseCd = 1.6;
+        s.rings.push({
+          x: bx,
+          y: by,
+          r: 12,
+          maxR: 130,
+          color: '#dc2626',
+          life: 0.45,
+          maxLife: 0.45,
+        });
+        spawnParticles(bx, by, '#f59e0b', 22, 170);
+        tapeSynth.playTabSwitch();
+
+        const allyLine =
+          s.wave === 2
+            ? '«...держись подальше от моей добычи, стаговец.»'
+            : s.wave === 4
+              ? '«Хех... эти твари слишком слабы. Дай я расчищу сектор.»'
+              : s.wave === 6
+                ? '«Не сдохни раньше девятой, оперативник. Ты мне нужен живым... пока.»'
+                : '«Почти всё готово... скоро поговорим без свидетелей.»';
+        s.banner = {
+          title: '⚡ АНОМАЛИЯ «ГРЕХ» // БАЙБАК ВМЕШАЛСЯ В БОЙ',
+          subtitle: allyLine,
+          tone: 'baibak',
+          life: 4.5,
+        };
+      }
+
       const targetElites = s.wave >= 2 ? (s.wave >= 6 ? 2 : 1) : 0;
       if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.085) {
         s.elitesSpawnedForWave += 1;
         spawnMutant('elite');
       }
 
-      // Dense Horde Spawning
+      // Dense Horde Spawning (lore experiments unlocked by wave)
       s.spawnTimer -= dt;
       const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
       if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
@@ -1082,15 +1320,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         for (let i = 0; i < batch; i += 1) {
           const roll = Math.random();
           let kind: MutantKind = 'walker';
-          if (s.wave >= 3 && roll < 0.22) kind = 'acid';
-          else if (s.wave >= 3 && roll < 0.40) kind = 'brute';
-          else if (s.wave >= 2 && roll < 0.65) kind = 'runner';
+          if (s.wave >= 5 && roll < 0.14) kind = 'frost';
+          else if (s.wave >= 4 && roll < 0.28) kind = 'spine';
+          else if (s.wave >= 3 && roll < 0.44) kind = 'acid';
+          else if (s.wave >= 3 && roll < 0.58) kind = 'brute';
+          else if (s.wave >= 2 && roll < 0.76) kind = 'runner';
           spawnMutant(kind);
         }
         s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
       }
 
-      // Player Movement
+      // Player Movement (slowed by О-19 «Обмороженный» frost)
       let vx = 0;
       let vy = 0;
       const keys = keysRef.current;
@@ -1108,8 +1348,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (vLen > 0.01) {
         vx /= Math.max(1, vLen);
         vy /= Math.max(1, vLen);
-        p.x = Math.max(p.r + 12, Math.min(WORLD_W - p.r - 12, p.x + vx * p.speed * dt));
-        p.y = Math.max(p.r + 12, Math.min(WORLD_H - p.r - 12, p.y + vy * p.speed * dt));
+        const effSpeed = p.speed * (p.frostTimer > 0 ? 0.72 : 1);
+        p.x = Math.max(p.r + 12, Math.min(WORLD_W - p.r - 12, p.x + vx * effSpeed * dt));
+        p.y = Math.max(p.r + 12, Math.min(WORLD_H - p.r - 12, p.y + vy * effSpeed * dt));
       }
 
       if (p.regen > 0 && p.hp < p.maxHp) {
@@ -1472,7 +1713,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Acid Pools
+      // Acid Pools (player acid hits enemies; enemy spore clouds damage player slightly)
       for (let i = s.pools.length - 1; i >= 0; i -= 1) {
         const pool = s.pools[i];
         pool.life -= dt;
@@ -1480,11 +1721,114 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.pools.splice(i, 1);
           continue;
         }
-        for (const e of s.enemies) {
-          if (Math.hypot(e.x - pool.x, e.y - pool.y) <= pool.r + e.r) {
-            e.hp -= pool.dps * dt;
-            if (e.hp <= 0) damageEnemy(e, 1);
+        if (pool.isEnemy) {
+          if (Math.hypot(p.x - pool.x, p.y - pool.y) <= pool.r + p.r - 2) {
+            p.hp -= pool.dps * (1 - p.armor) * dt;
           }
+        } else {
+          for (const e of s.enemies) {
+            if (Math.hypot(e.x - pool.x, e.y - pool.y) <= pool.r + e.r) {
+              e.hp -= pool.dps * dt;
+              if (e.hp <= 0) damageEnemy(e, 1);
+            }
+          }
+        }
+      }
+
+      // Союзный «БайБак» (до 9-й волны): носится по арене и выкашивает толпы мутантов!
+      if (s.baibakAlly.active) {
+        const ally = s.baibakAlly;
+        ally.life -= dt;
+        ally.attackCd -= dt;
+        ally.pulseCd -= dt;
+
+        // Выбираем цель (в первую очередь обычных/толпу вокруг игрока)
+        let target: Enemy | null = null;
+        let bestScore = -Infinity;
+        for (const cand of s.enemies) {
+          if (cand.hp <= 0) continue;
+          const distToAlly = Math.hypot(cand.x - ally.x, cand.y - ally.y);
+          const distToPlayer = Math.hypot(cand.x - p.x, cand.y - p.y);
+          const priority =
+            (cand.kind === 'boss' ? -150 : 120) - distToAlly * 0.4 - distToPlayer * 0.25;
+          if (priority > bestScore) {
+            bestScore = priority;
+            target = cand;
+          }
+        }
+
+        if (target) {
+          const adx = target.x - ally.x;
+          const ady = target.y - ally.y;
+          const adist = Math.hypot(adx, ady) || 1;
+          ally.aimAngle = Math.atan2(ady, adx);
+          if (adist > 28) {
+            const allySpeed = 320;
+            ally.x = Math.max(36, Math.min(WORLD_W - 36, ally.x + (adx / adist) * allySpeed * dt));
+            ally.y = Math.max(36, Math.min(WORLD_H - 36, ally.y + (ady / adist) * allySpeed * dt));
+          }
+        }
+
+        if (ally.attackCd <= 0 && s.enemies.length > 0) {
+          ally.attackCd = 0.42;
+          const slashR = 92;
+          let hitAny = false;
+          for (const e of s.enemies) {
+            if (e.hp <= 0) continue;
+            const d = Math.hypot(e.x - ally.x, e.y - ally.y);
+            if (d <= slashR + e.r) {
+              hitAny = true;
+              const dmg = e.kind === 'boss' ? 42 : 95 + s.wave * 24;
+              damageEnemy(e, dmg, true, '#f87171');
+            }
+          }
+          if (hitAny) {
+            s.rings.push({
+              x: ally.x,
+              y: ally.y,
+              r: 14,
+              maxR: slashR,
+              color: '#ef4444',
+              life: 0.25,
+              maxLife: 0.25,
+            });
+            spawnParticles(ally.x, ally.y, '#dc2626', 6, 120);
+          }
+        }
+
+        // Мощная волна Проекта «ГРЕХ» раз в 2.3с
+        if (ally.pulseCd <= 0 && s.enemies.length > 0) {
+          ally.pulseCd = 2.3;
+          const pulseR = 195;
+          s.rings.push({
+            x: ally.x,
+            y: ally.y,
+            r: 20,
+            maxR: pulseR,
+            color: '#facc15',
+            life: 0.42,
+            maxLife: 0.42,
+          });
+          for (const e of s.enemies) {
+            if (e.hp <= 0) continue;
+            if (Math.hypot(e.x - ally.x, e.y - ally.y) <= pulseR + e.r) {
+              const pulseDmg = e.kind === 'boss' ? 65 : 150 + s.wave * 32;
+              damageEnemy(e, pulseDmg, true, '#facc15');
+            }
+          }
+        }
+
+        if (ally.life <= 0) {
+          ally.active = false;
+          spawnParticles(ally.x, ally.y, '#dc2626', 18, 150);
+          s.texts.push({
+            x: ally.x,
+            y: ally.y - 26,
+            vy: -18,
+            text: 'БАЙБАК ИСЧЕЗ В ТЕНИ...',
+            color: '#f87171',
+            life: 1.8,
+          });
         }
       }
 
@@ -1529,8 +1873,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
             if (proj.knockback > 0 && e.kind !== 'boss') {
               const spd = Math.hypot(proj.vx, proj.vy) || 1;
-              e.x += (proj.vx / spd) * proj.knockback;
-              e.y += (proj.vy / spd) * proj.knockback;
+              const kbScale = e.kind === 'brute' || e.kind === 'elite' ? 0.45 : 1;
+              e.x += (proj.vx / spd) * proj.knockback * kbScale;
+              e.y += (proj.vy / spd) * proj.knockback * kbScale;
             }
 
             if (proj.isFire) {
@@ -1611,10 +1956,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const dy = p.y - e.y;
         const dist = Math.hypot(dx, dy) || 1;
         const slowFactor = e.slowTimer > 0 ? 0.5 : 1;
-        e.x += (dx / dist) * e.speed * slowFactor * dt;
-        e.y += (dy / dist) * e.speed * slowFactor * dt;
 
-        // Acid spitter ranged attack (forces player to dodge!)
+        if (e.dashTimer > 0) {
+          e.dashTimer -= dt;
+          e.x = Math.max(e.r + 12, Math.min(WORLD_W - e.r - 12, e.x + e.dashVx * dt));
+          e.y = Math.max(e.r + 12, Math.min(WORLD_H - e.r - 12, e.y + e.dashVy * dt));
+        } else {
+          e.x += (dx / dist) * e.speed * slowFactor * dt;
+          e.y += (dy / dist) * e.speed * slowFactor * dt;
+        }
+
+        // О-12 «Носитель» (кислотный плевок)
         if (e.kind === 'acid' && dist < 390) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
@@ -1637,12 +1989,137 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
+        // М-02 «Спинорост» (веер из 3 костяных шипов)
+        if (e.kind === 'spine' && dist < 420) {
+          e.shootCd -= dt;
+          if (e.shootCd <= 0) {
+            e.shootCd = 2.8;
+            const baseAng = Math.atan2(dy, dx);
+            for (const offset of [-0.22, 0, 0.22]) {
+              const ang = baseAng + offset;
+              s.projectiles.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(ang) * 260,
+                vy: Math.sin(ang) * 260,
+                r: 4.5,
+                damage: e.damage * 0.78,
+                pierce: 0,
+                ricochetLeft: 0,
+                knockback: 0,
+                hitIds: new Set(),
+                color: '#d8b4fe',
+                life: 1.9,
+                isEnemy: true,
+              });
+            }
+          }
+        }
+
+        // Именные боссы (рывки + залпы + фазы «ГРЕХ» у БайБака)
+        if (e.kind === 'boss') {
+          if (e.bossVariant === 'hypertroph' || e.bossVariant === 'baibak') {
+            e.dashCd -= dt;
+            if (e.dashCd <= 0 && dist < 480) {
+              e.dashCd = e.bossVariant === 'baibak' ? 3.2 : 4.0;
+              e.dashTimer = 0.36;
+              const dashSpd = e.bossVariant === 'baibak' ? 390 : 320;
+              e.dashVx = (dx / dist) * dashSpd;
+              e.dashVy = (dy / dist) * dashSpd;
+              s.rings.push({
+                x: e.x,
+                y: e.y,
+                r: e.r,
+                maxR: e.r + 36,
+                color: e.bossVariant === 'baibak' ? '#facc15' : '#ef4444',
+                life: 0.3,
+                maxLife: 0.3,
+              });
+            }
+          }
+
+          if (
+            e.bossVariant === 'symbiont' ||
+            e.bossVariant === 'baibak' ||
+            e.bossVariant === 'chronometer'
+          ) {
+            e.shootCd -= dt;
+            if (e.shootCd <= 0 && dist < 520) {
+              e.shootCd = e.bossVariant === 'baibak' ? 2.2 : 2.8;
+              const baseAng = Math.atan2(dy, dx);
+              const count = e.bossVariant === 'baibak' ? 5 : 3;
+              for (let bi = 0; bi < count; bi += 1) {
+                const off = (bi - (count - 1) / 2) * 0.24;
+                const ang = baseAng + off;
+                s.projectiles.push({
+                  x: e.x,
+                  y: e.y,
+                  vx: Math.cos(ang) * 265,
+                  vy: Math.sin(ang) * 265,
+                  r: 6,
+                  damage: e.damage * 0.62,
+                  pierce: 0,
+                  ricochetLeft: 0,
+                  knockback: 0,
+                  hitIds: new Set(),
+                  color: e.bossVariant === 'baibak' ? '#ef4444' : '#a855f7',
+                  life: 2.2,
+                  isEnemy: true,
+                });
+              }
+            }
+          }
+
+          // БайБак на каждых потерянных 25% HP выпускает радиальный залп «ЛЕНЬ / ГРЕХ»
+          if (e.bossVariant === 'baibak') {
+            const hpRatio = e.hp / e.maxHp;
+            const mark = e.phaseMark ?? 0;
+            if (
+              (hpRatio < 0.75 && mark < 1) ||
+              (hpRatio < 0.5 && mark < 2) ||
+              (hpRatio < 0.25 && mark < 3)
+            ) {
+              e.phaseMark = mark + 1;
+              s.rings.push({
+                x: e.x,
+                y: e.y,
+                r: 20,
+                maxR: 220,
+                color: '#facc15',
+                life: 0.55,
+                maxLife: 0.55,
+              });
+              for (let k = 0; k < 10; k += 1) {
+                const ang = (k * Math.PI * 2) / 10;
+                s.projectiles.push({
+                  x: e.x,
+                  y: e.y,
+                  vx: Math.cos(ang) * 230,
+                  vy: Math.sin(ang) * 230,
+                  r: 6.5,
+                  damage: e.damage * 0.55,
+                  pierce: 0,
+                  ricochetLeft: 0,
+                  knockback: 0,
+                  hitIds: new Set(),
+                  color: '#facc15',
+                  life: 2.4,
+                  isEnemy: true,
+                });
+              }
+            }
+          }
+        }
+
         if (dist <= e.r + p.r - 2 && p.invulnTimer <= 0) {
           p.hp -= e.damage * (1 - p.armor);
           p.invulnTimer = 0.34;
+          if (e.kind === 'frost') {
+            p.frostTimer = Math.max(p.frostTimer, 1.35);
+          }
           s.shakeTimer = 0.14;
           s.shakeMag = 4;
-          spawnParticles(p.x, p.y, '#ef4444', 9, 130);
+          spawnParticles(p.x, p.y, e.kind === 'frost' ? '#7dd3fc' : '#ef4444', 9, 130);
           tapeSynth.playClick(200);
         }
       }
@@ -1780,13 +2257,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.restore();
       }
 
-      // Acid Pools
+      // Acid Pools & Enemy Spore Clouds
       for (const pool of s.pools) {
-        ctx.fillStyle = 'rgba(132, 204, 22, 0.25)';
+        ctx.fillStyle = pool.isEnemy
+          ? 'rgba(101, 163, 13, 0.22)'
+          : 'rgba(132, 204, 22, 0.25)';
         ctx.beginPath();
         ctx.arc(pool.x, pool.y, pool.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(163, 230, 53, 0.6)';
+        ctx.strokeStyle = pool.isEnemy
+          ? 'rgba(217, 249, 157, 0.45)'
+          : 'rgba(163, 230, 53, 0.6)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
@@ -1888,7 +2369,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.restore();
       }
 
-      // 2D Zombie & Mutant Sprites
+      // 2D Zombie & Lore Experiment Sprites
       for (const e of s.enemies) {
         const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
         const walkWobble = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 14 : 8) + e.id) * 0.14;
@@ -1896,10 +2377,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const sc = e.r / 13;
 
         if (e.kind === 'elite' || e.kind === 'boss') {
-          ctx.strokeStyle = e.kind === 'boss' ? '#facc15' : '#ef4444';
-          ctx.lineWidth = 2.2;
+          ctx.strokeStyle =
+            e.bossVariant === 'baibak'
+              ? '#dc2626'
+              : e.kind === 'boss'
+                ? '#facc15'
+                : '#ef4444';
+          ctx.lineWidth = e.bossVariant === 'baibak' ? 3 : 2.2;
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (e.kind === 'frost') {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r + 5, 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -1912,21 +2404,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           clothes = '#9a3412';
           eyeColor = '#ef4444';
         } else if (e.kind === 'brute') {
-          skin = '#a855f7';
-          clothes = '#4c1d95';
+          // М-03 POLICE — тяжёлый бронемутант полиции
+          skin = '#64748b';
+          clothes = '#1e3a8a';
           eyeColor = '#f472b6';
         } else if (e.kind === 'acid') {
+          // О-12 «Носитель»
           skin = '#a3e635';
           clothes = '#3f6212';
           eyeColor = '#ecfccb';
+        } else if (e.kind === 'spine') {
+          // М-02 «Спинорост»
+          skin = '#c084fc';
+          clothes = '#581c87';
+          eyeColor = '#fef08a';
+        } else if (e.kind === 'frost') {
+          // О-19 «Обмороженный»
+          skin = '#bae6fd';
+          clothes = '#0c4a6e';
+          eyeColor = '#e0f2fe';
         } else if (e.kind === 'elite') {
-          skin = '#ef4444';
-          clothes = '#7f1d1d';
-          eyeColor = '#ffffff';
+          // О-13 «Голем»
+          skin = '#94a3b8';
+          clothes = '#475569';
+          eyeColor = '#ef4444';
         } else if (e.kind === 'boss') {
-          skin = '#dc2626';
-          clothes = '#450a0a';
-          eyeColor = '#facc15';
+          if (e.bossVariant === 'baibak') {
+            skin = '#18181b';
+            clothes = '#7f1d1d';
+            eyeColor = '#facc15';
+          } else {
+            skin = '#dc2626';
+            clothes = '#450a0a';
+            eyeColor = '#facc15';
+          }
         }
 
         if (e.hitFlash > 0) {
@@ -1959,8 +2470,24 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.arc(-4 * sc, -5 * sc, 3.8 * sc, 0, Math.PI * 2);
           ctx.arc(-5 * sc, 4 * sc, 3.2 * sc, 0, Math.PI * 2);
           ctx.fill();
-        } else if (e.kind === 'brute' || e.kind === 'boss') {
-          ctx.fillStyle = e.kind === 'boss' ? '#facc15' : '#d8b4fe';
+        } else if (e.kind === 'spine') {
+          // Спинные шипы М-02
+          ctx.fillStyle = '#e9d5ff';
+          ctx.fillRect(-8 * sc, -5 * sc, 5 * sc, 2 * sc);
+          ctx.fillRect(-9 * sc, -1 * sc, 6 * sc, 2 * sc);
+          ctx.fillRect(-8 * sc, 3 * sc, 5 * sc, 2 * sc);
+        } else if (e.kind === 'brute') {
+          // Наплечники POLICE М-03
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(-3 * sc, -10 * sc, 4 * sc, 3 * sc);
+          ctx.fillRect(-3 * sc, 7 * sc, 4 * sc, 3 * sc);
+        } else if (e.kind === 'elite' || e.kind === 'boss') {
+          ctx.fillStyle =
+            e.bossVariant === 'baibak'
+              ? '#facc15'
+              : e.kind === 'boss'
+                ? '#fca5a5'
+                : '#cbd5e1';
           ctx.beginPath();
           ctx.arc(-2 * sc, -9 * sc, 3 * sc, 0, Math.PI * 2);
           ctx.arc(-2 * sc, 9 * sc, 3 * sc, 0, Math.PI * 2);
@@ -1974,6 +2501,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.strokeStyle = 'rgba(0,0,0,0.45)';
         ctx.lineWidth = 1.2;
         ctx.stroke();
+
+        // Шлем для М-03 POLICE или корона-роговая маска для БайБака
+        if (e.kind === 'brute') {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(1.5 * sc, 0, 7.2 * sc, Math.PI * 0.45, Math.PI * 1.55);
+          ctx.fill();
+        } else if (e.bossVariant === 'baibak') {
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         ctx.fillStyle = eyeColor;
         ctx.beginPath();
@@ -1998,6 +2537,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.stroke();
         }
 
+        if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute')) {
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle =
+            e.bossVariant === 'baibak'
+              ? '#facc15'
+              : e.kind === 'boss'
+                ? '#fca5a5'
+                : e.kind === 'elite'
+                  ? '#f87171'
+                  : '#93c5fd';
+          ctx.fillText(e.tag, e.x, e.y - e.r - 14);
+        }
+
         if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss')) {
           const bw = e.r * 2;
           ctx.fillStyle = '#0f172a';
@@ -2005,6 +2558,69 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillStyle = e.kind === 'elite' || e.kind === 'boss' ? '#ef4444' : '#34d399';
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw * (e.hp / e.maxHp), 4);
         }
+      }
+
+      // Союзный «БайБак» (2D-спрайт Проекта «ГРЕХ» до 9-й волны)
+      if (s.baibakAlly.active) {
+        const ally = s.baibakAlly;
+        const pulseR = 26 + Math.sin(s.elapsedSec * 9) * 3;
+
+        // Багрово-золотая аура союзника
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(ally.x, ally.y, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(ally.x, ally.y);
+        ctx.rotate(ally.aimAngle);
+
+        // Мощные руки с когтями
+        const claw = Math.sin(s.elapsedSec * 16) * 3;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(4, -14, 18 + claw, 6);
+        ctx.fillRect(4, 8, 18 - claw, 6);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(21 + claw, -13, 6, 4);
+        ctx.fillRect(21 - claw, 9, 6, 4);
+
+        // Тёмно-багровый корпус
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath();
+        ctx.ellipse(-1, 0, 12, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Голова с ало-золотым взглядом
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.arc(4, 0, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(9, -3.2, 2, 0, Math.PI * 2);
+        ctx.arc(9, 3.2, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Подпись и таймер присутствия
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('БАЙБАК [СОЮЗНИК?]', ally.x, ally.y - 32);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(ally.x - 22, ally.y - 26, 44, 4);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(
+          ally.x - 22,
+          ally.y - 26,
+          44 * Math.max(0, ally.life / ally.maxLife),
+          4
+        );
       }
 
       // Projectiles
@@ -2187,6 +2803,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.fillRect(4.5, -4.2, 3.2, 8.4);
 
       ctx.restore();
+
+      if (p.frostTimer > 0) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = p.frostTimer > 0 ? '#7dd3fc' : '#6ee7b7';
+      ctx.fillText('S.T.A.G.', p.x, p.y - 20);
 
       // Lightning Bolts
       for (const bolt of s.bolts) {
@@ -2419,18 +3048,50 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         </div>
       </div>
 
-      {/* Boss Bar */}
+      {/* Boss Bar + Baibak Ally Indicator + Lore Event Banner */}
+      {hud.banner && (
+        <div
+          className={`rounded border px-4 py-2.5 font-mono-tech ${
+            hud.banner.tone === 'boss'
+              ? 'animate-pulse border-red-500/80 bg-red-950/55 text-red-200'
+              : hud.banner.tone === 'baibak'
+                ? 'border-yellow-400/70 bg-gradient-to-r from-red-950/60 via-amber-950/50 to-black/70 text-yellow-200'
+                : 'border-emerald-500/60 bg-emerald-950/40 text-emerald-200'
+          }`}
+        >
+          <div className="text-xs font-bold tracking-wider uppercase">{hud.banner.title}</div>
+          <div className="mt-0.5 text-[11px] opacity-90">{hud.banner.subtitle}</div>
+        </div>
+      )}
+
+      {hud.baibakAlly?.active && (
+        <div className="flex items-center justify-between rounded border border-yellow-500/50 bg-amber-950/25 px-4 py-2 font-mono-tech text-xs text-yellow-200">
+          <span>
+            ⚡ В БОЮ: <strong>BIO-SIN01 «БАЙБАК»</strong> (зачищает заражённых в секторе)
+          </span>
+          <span className="font-bold text-amber-300">{hud.baibakAlly.timeLeft}с</span>
+        </div>
+      )}
+
       {hud.bossHp && (
-        <div className="rounded border border-red-500/60 bg-red-950/35 px-4 py-2">
+        <div
+          className={`rounded border px-4 py-2 ${
+            hud.bossHp.isBaibak
+              ? 'border-yellow-500/70 bg-gradient-to-r from-red-950/65 to-amber-950/40'
+              : 'border-red-500/60 bg-red-950/35'
+          }`}
+        >
           <div className="mb-1 flex items-center justify-between font-mono-tech text-xs font-bold text-red-300 uppercase">
-            <span>⚠️ БОСС КАРАНТИННОГО СЕКТОРА (ВОЛНА {hud.wave})</span>
+            <span>
+              ⚠️ {hud.bossHp.name} (ВОЛНА {hud.wave})
+            </span>
             <span>
               {hud.bossHp.hp} / {hud.bossHp.maxHp}
             </span>
           </div>
           <div className="h-2.5 overflow-hidden rounded bg-black">
             <div
-              className="h-full bg-red-500"
+              className={`h-full ${hud.bossHp.isBaibak ? 'bg-gradient-to-r from-red-600 to-yellow-400' : 'bg-red-500'}`}
               style={{ width: `${Math.round((hud.bossHp.hp / hud.bossHp.maxHp) * 100)}%` }}
             />
           </div>
@@ -2455,13 +3116,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 p-5 text-center backdrop-blur-xs">
             <Skull className="h-12 w-12 text-emerald-400" />
             <h3 className="font-display mt-3 text-2xl font-bold tracking-wider text-white uppercase sm:text-3xl">
-              Зачистка карантина: Волны мутантов
+              S.T.A.G. // Зачистка Блока «Альфа»
             </h3>
             <p className="mt-2 max-w-lg font-mono-tech text-xs leading-relaxed text-slate-300">
-              Вы начинаете с <strong className="text-slate-100">Пистолета ПМ</strong>! Маневрируйте
-              на <strong className="text-emerald-300">WASD / Стрелках</strong>, подбирайте
-              сброшенные на карту ящики с <strong className="text-amber-300">АК-74, M4A1, Сайгой, ВСС, ПКМ</strong>,
-              собирайте жёлтые кристаллы опыта и красные сферы с элитных зомби (макс. 6 модулей).
+              Вы — оперативник <strong className="text-emerald-300">S.T.A.G.</strong> с{' '}
+              <strong className="text-slate-100">Пистолетом ПМ</strong>. Сражайтесь с экспериментами
+              комплекса (<strong className="text-sky-300">М-03 POLICE, М-02 Спинорост, О-19 Обмороженный, О-13 Голем</strong>).
+              До 9-й волны на помощь иногда врывается загадочный{' '}
+              <strong className="text-yellow-300">«БайБак»</strong>... но на 9-й волне он раскроет своё истинное лицо.
             </p>
             {myBest && (
               <div className="mt-3 rounded border border-amber-500/40 bg-amber-500/10 px-3.5 py-1.5 font-mono-tech text-xs text-amber-200">
