@@ -1370,13 +1370,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ns.flashAlpha = Math.max(0, ns.flashAlpha - dt * 1.4);
         }
 
-        if (ns.timer >= 0.85 && !ns.phaseAnnounced) {
+        if (ns.timer >= 0.7 && !ns.phaseAnnounced) {
           ns.phaseAnnounced = true;
           s.banner = {
-            title: '👀 ВСЕ ЗАМЕРЛИ... МУТАНТЫ ПЕРЕГЛЯДЫВАЮТСЯ!',
-            subtitle: 'S.T.A.G.: «АХАХАХА! Сюрприз, ублюдки! Ловите!»',
+            title: '👀 ВСЕ ЗАМЕРЛИ... МУТАНТЫ В ПАНИКЕ ПЕРЕГЛЯДЫВАЮТСЯ!',
+            subtitle: 'S.T.A.G.: «АХАХАХА! Поздно просить пощады! Ловите кнопку!»',
             tone: 'warning',
-            life: 2.4,
+            life: 2.6,
           };
           s.texts.push({
             x: p.x,
@@ -1384,12 +1384,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             vy: -10,
             text: 'АХАХАХА! 😂',
             color: '#facc15',
-            life: 1.25,
+            life: 1.55,
           });
           tapeSynth.playClick(640);
         }
 
-        if (ns.timer >= 1.95 && !ns.detonated) {
+        if (ns.timer >= 2.35 && !ns.detonated) {
           ns.detonated = true;
           ns.flashAlpha = 1.0;
           s.shakeTimer = 0.55;
@@ -2657,7 +2657,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             s.nukeScene = {
               active: true,
               timer: 0,
-              maxTimer: 2.95,
+              maxTimer: 3.35,
               phaseAnnounced: false,
               detonated: false,
               flashAlpha: 0,
@@ -2666,7 +2666,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               title: '☢️ ЯДЕРНАЯ КНОПКА ПОДОБРАНА // ВРЕМЯ ЗАМЕРЛО',
               subtitle: 'Все остановились... оперативник S.T.A.G. достаёт детонатор!',
               tone: 'warning',
-              life: 3.1,
+              life: 3.4,
             };
             tapeSynth.playAlertBeep();
             return;
@@ -3149,21 +3149,45 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw * (e.hp / e.maxHp), 4);
         }
 
-        // Облачка «переглядывания» над мутантами во время сцены Ядерной кнопки
+        // Жёсткие панические выкрики мутантов во время переглядывания
         if (
           s.nukeScene?.active &&
-          s.nukeScene.timer >= 0.55 &&
-          s.nukeScene.timer < 1.95 &&
-          nukeBubbleCount < 14 &&
-          Math.hypot(e.x - p.x, e.y - p.y) < 420
+          s.nukeScene.timer >= 0.45 &&
+          s.nukeScene.timer < 2.35 &&
+          nukeBubbleCount < 28 &&
+          Math.hypot(e.x - p.x, e.y - p.y) < 480
         ) {
           nukeBubbleCount += 1;
-          const phrases = ['?!', '👀', 'ЧТО?!', 'Э-Э?!', '...А?'];
-          const label = phrases[e.id % phrases.length];
-          ctx.font = 'bold 11px monospace';
+          const phrases = [
+            'ПИЗДААААА',
+            'БЛЯЯЯ',
+            'ЕБАААААТЬ',
+            'ЗАБЕРИТЕ ЕБУЧУЮ КНОПКУ',
+            'СУКА НЕТ!!',
+            'НАМ ПИЗДЕЦ!!',
+            'БЛЯТЬ, НЕ ЖМИ!',
+            'АХУЕТЬ...',
+            'ПЗДЦ НАХУЙ!!',
+            'ЧТО ЭТО БЛЯ?!',
+            'ОЙ БЛЯЯЯТЬ',
+            'ПИЗДА НАМ ВСЕМ!',
+          ];
+          const label = phrases[(e.id * 7 + (e.kind === 'boss' ? 3 : 0)) % phrases.length];
+          const isAlert = e.id % 2 === 0;
+          ctx.save();
+          ctx.font = 'bold 10px monospace';
+          const tw = ctx.measureText(label).width;
+          const bx = e.x - tw / 2 - 5;
+          const by = e.y - e.r - 27;
+          ctx.fillStyle = 'rgba(10, 10, 14, 0.82)';
+          ctx.fillRect(bx, by, tw + 10, 14);
+          ctx.strokeStyle = isAlert ? '#ef4444' : '#facc15';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, by, tw + 10, 14);
           ctx.textAlign = 'center';
-          ctx.fillStyle = '#fef08a';
-          ctx.fillText(label, e.x, e.y - e.r - 16);
+          ctx.fillStyle = isAlert ? '#fca5a5' : '#fef08a';
+          ctx.fillText(label, e.x, e.y - e.r - 17);
+          ctx.restore();
         }
       }
 
@@ -3441,9 +3465,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.fillText('S.T.A.G.', p.x, p.y - 20);
 
       // Пульт с красной ядерной кнопкой и анимацией нажатия стаговцем
-      if (s.nukeScene?.active && s.nukeScene.timer < 2.25) {
+      if (s.nukeScene?.active && s.nukeScene.timer < 2.65) {
         const nt = s.nukeScene.timer;
-        const pressed = nt >= 1.85;
+        const pressed = nt >= 2.25;
         ctx.save();
         ctx.translate(p.x + 22, p.y - 4);
         // Корпус пульта
