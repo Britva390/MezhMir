@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Crosshair,
   Flame,
   Heart,
@@ -21,580 +22,35 @@ import {
   submitMutantGameScore,
 } from '../../services/playerAuthService';
 import { tapeSynth } from '../../utils/tapeSynth';
+import {
+  FusionId,
+  getNextXpThreshold,
+  getWeaponSynergy,
+  LOOTABLE_WEAPONS,
+  MAX_RED_SLOTS,
+  MUTATION_FUSIONS,
+  OPERATIVE_CLASSES,
+  OperativeClass,
+  OperativeClassDef,
+  RED_POWERS,
+  RedChoiceItem,
+  RedPowerId,
+  STAT_UPGRADES,
+  StatUpgradeDef,
+  StatUpgradeId,
+  VIEW_H,
+  VIEW_W,
+  WAVE_DURATION_SEC,
+  WEAPON_EVOLUTION_RECIPES,
+  WEAPONS,
+  WeaponId,
+  WORLD_H,
+  WORLD_W,
+} from './mutantSurvivalData';
 
 interface MutantSurvivalGameProps {
   onScoreSubmitted?: (best: MutantLeaderboardEntry) => void;
 }
-
-type WeaponId = 'pm' | 'bizon' | 'ak74' | 'm4a1' | 'saiga' | 'vss' | 'pkm';
-type OperativeClass = 'assault' | 'engineer' | 'chemist';
-
-interface OperativeClassDef {
-  id: OperativeClass;
-  name: string;
-  icon: string;
-  perk: string;
-  ultName: string;
-  ultDesc: string;
-  ultCd: number;
-  color: string;
-}
-
-const OPERATIVE_CLASSES: Record<OperativeClass, OperativeClassDef> = {
-  assault: {
-    id: 'assault',
-    name: 'Штурмовик S.T.A.G.',
-    icon: '🪖',
-    perk: '135 HP · +12% брони · +10% скорости',
-    ultName: 'Рывок «ХУЙ ПОПАДЁШЬ!»',
-    ultDesc: 'Неуязвимый бросок вперёд со сбиванием мутантов',
-    ultCd: 12,
-    color: '#10b981',
-  },
-  engineer: {
-    id: 'engineer',
-    name: 'Инженер «Элеоноры»',
-    icon: '🔧',
-    perk: 'Старт с 1 Дроном · +45 радиуса магнита',
-    ultName: 'Авто-турель S.T.A.G.',
-    ultDesc: 'Ставит турель на 12 сек., которая косит толпу',
-    ultCd: 22,
-    color: '#38bdf8',
-  },
-  chemist: {
-    id: 'chemist',
-    name: 'Безумный лаборант',
-    icon: '🧪',
-    perk: '+15% урона · чаще мемы и красные сферы',
-    ultName: 'Грави-кислотная бомба',
-    ultDesc: 'Стягивает мутантов в кучу и сжигает кислотой',
-    ultCd: 20,
-    color: '#c084fc',
-  },
-};
-
-interface WeaponDef {
-  id: WeaponId;
-  name: string;
-  badge: string;
-  baseDmg: number;
-  cooldown: number;
-  pellets: number;
-  spread: number;
-  bulletSpeed: number;
-  pierceBonus: number;
-  critBonus: number;
-  knockback: number;
-  laserColor?: string;
-  color: string;
-}
-
-const WEAPONS: Record<WeaponId, WeaponDef> = {
-  pm: {
-    id: 'pm',
-    name: 'Пистолет ПМ',
-    badge: '9×18 мм',
-    baseDmg: 19,
-    cooldown: 0.45,
-    pellets: 1,
-    spread: 0.04,
-    bulletSpeed: 500,
-    pierceBonus: 0,
-    critBonus: 0,
-    knockback: 4,
-    color: '#94a3b8',
-  },
-  bizon: {
-    id: 'bizon',
-    name: 'ПП-19 «Бизон»',
-    badge: 'ПП // 64 патр.',
-    baseDmg: 14,
-    cooldown: 0.17,
-    pellets: 1,
-    spread: 0.13,
-    bulletSpeed: 540,
-    pierceBonus: 0,
-    critBonus: 0.05,
-    knockback: 4,
-    color: '#38bdf8',
-  },
-  ak74: {
-    id: 'ak74',
-    name: 'Автомат АК-74М',
-    badge: '5.45×39 мм',
-    baseDmg: 26,
-    cooldown: 0.24,
-    pellets: 1,
-    spread: 0.07,
-    bulletSpeed: 610,
-    pierceBonus: 1,
-    critBonus: 0.06,
-    knockback: 10,
-    color: '#f59e0b',
-  },
-  m4a1: {
-    id: 'm4a1',
-    name: 'M4A1 Тактический',
-    badge: '5.56 // ЛЦУ',
-    baseDmg: 23,
-    cooldown: 0.19,
-    pellets: 1,
-    spread: 0.03,
-    bulletSpeed: 650,
-    pierceBonus: 1,
-    critBonus: 0.14,
-    knockback: 8,
-    laserColor: 'rgba(52, 211, 153, 0.35)',
-    color: '#10b981',
-  },
-  saiga: {
-    id: 'saiga',
-    name: 'Дробовик Сайга-12',
-    badge: '12К // КАРТЕЧЬ',
-    baseDmg: 18,
-    cooldown: 0.56,
-    pellets: 5,
-    spread: 0.36,
-    bulletSpeed: 520,
-    pierceBonus: 0,
-    critBonus: 0.05,
-    knockback: 26,
-    color: '#fb923c',
-  },
-  vss: {
-    id: 'vss',
-    name: 'ВСС «Винторез»',
-    badge: '9×39 БРОНЕБОЙ',
-    baseDmg: 48,
-    cooldown: 0.32,
-    pellets: 1,
-    spread: 0.015,
-    bulletSpeed: 760,
-    pierceBonus: 3,
-    critBonus: 0.22,
-    knockback: 14,
-    laserColor: 'rgba(239, 68, 68, 0.38)',
-    color: '#c084fc',
-  },
-  pkm: {
-    id: 'pkm',
-    name: 'Пулемёт ПКМ',
-    badge: '7.62×54R',
-    baseDmg: 25,
-    cooldown: 0.13,
-    pellets: 1,
-    spread: 0.11,
-    bulletSpeed: 640,
-    pierceBonus: 1,
-    critBonus: 0.08,
-    knockback: 12,
-    color: '#facc15',
-  },
-};
-
-const LOOTABLE_WEAPONS: WeaponId[] = ['bizon', 'ak74', 'm4a1', 'saiga', 'vss', 'pkm'];
-const MAX_RED_SLOTS = 6;
-
-type StatUpgradeId =
-  | 'power'
-  | 'firerate'
-  | 'speed'
-  | 'health'
-  | 'multishot'
-  | 'pierce'
-  | 'crit'
-  | 'magnet'
-  | 'regen'
-  | 'armor'
-  | 'evasion'
-  | 'xp_boost'
-  | 'ult_haste'
-  | 'knockback_amp'
-  | 'bullet_speed'
-  | 'execute'
-  | 'thorns'
-  | 'lifesteal'
-  | 'explosive_rounds'
-  | 'luck_drops';
-
-type RedPowerId =
-  | 'fire'
-  | 'frost'
-  | 'thor'
-  | 'ball_lightning'
-  | 'vampirism'
-  | 'drones'
-  | 'blades'
-  | 'acid_flask'
-  | 'ricochet'
-  | 'shockwave'
-  | 'poison_needles'
-  | 'gravity_well'
-  | 'meteor'
-  | 'turret_pod'
-  | 'shadow_clone'
-  | 'blood_spikes';
-
-type FusionId =
-  | 'cold_flame'
-  | 'thunder_storm'
-  | 'death_vortex'
-  | 'plague_reactor'
-  | 'blood_baron'
-  | 'swarm_hive'
-  | 'cosmic_collapse'
-  | 'carpet_bombing';
-
-interface FusionDef {
-  id: FusionId;
-  requires: [RedPowerId, RedPowerId];
-  icon: string;
-  name: string;
-  color: string;
-  desc: string;
-}
-
-const MUTATION_FUSIONS: FusionDef[] = [
-  {
-    id: 'cold_flame',
-    requires: ['fire', 'frost'],
-    icon: '❄️🔥',
-    name: 'Холодное пламя',
-    color: '#38bdf8',
-    desc: 'Наносит двойной урон (Огонь + Лёд): пули поджигают И замораживают врагов, а вокруг бьёт ледяно-огненная вспышка!',
-  },
-  {
-    id: 'thunder_storm',
-    requires: ['thor', 'ball_lightning'],
-    icon: '⛈️',
-    name: 'Грозовой шторм',
-    color: '#facc15',
-    desc: 'Непрерывный шквал молний с неба + усиленные плазменные шары, бьющие цепными разрядами по всей орде!',
-  },
-  {
-    id: 'death_vortex',
-    requires: ['blades', 'ricochet'],
-    icon: '🌪️',
-    name: 'Вихрь смерти',
-    color: '#34d399',
-    desc: 'Ускоренные пилы на орбите + постоянные залпы кровавых рикошетящих дисков сквозь толпу!',
-  },
-  {
-    id: 'plague_reactor',
-    requires: ['acid_flask', 'poison_needles'],
-    icon: '☣️',
-    name: 'Чумной реактор',
-    color: '#a3e635',
-    desc: 'Гигантские кислотные лужи + веера ядовитых игл на 360°, отравляющие всё живое!',
-  },
-  {
-    id: 'blood_baron',
-    requires: ['vampirism', 'blood_spikes'],
-    icon: '🧛',
-    name: 'Кровавый барон',
-    color: '#ef4444',
-    desc: 'Мощнейший вампиризм + широкая кровавая аура + залпы костяных шипов во все стороны!',
-  },
-  {
-    id: 'swarm_hive',
-    requires: ['drones', 'shadow_clone'],
-    icon: '🤖',
-    name: 'Рой «Элеонора»',
-    color: '#22d3ee',
-    desc: 'Эскадрилья боевых дронов (усиленный хил!) + 2 стреляющих голографических клона S.T.A.G.!',
-  },
-  {
-    id: 'cosmic_collapse',
-    requires: ['gravity_well', 'meteor'],
-    icon: '🌌',
-    name: 'Коллапс Вселенной',
-    color: '#c084fc',
-    desc: 'Чёрная дыра стягивает мутантов в центр, а сверху в них сразу обрушивается метеоритный дождь!',
-  },
-  {
-    id: 'carpet_bombing',
-    requires: ['shockwave', 'turret_pod'],
-    icon: '🚀',
-    name: 'Ковровый артобстрел',
-    color: '#fb923c',
-    desc: 'Мощная шок-волна раскидывает врагов и запускает залп из 6 разрывных самонаводящихся ракет!',
-  },
-];
-
-type RedChoiceItem =
-  | { kind: 'power'; def: RedPowerDef }
-  | { kind: 'fusion'; def: FusionDef; isUpgrade: boolean };
-
-interface StatUpgradeDef {
-  id: StatUpgradeId;
-  icon: string;
-  name: string;
-  desc: string;
-  maxLvl?: number;
-}
-
-interface RedPowerDef {
-  id: RedPowerId;
-  icon: string;
-  name: string;
-  color: string;
-  descByLevel: (lvl: number) => string;
-}
-
-const STAT_UPGRADES: StatUpgradeDef[] = [
-  { id: 'power', icon: '💥', name: 'Сила выстрела', desc: '+20% к урону пуль и навыков' },
-  { id: 'firerate', icon: '⚡', name: 'Скорострельность', desc: '+16% скорости стрельбы' },
-  { id: 'speed', icon: '👟', name: 'Скорость бойца', desc: '+12% скорости бега' },
-  { id: 'health', icon: '❤️', name: 'Живучесть S.T.A.G.', desc: '+30 макс. HP и лечение +35 HP' },
-  { id: 'multishot', icon: '🔱', name: 'Мультивыстрел', desc: '+1 доп. пуля в залпе веером', maxLvl: 3 },
-  { id: 'pierce', icon: '🔩', name: 'Пробитие калибра', desc: '+1 мутант насквозь', maxLvl: 4 },
-  { id: 'crit', icon: '🎯', name: 'Критический урон', desc: '+10% шанс крита (×2.2 урон)', maxLvl: 5 },
-  { id: 'magnet', icon: '🧲', name: 'Магнит сфер', desc: '+40% радиус притягивания опыта', maxLvl: 4 },
-  { id: 'regen', icon: '🧬', name: 'Нано-регенерация', desc: '+0.65 HP/сек восстановление', maxLvl: 5 },
-  { id: 'armor', icon: '🛡️', name: 'Экзоброня', desc: '−10% получаемого урона', maxLvl: 5 },
-  {
-    id: 'evasion',
-    icon: '💨',
-    name: 'Ловкач (Уклонение)',
-    desc: '+8% шанс полностью уклониться от удара или плевка (макс. 40%)',
-    maxLvl: 5,
-  },
-  {
-    id: 'xp_boost',
-    icon: '📚',
-    name: 'Боевой опыт S.T.A.G.',
-    desc: '+18% опыта со всех сфер — быстрее уровни и прокачка!',
-    maxLvl: 5,
-  },
-  {
-    id: 'ult_haste',
-    icon: '🔋',
-    name: 'Конденсатор ульты',
-    desc: '−14% времени перезарядки ультимейта [ПРОБЕЛ / E]',
-    maxLvl: 5,
-  },
-  {
-    id: 'knockback_amp',
-    icon: '🥊',
-    name: 'Ударная волна калибра',
-    desc: '+45% отбрасывание всех пуль — держит толпу на расстоянии',
-    maxLvl: 4,
-  },
-  {
-    id: 'bullet_speed',
-    icon: '🚀',
-    name: 'Гиперзвуковой порох',
-    desc: '+22% скорость полёта пуль и +15% дальность выстрела',
-    maxLvl: 4,
-  },
-  {
-    id: 'execute',
-    icon: '💀',
-    name: 'Палач «Абзац»',
-    desc: '+24% урона по раненым мутантам (у которых < 50% HP)',
-    maxLvl: 4,
-  },
-  {
-    id: 'thorns',
-    icon: '🌵',
-    name: 'Шипованный разгруз',
-    desc: 'Отражает 22 урона и отталкивает мутанта при касании вас',
-    maxLvl: 5,
-  },
-  {
-    id: 'lifesteal',
-    icon: '💉',
-    name: 'Адреналин-шприц',
-    desc: 'Каждые 4–8 убийств лечит +5 HP и даёт рывок скорости!',
-    maxLvl: 4,
-  },
-  {
-    id: 'explosive_rounds',
-    icon: '🧨',
-    name: 'Разрывные патроны',
-    desc: '+14% шанс взрыва пули (60% AoE-урона вокруг цели)',
-    maxLvl: 4,
-  },
-  {
-    id: 'luck_drops',
-    icon: '🍀',
-    name: 'Мародёрство сектора',
-    desc: '+35% шанс выпадения аптечек и мем-приколюх из врагов',
-    maxLvl: 4,
-  },
-];
-
-const RED_POWERS: RedPowerDef[] = [
-  {
-    id: 'fire',
-    icon: '🔥',
-    name: 'Огненный выстрел',
-    color: '#f97316',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Пули поджигают мутантов и наносят ожоговый урон.'
-        : `Усиливает горение (+30% урона) и поджигает область вокруг цели (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'frost',
-    icon: '❄️',
-    name: 'Крио-заморозка',
-    color: '#38bdf8',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Замедляет врагов пулями и пускает ледяной импульс вокруг.'
-        : `Увеличивает длительность замедления и радиус ледяной волны (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'thor',
-    icon: '🔨',
-    name: 'Молот Тора',
-    color: '#facc15',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Мощная молния бьёт с неба по скоплениям мутантов!'
-        : `Чаще удары, больше радиус поражения и мощнее разряд (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'ball_lightning',
-    icon: '⚡',
-    name: 'Шаровая молния',
-    color: '#a855f7',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Вокруг вас летает электро-сфера, бьющая цепными молниями.'
-        : `Добавляет сферы / цели цепной молнии и урон разряда (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'vampirism',
-    icon: '🩸',
-    name: 'Вампиризм',
-    color: '#ef4444',
-    descByLevel: (l) =>
-      l === 0
-        ? 'С шансом 22% восстанавливает HP при убийстве мутанта.'
-        : `Повышает шанс и силу отхила + кровавая аура урона (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'drones',
-    icon: '🛸',
-    name: 'Дроны S.T.A.G.',
-    color: '#22d3ee',
-    descByLevel: (l) => {
-      const nextCount = Math.min(4, l + 1);
-      const nextHeal = (nextCount * 0.8 * (l + 1 >= 5 ? 1.25 : 1)).toFixed(1);
-      return l === 0
-        ? 'Дрон S.T.A.G. атакует врагов лазером и по чуть-чуть лечит бойца (+0.8 HP/с, стакается с кол-вом дронов).'
-        : `+1 дрон (всего ${nextCount} шт.), быстрее огонь и стак лечения: +${nextHeal} HP/с (Ур. ${l + 1}/5).`;
-    },
-  },
-  {
-    id: 'blades',
-    icon: '🪚',
-    name: 'Орбитальные клинки',
-    color: '#e2e8f0',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Вращающиеся циркулярные пилы рубят врагов вблизи.'
-        : `+1 пила на орбите и быстрее вращение (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'acid_flask',
-    icon: '☣️',
-    name: 'Кислотная граната',
-    color: '#84cc16',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Сбрасывает колбы с токсином, создавая разъедающие лужи под толпой.'
-        : `Больше гранат, шире и токсичнее лужи (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'ricochet',
-    icon: '💿',
-    name: 'Плазменный рикошет',
-    color: '#34d399',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Запускает энергетические диски, отскакивающие от мутанта к мутанту.'
-        : `Больше отскоков и выше скорость/урон дисков (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'shockwave',
-    icon: '💥',
-    name: 'Шок-импульс (Нова)',
-    color: '#fb7185',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Периодическая ударная волна отбрасывает мутантов от игрока.'
-        : `Сильнее отброс, шире радиус и меньше перезарядка (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'poison_needles',
-    icon: '🪡',
-    name: 'Отравленные иглы',
-    color: '#a3e635',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Выстреливает кольцо ядовитых игл, пробивающих и отравляющих толпу.'
-        : `Больше игл в кольце и сильнее урон яда (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'gravity_well',
-    icon: '🕳️',
-    name: 'Грави-воронка',
-    color: '#8b5cf6',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Создаёт чёрную дыру, которая стягивает мутантов в точку и давит гравитацией.'
-        : `Шире радиус притяжения и выше давление (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'meteor',
-    icon: '☄️',
-    name: 'Метеорный дождь',
-    color: '#f97316',
-    descByLevel: (l) =>
-      l === 0
-        ? 'С неба падают раскалённые метеоры на скопления мутантов!'
-        : `Больше метеоров за залп и шире кратер взрыва (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'turret_pod',
-    icon: '🚀',
-    name: 'Карманный миномёт',
-    color: '#fb923c',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Выпускает самонаводящиеся разрывные мини-ракеты по врагам.'
-        : `Больше ракет в залпе и сильнее разрывная волна (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'shadow_clone',
-    icon: '👥',
-    name: 'Голограмма-клон',
-    color: '#60a5fa',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Создаёт боевого двойника S.T.A.G., который стреляет по мутантам вместе с вами.'
-        : `Клон стреляет быстрее и больнее (Ур. ${l + 1}/5).`,
-  },
-  {
-    id: 'blood_spikes',
-    icon: '🦴',
-    name: 'Костяные шипы',
-    color: '#f87171',
-    descByLevel: (l) =>
-      l === 0
-        ? 'Периодически выпускает острые костяные шипы во все стороны.'
-        : `Больше шипов, выше пробитие и урон (Ур. ${l + 1}/5).`,
-  },
-];
-
-const WORLD_W = 1600;
-const WORLD_H = 1100;
-const VIEW_W = 900;
-const VIEW_H = 540;
-const WAVE_DURATION_SEC = 23;
 
 type MutantKind =
   | 'walker'
@@ -606,7 +62,7 @@ type MutantKind =
   | 'elite'
   | 'boss';
 
-type BossVariant = 'hypertroph' | 'symbiont' | 'baibak' | 'chronometer';
+type BossVariant = 'hypertroph' | 'symbiont' | 'baibak' | 'chronometer' | 'phantom';
 
 interface Enemy {
   id: number;
@@ -704,6 +160,8 @@ interface Projectile {
   isDisc?: boolean;
   isBaibakShot?: boolean;
   isTankShell?: boolean;
+  isBloodsucker?: boolean;
+  isThunderStrike?: boolean;
 }
 
 interface GravityWell {
@@ -858,6 +316,9 @@ interface EngineState {
   opClass: OperativeClass;
   ultCd: number;
   ultMaxCd: number;
+  shiftDashCd: number;
+  shiftDashMaxCd: number;
+  rerollsLeft: number;
   berserkTimer: number;
   berserkCd: number;
   maxCombo: number;
@@ -876,6 +337,8 @@ interface EngineState {
   propSpawnCd: number;
   sesSpawned: boolean;
   blackFridaySpawned: boolean;
+  ghostSpawned15: boolean;
+  blackoutWave16: boolean;
   evacSpawned: boolean;
   evolvedAnnounced: string[];
   baibakAlly: {
@@ -1086,6 +549,9 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
     opClass,
     ultCd: 0,
     ultMaxCd: clsDef.ultCd,
+    shiftDashCd: 0,
+    shiftDashMaxCd: 3.2,
+    rerollsLeft: 3,
     berserkTimer: 0,
     berserkCd: 0,
     maxCombo: 0,
@@ -1104,6 +570,8 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
     propSpawnCd: 3.5,
     sesSpawned: false,
     blackFridaySpawned: false,
+    ghostSpawned15: false,
+    blackoutWave16: false,
     evacSpawned: false,
     evolvedAnnounced: [],
     baibakAlly: {
@@ -1273,7 +741,10 @@ interface HudSnapshot {
   opClass: OperativeClass;
   ultCd: number;
   ultMaxCd: number;
+  shiftDashCd: number;
+  rerollsLeft: number;
   berserkActive: boolean;
+  blackoutActive: boolean;
   evolvedWeaponName: string | null;
   maxCombo: number;
   killedBy: string | null;
@@ -1286,23 +757,6 @@ interface HudSnapshot {
   baibakAlly: { active: boolean; timeLeft: number } | null;
   tankHud: { state: 'parked' | 'driving'; hp: number; maxHp: number } | null;
   banner: { title: string; subtitle: string; tone: 'baibak' | 'boss' | 'warning' } | null;
-}
-
-function getWeaponSynergy(
-  weaponId: WeaponId,
-  redPowers: Record<RedPowerId, number>,
-  fusions?: Record<FusionId, number>
-): { id: string; name: string; color: string } | null {
-  if (weaponId === 'pkm' && (redPowers.fire > 0 || (fusions?.cold_flame ?? 0) > 0)) {
-    return { id: 'gorinych', name: '🔥 ЗМЕЙ ГОРЫНЫЧ', color: '#fb923c' };
-  }
-  if (weaponId === 'saiga' && (redPowers.ricochet > 0 || (fusions?.death_vortex ?? 0) > 0)) {
-    return { id: 'shrapnel', name: '🌪️ ШРАПНЕЛЬ-МЯСОРУБКА', color: '#34d399' };
-  }
-  if (weaponId === 'vss' && (redPowers.thor > 0 || (fusions?.thunder_storm ?? 0) > 0)) {
-    return { id: 'railgun', name: '⚡ РЕЛЬСОТРОН S.T.A.G.', color: '#38bdf8' };
-  }
-  return null;
 }
 
 export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps) {
@@ -1325,6 +779,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   const autoAimRef = useRef(true);
   autoAimRef.current = autoAim;
 
+  const [lowFxMode, setLowFxMode] = useState(false);
+  const lowFxRef = useRef(false);
+  lowFxRef.current = lowFxMode;
+
+  const [showRecipes, setShowRecipes] = useState(false);
+  const [pausedByRecipes, setPausedByRecipes] = useState(false);
+
   const [statChoices, setStatChoices] = useState<StatUpgradeDef[]>([]);
   const [redChoices, setRedChoices] = useState<RedChoiceItem[]>([]);
   const [hud, setHud] = useState<HudSnapshot>(() => {
@@ -1343,8 +804,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       opClass: s.opClass,
       ultCd: Math.ceil(s.ultCd),
       ultMaxCd: s.ultMaxCd,
+      shiftDashCd: Math.ceil(s.shiftDashCd),
+      rerollsLeft: s.rerollsLeft,
       berserkActive: s.berserkTimer > 0,
-      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions)?.name ?? null,
+      blackoutActive: s.blackoutWave16,
+      evolvedWeaponName:
+        getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions, s.statLvls)?.name ?? null,
       maxCombo: s.maxCombo,
       killedBy: s.killedBy,
       evacuated: s.evacuated,
@@ -1437,8 +902,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       opClass: s.opClass,
       ultCd: Math.ceil(s.ultCd),
       ultMaxCd: s.ultMaxCd,
+      shiftDashCd: Math.ceil(s.shiftDashCd),
+      rerollsLeft: s.rerollsLeft,
       berserkActive: s.berserkTimer > 0,
-      evolvedWeaponName: getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions)?.name ?? null,
+      blackoutActive: s.blackoutWave16,
+      evolvedWeaponName:
+        getWeaponSynergy(s.player.weaponId, s.redPowers, s.fusions, s.statLvls)?.name ?? null,
       maxCombo: s.maxCombo,
       killedBy: s.killedBy,
       evacuated: s.evacuated,
@@ -1896,13 +1365,101 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     if (s.player.xp >= s.player.xpNext) {
       s.player.xp -= s.player.xpNext;
       s.player.level += 1;
-      s.player.xpNext = Math.round(s.player.xpNext * 1.44 + 28);
+      s.player.xpNext = getNextXpThreshold(s.player.level, s.player.xpNext);
       openStatModal();
       return;
     }
     syncHud();
     setGamePhase('playing');
   };
+
+  const rerollStatChoices = () => {
+    const s = engineRef.current;
+    if (s.rerollsLeft <= 0) return;
+    s.rerollsLeft -= 1;
+    const currentIds = new Set(statChoices.map((c) => c.id));
+    const pool = STAT_UPGRADES.filter((u) => {
+      if (u.maxLvl && (s.statLvls[u.id] ?? 0) >= u.maxLvl) return false;
+      return true;
+    });
+    const fresh = pool.filter((u) => !currentIds.has(u.id)).sort(() => Math.random() - 0.5);
+    const fallback = pool.filter((u) => currentIds.has(u.id)).sort(() => Math.random() - 0.5);
+    setStatChoices([...fresh, ...fallback].slice(0, 4));
+    syncHud();
+    tapeSynth.playTabSwitch();
+  };
+
+  const rerollRedChoices = () => {
+    const s = engineRef.current;
+    if (s.rerollsLeft <= 0) return;
+    s.rerollsLeft -= 1;
+    openRedModal();
+    syncHud();
+  };
+
+  const triggerShiftDash = useCallback(() => {
+    if (gamePhaseRef.current !== 'playing') return;
+    const s = engineRef.current;
+    const p = s.player;
+    if (s.shiftDashCd > 0 || s.nukeScene?.active || s.tankScene?.active || s.pillScene?.active) return;
+
+    const keys = keysRef.current;
+    let mx = 0;
+    let my = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) my -= 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) my += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+
+    let dashAng = p.aimAngle;
+    if (mx !== 0 || my !== 0) {
+      dashAng = Math.atan2(my, mx);
+    }
+
+    s.shiftDashCd = s.shiftDashMaxCd;
+    p.dashTimer = 0.2;
+    p.dashVx = Math.cos(dashAng) * 690;
+    p.dashVy = Math.sin(dashAng) * 690;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.26);
+    s.rings.push({
+      x: p.x,
+      y: p.y,
+      r: 10,
+      maxR: 72,
+      color: '#38bdf8',
+      life: 0.28,
+      maxLife: 0.28,
+    });
+    s.texts.push({
+      x: p.x,
+      y: p.y - 28,
+      vy: -20,
+      text: 'РЫВОК! 💨',
+      color: '#38bdf8',
+      life: 0.75,
+    });
+    tapeSynth.playClick(740);
+    syncHud();
+  }, [syncHud]);
+
+  const toggleRecipesModal = useCallback(() => {
+    setShowRecipes((prev) => {
+      if (!prev) {
+        if (gamePhaseRef.current === 'playing') {
+          setPausedByRecipes(true);
+          setGamePhase('paused');
+        } else {
+          setPausedByRecipes(false);
+        }
+        return true;
+      }
+      if (pausedByRecipes) {
+        setPausedByRecipes(false);
+        setGamePhase('playing');
+      }
+      return false;
+    });
+  }, [pausedByRecipes]);
 
   const applyRedChoice = (choice: RedChoiceItem) => {
     const s = engineRef.current;
@@ -1962,10 +1519,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         triggerUltimate();
       }
       if (
-        code === 'Escape' &&
-        (gamePhaseRef.current === 'playing' || gamePhaseRef.current === 'paused')
+        (code === 'ShiftLeft' || code === 'ShiftRight') &&
+        gamePhaseRef.current === 'playing'
       ) {
-        setGamePhase((p) => (p === 'playing' ? 'paused' : 'playing'));
+        e.preventDefault();
+        triggerShiftDash();
+      }
+      if (code === 'KeyF' && (gamePhaseRef.current === 'playing' || gamePhaseRef.current === 'paused')) {
+        e.preventDefault();
+        setAutoAim((v) => !v);
+        tapeSynth.playClick(620);
+      }
+      if (code === 'Escape') {
+        if (showRecipes) {
+          setShowRecipes(false);
+          if (pausedByRecipes) {
+            setPausedByRecipes(false);
+            setGamePhase('playing');
+          }
+          return;
+        }
+        if (gamePhaseRef.current === 'playing' || gamePhaseRef.current === 'paused') {
+          setGamePhase((p) => (p === 'playing' ? 'paused' : 'playing'));
+        }
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -1977,7 +1553,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
     };
-  }, [triggerUltimate]);
+  }, [pausedByRecipes, showRecipes, triggerShiftDash, triggerUltimate]);
 
   useEffect(() => {
     let rafId = 0;
@@ -1992,8 +1568,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       speed = 110
     ) => {
       const s = engineRef.current;
-      for (let i = 0; i < count; i += 1) {
-        if (s.particles.length > 260) break;
+      const limit = lowFxRef.current ? 70 : 260;
+      const actualCount = lowFxRef.current ? Math.min(2, count) : count;
+      for (let i = 0; i < actualCount; i += 1) {
+        if (s.particles.length > limit) break;
         const ang = Math.random() * Math.PI * 2;
         const spd = (0.3 + Math.random() * 0.7) * speed;
         s.particles.push({
@@ -2055,7 +1633,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       e.hp -= rawDmg;
       e.hitFlash = 0.08;
 
-      if (s.texts.length < 44) {
+      if (!lowFxRef.current && s.texts.length < 44) {
         s.texts.push({
           x: e.x + (Math.random() - 0.5) * 12,
           y: e.y - e.r - 4,
@@ -2549,6 +2127,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (s.shakeTimer > 0) s.shakeTimer -= dt;
       if (s.playerHurtBarkCd > 0) s.playerHurtBarkCd -= dt;
       if (s.ultCd > 0) s.ultCd = Math.max(0, s.ultCd - dt);
+      if (s.shiftDashCd > 0) s.shiftDashCd = Math.max(0, s.shiftDashCd - dt);
       if (s.berserkTimer > 0) s.berserkTimer = Math.max(0, s.berserkTimer - dt);
       if (s.berserkCd > 0) s.berserkCd = Math.max(0, s.berserkCd - dt);
       if (s.discoTimer > 0) s.discoTimer = Math.max(0, s.discoTimer - dt);
@@ -2954,6 +2533,22 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.waveTimer -= dt;
       }
       if (s.waveTimer <= 0) {
+        if (s.blackoutWave16) {
+          s.blackoutWave16 = false;
+          s.orbs.push({
+            x: Math.max(45, Math.min(WORLD_W - 45, p.x + 28)),
+            y: Math.max(45, Math.min(WORLD_H - 45, p.y - 24)),
+            type: 'red',
+            value: 1,
+            r: 9.5,
+          });
+          s.banner = {
+            title: '💡 СВЕТ В БЛОКЕ «АЛЬФА» ВОССТАНОВЛЕН!',
+            subtitle: 'Награда за выживание в темноте: красный мутаген сброшен рядом!',
+            tone: 'baibak',
+            life: 4.0,
+          };
+        }
         s.wave += 1;
         s.waveTimer = WAVE_DURATION_SEC;
         s.elitesSpawnedForWave = 0;
@@ -2966,6 +2561,63 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           life: 1.4,
         });
         tapeSynth.playTabSwitch();
+      }
+
+      // 👻 Волна 15 — Мини-босс П-0945 «ПРИЗРАК» (телепортирующийся мутант из лора!)
+      if (
+        s.wave === 15 &&
+        !s.ghostSpawned15 &&
+        WAVE_DURATION_SEC - s.waveTimer >= 3.5 &&
+        !s.emptySearch?.active
+      ) {
+        s.ghostSpawned15 = true;
+        const ang = Math.random() * Math.PI * 2;
+        const gx = Math.max(60, Math.min(WORLD_W - 60, p.x + Math.cos(ang) * 280));
+        const gy = Math.max(60, Math.min(WORLD_H - 60, p.y + Math.sin(ang) * 280));
+        const gHp = 1150 + s.wave * 95;
+        s.enemies.push({
+          id: s.nextEnemyId++,
+          x: gx,
+          y: gy,
+          r: 28,
+          hp: gHp,
+          maxHp: gHp,
+          speed: 126,
+          damage: 34,
+          kind: 'boss',
+          tag: '👻 П-0945 «ПРИЗРАК» (КАМЕРА И-06)',
+          bossVariant: 'phantom',
+          burnTimer: 0,
+          burnDps: 0,
+          slowTimer: 0,
+          hitFlash: 0,
+          shootCd: 2.4,
+          dashCd: 3.4,
+          dashTimer: 0,
+          dashVx: 0,
+          dashVy: 0,
+          barkText: 'Я ЗДЕСЬ... И Я УЖЕ СЗАДИ!',
+          barkTimer: 4.0,
+        });
+        s.banner = {
+          title: '👻 ВНИМАНИЕ: СБЕЖАЛ П-0945 «ПРИЗРАК»!',
+          subtitle: 'Телепортируется сквозь стены! С него падают 2 красные сферы!',
+          tone: 'boss',
+          life: 4.5,
+        };
+        tapeSynth.playCriticalAlarm();
+      }
+
+      // 🌑 Волна 16 — БЛЭКАУТ В БЛОКЕ «АЛЬФА» (фонарик + светящиеся глаза + ×1.5 XP!)
+      if (s.wave === 16 && !s.blackoutWave16 && !s.emptySearch?.active) {
+        s.blackoutWave16 = true;
+        s.banner = {
+          title: '🌑 БЛЭКАУТ В БЛОКЕ «АЛЬФА»! (×1.5 ОПЫТА!)',
+          subtitle: 'Освещение отказало! Работает только наствольный фонарь — переживите 23 сек. за красный мутаген!',
+          tone: 'warning',
+          life: 5.0,
+        };
+        tapeSynth.playAlertBeep();
       }
 
       // Boss every 3 waves (3: Гипертроф, 6: Симбионт, 9: БАЙБАК-ПРЕДАТЕЛЬ!) + Red Elites (О-13 Голем)
@@ -3667,7 +3319,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
 
       // Проверка активации эволюции оружия (уведомление 1 раз)
-      const activeSyn = getWeaponSynergy(p.weaponId, s.redPowers);
+      const activeSyn = getWeaponSynergy(p.weaponId, s.redPowers, s.fusions, s.statLvls);
       if (activeSyn && !s.evolvedAnnounced.includes(activeSyn.id)) {
         s.evolvedAnnounced.push(activeSyn.id);
         s.banner = {
@@ -4005,7 +3657,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       } else {
         const weap = WEAPONS[p.weaponId];
-        const syn = getWeaponSynergy(p.weaponId, s.redPowers);
+        const syn = getWeaponSynergy(p.weaponId, s.redPowers, s.fusions, s.statLvls);
         s.fireCd -= dt;
         if (s.fireCd <= 0 && s.enemies.length > 0) {
           const energyRoF = s.energyTimer > 0 ? 1.8 : 1;
@@ -4043,8 +3695,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 : -totalSpread / 2 + (i / Math.max(1, totalShots - 1)) * totalSpread;
             const jitter = (Math.random() - 0.5) * weap.spread * 0.5;
             const ang = p.aimAngle + baseOffset + jitter;
-            const isCrit = Math.random() < p.critChance + weap.critBonus;
-            const synDmg = syn ? 1.45 : 1;
+            const isCrit = Math.random() < p.critChance + weap.critBonus + (syn?.id === 'golden_pm' ? 0.35 : 0);
+            const synDmg = syn?.id === 'golden_pm' ? 1.85 : syn ? 1.45 : 1;
             const coldFlameMult = coldFlameLvl > 0 ? 1.45 + coldFlameLvl * 0.14 : 1;
             const dmg =
               weap.baseDmg * p.damageMult * berserkDmg * synDmg * coldFlameMult * (isCrit ? 2.2 : 1);
@@ -4058,19 +3710,26 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               r:
                 syn?.id === 'railgun'
                   ? 6
-                  : coldFlameLvl > 0
-                    ? 5.2
-                    : weap.id === 'vss'
-                      ? 5
-                      : weap.id === 'saiga'
-                        ? 3.5
-                        : 4.2,
+                  : syn?.id === 'golden_pm'
+                    ? 5.4
+                    : coldFlameLvl > 0
+                      ? 5.2
+                      : weap.id === 'vss'
+                        ? 5
+                        : weap.id === 'saiga'
+                          ? 3.5
+                          : 4.2,
               damage: dmg,
               pierce:
                 p.pierce +
                 weap.pierceBonus +
-                (syn?.id === 'railgun' ? 6 : syn?.id === 'shrapnel' ? 2 : 0),
-              ricochetLeft: syn?.id === 'shrapnel' ? 3 : 0,
+                (syn?.id === 'railgun'
+                  ? 6
+                  : syn?.id === 'shrapnel' || syn?.id === 'bloodsucker'
+                    ? 2
+                    : 0),
+              ricochetLeft:
+                syn?.id === 'shrapnel' ? 3 : syn?.id === 'golden_pm' ? 2 : 0,
               knockback: weap.knockback * p.knockbackMult,
               hitIds: new Set<number>(),
               color:
@@ -4092,6 +3751,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               isFire: fireLvl > 0 || coldFlameLvl > 0 || syn?.id === 'gorinych',
               isFrost: frostLvl > 0 || coldFlameLvl > 0,
               isColdFlame: coldFlameLvl > 0,
+              isPoison: syn?.id === 'plague_smg',
+              isBloodsucker: syn?.id === 'bloodsucker',
+              isThunderStrike: syn?.id === 'thunderstrike',
             });
           }
           tapeSynth.playClick(weap.id === 'saiga' ? 340 : weap.id === 'pkm' ? 520 : 680);
@@ -5092,6 +4754,37 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               damageEnemy(e, bonusElem, false, '#fb923c');
             }
 
+            if (proj.isBloodsucker && Math.random() < 0.12) {
+              p.hp = Math.min(p.maxHp, p.hp + 1);
+            }
+
+            if (proj.isThunderStrike) {
+              let jumps = 0;
+              let prev = e;
+              for (const cand of s.enemies) {
+                if (
+                  cand.id !== e.id &&
+                  cand.hp > 0 &&
+                  !proj.hitIds.has(cand.id) &&
+                  Math.hypot(cand.x - prev.x, cand.y - prev.y) <= 135
+                ) {
+                  damageEnemy(cand, proj.damage * 0.55, false, '#facc15');
+                  s.bolts.push({
+                    points: [
+                      { x: prev.x, y: prev.y },
+                      { x: cand.x, y: cand.y },
+                    ],
+                    color: '#facc15',
+                    life: 0.14,
+                    width: 2.4,
+                  });
+                  prev = cand;
+                  jumps += 1;
+                  if (jumps >= 2) break;
+                }
+              }
+            }
+
             if (proj.isPoison) {
               e.burnTimer = Math.max(e.burnTimer, 2.5);
               e.burnDps = Math.max(e.burnDps, (14 + s.redPowers.poison_needles * 6) * p.damageMult);
@@ -5297,8 +4990,39 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
-        // Именные боссы (рывки + залпы + фазы «ГРЕХ» у БайБака)
+        // Именные боссы (рывки + залпы + телепорты Призрака + фазы «ГРЕХ» у БайБака)
         if (e.kind === 'boss') {
+          if (e.bossVariant === 'phantom') {
+            e.dashCd -= dt;
+            if (e.dashCd <= 0 && dist > 110) {
+              e.dashCd = 3.4;
+              const blinkAng = Math.random() * Math.PI * 2;
+              const nx = Math.max(45, Math.min(WORLD_W - 45, p.x + Math.cos(blinkAng) * 145));
+              const ny = Math.max(45, Math.min(WORLD_H - 45, p.y + Math.sin(blinkAng) * 145));
+              s.rings.push({
+                x: e.x,
+                y: e.y,
+                r: 8,
+                maxR: 48,
+                color: '#c084fc',
+                life: 0.35,
+                maxLife: 0.35,
+              });
+              e.x = nx;
+              e.y = ny;
+              s.rings.push({
+                x: e.x,
+                y: e.y,
+                r: 8,
+                maxR: 54,
+                color: '#a855f7',
+                life: 0.35,
+                maxLife: 0.35,
+              });
+              spawnParticles(e.x, e.y, '#c084fc', 12, 160);
+            }
+          }
+
           if (e.bossVariant === 'hypertroph' || e.bossVariant === 'baibak') {
             e.dashCd -= dt;
             if (e.dashCd <= 0 && dist < 480) {
@@ -5641,14 +5365,15 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             tapeSynth.playAlertBeep();
             return;
           }
-          const gainedXp = Math.max(1, Math.round(orb.value * p.xpMult));
+          const blackoutMult = s.blackoutWave16 ? 1.5 : 1;
+          const gainedXp = Math.max(1, Math.round(orb.value * p.xpMult * blackoutMult));
           p.xp += gainedXp;
           s.score += orb.value * 2;
           tapeSynth.playClick(1040);
           if (p.xp >= p.xpNext) {
             p.xp -= p.xpNext;
             p.level += 1;
-            p.xpNext = Math.round(p.xpNext * 1.44 + 28);
+            p.xpNext = getNextXpThreshold(p.level, p.xpNext);
             openStatModal();
             return;
           }
@@ -6264,6 +5989,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             skin = '#18181b';
             clothes = '#7f1d1d';
             eyeColor = '#facc15';
+          } else if (e.bossVariant === 'phantom') {
+            skin = '#d8b4fe';
+            clothes = '#581c87';
+            eyeColor = '#38bdf8';
           } else {
             skin = '#dc2626';
             clothes = '#450a0a';
@@ -6286,6 +6015,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
         ctx.save();
         ctx.translate(e.x, e.y);
+        if (e.bossVariant === 'phantom') {
+          ctx.globalAlpha = 0.65 + Math.sin(s.elapsedSec * 12) * 0.2;
+        }
         if (e.slipTimer && e.slipTimer > 0) {
           ctx.rotate(s.elapsedSec * 18 + e.id);
         } else if (s.discoTimer > 0 && e.bossVariant !== 'baibak') {
@@ -7250,6 +6982,58 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       ctx.restore();
 
+      // 🌑 БЛЭКАУТ НА 16-Й ВОЛНЕ: темнота + наствольный фонарик + светящиеся глаза мутантов!
+      if (s.blackoutWave16) {
+        ctx.save();
+        // Затемняем карту, оставляя конус фонаря по aimAngle и небольшой круг вокруг игрока
+        const px = p.x - camX;
+        const py = p.y - camY;
+        const flashR = 350;
+        const coneHalf = 0.44;
+        ctx.beginPath();
+        ctx.rect(0, 0, VIEW_W, VIEW_H);
+        // Вырезаем круг видимости вокруг оперативника
+        ctx.moveTo(px + 92, py);
+        ctx.arc(px, py, 92, 0, Math.PI * 2, true);
+        // Вырезаем сектор наствольного фонаря
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, flashR, p.aimAngle + coneHalf, p.aimAngle - coneHalf, true);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(2, 6, 14, 0.88)';
+        ctx.fill('evenodd');
+
+        // Мягкий луч фонаря
+        const beamGrad = ctx.createRadialGradient(px, py, 16, px, py, flashR);
+        beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.2)');
+        beamGrad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, flashR, p.aimAngle - coneHalf, p.aimAngle + coneHalf);
+        ctx.closePath();
+        ctx.fill();
+
+        // Светящиеся глаза мутантов в темноте
+        for (const e of s.enemies) {
+          const ex = e.x - camX;
+          const ey = e.y - camY;
+          if (ex < -20 || ex > VIEW_W + 20 || ey < -20 || ey > VIEW_H + 20) continue;
+          const ang = Math.atan2(p.y - e.y, p.x - e.x);
+          ctx.fillStyle =
+            e.kind === 'boss' || e.kind === 'elite'
+              ? '#ef4444'
+              : e.kind === 'acid'
+                ? '#a3e635'
+                : '#facc15';
+          const eo = e.r * 0.42;
+          ctx.beginPath();
+          ctx.arc(ex + Math.cos(ang - 0.35) * eo, ey + Math.sin(ang - 0.35) * eo, 2.2, 0, Math.PI * 2);
+          ctx.arc(ex + Math.cos(ang + 0.35) * eo, ey + Math.sin(ang + 0.35) * eo, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Screen-Space Vignette when БайБак следит за вами
       if (s.banner?.tone === 'warning') {
         const pulseAlpha = 0.14 + Math.sin(s.elapsedSec * 5) * 0.06;
@@ -7608,24 +7392,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             </strong>
           </div>
           {(gamePhase === 'playing' || gamePhase === 'paused') && (
-            <button
-              type="button"
-              onClick={triggerUltimate}
-              disabled={hud.ultCd > 0}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-bold uppercase ${
-                hud.ultCd === 0
-                  ? 'animate-pulse border-yellow-400/75 bg-yellow-500/20 text-yellow-200 hover:bg-yellow-500/30'
-                  : 'cursor-not-allowed border-slate-700 bg-black/50 text-slate-400'
-              }`}
-              title="Нажмите Пробел или E в бою"
-            >
-              <span>{OPERATIVE_CLASSES[hud.opClass].icon}</span>
-              <span>
-                {hud.ultCd === 0
-                  ? 'УЛЬТА ГОТОВА [ПРОБЕЛ]'
-                  : `УЛЬТА: ${hud.ultCd}с`}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={triggerUltimate}
+                disabled={hud.ultCd > 0}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 font-mono-tech text-xs font-bold uppercase ${
+                  hud.ultCd === 0
+                    ? 'animate-pulse border-yellow-400/75 bg-yellow-500/20 text-yellow-200 hover:bg-yellow-500/30'
+                    : 'cursor-not-allowed border-slate-700 bg-black/50 text-slate-400'
+                }`}
+                title="Нажмите Пробел или E в бою"
+              >
+                <span>{OPERATIVE_CLASSES[hud.opClass].icon}</span>
+                <span>
+                  {hud.ultCd === 0
+                    ? 'УЛЬТА ГОТОВА [ПРОБЕЛ]'
+                    : `УЛЬТА: ${hud.ultCd}с`}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={triggerShiftDash}
+                disabled={hud.shiftDashCd > 0}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase ${
+                  hud.shiftDashCd === 0
+                    ? 'border-sky-400/70 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30'
+                    : 'cursor-not-allowed border-slate-800 bg-black/50 text-slate-500'
+                }`}
+                title="Тактический рывок [SHIFT]"
+              >
+                <span>💨</span>
+                <span>{hud.shiftDashCd === 0 ? 'РЫВОК [SHIFT]' : `РЫВОК: ${hud.shiftDashCd}с`}</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -7636,11 +7436,36 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono-tech text-[11px] font-semibold uppercase ${
               autoAim
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                : 'border-slate-700 bg-black/60 text-slate-300'
+                : 'border-amber-400/60 bg-amber-500/15 text-amber-200'
             }`}
+            title="Переключить режим стрельбы [F]"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            <span>{autoAim ? 'Авто-прицел: ВКЛ' : 'Прицел: Мышь'}</span>
+            <span>{autoAim ? 'Авто-прицел [F]' : 'По курсору [F]'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLowFxMode((v) => !v)}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1.5 font-mono-tech text-[11px] font-semibold uppercase ${
+              lowFxMode
+                ? 'border-purple-400/65 bg-purple-500/20 text-purple-200'
+                : 'border-slate-700 bg-black/60 text-slate-300 hover:border-slate-500'
+            }`}
+            title="Упростить частицы и скрыть цифры урона (повышает FPS в лейте)"
+          >
+            <span>⚡</span>
+            <span>{lowFxMode ? 'FX: Лайт' : 'FX: Все'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleRecipesModal}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/45 bg-amber-950/30 px-2.5 py-1.5 font-mono-tech text-[11px] font-semibold text-amber-200 uppercase hover:border-amber-300"
+            title="Открыть справочник Сверхмутаций и эволюций оружия"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>Рецепты</span>
           </button>
 
           {(gamePhase === 'playing' || gamePhase === 'paused') && (
@@ -7884,28 +7709,49 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 <strong>{myBest.bestWave}</strong> · Убито <strong>{myBest.bestKills}</strong>
               </div>
             )}
-            <button
-              type="button"
-              onClick={startNewRun}
-              className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-600 px-7 py-2.5 font-mono-tech text-sm font-bold tracking-wider text-white uppercase shadow-lg hover:bg-emerald-500"
-            >
-              <Play className="h-4 w-4" />
-              <span>Начать бой ({OPERATIVE_CLASSES[selectedClass].name})</span>
-            </button>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={startNewRun}
+                className="inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-600 px-7 py-2.5 font-mono-tech text-sm font-bold tracking-wider text-white uppercase shadow-lg hover:bg-emerald-500"
+              >
+                <Play className="h-4 w-4" />
+                <span>Начать бой ({OPERATIVE_CLASSES[selectedClass].name})</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleRecipesModal}
+                className="inline-flex cursor-pointer items-center gap-2 rounded border border-amber-500/60 bg-amber-950/35 px-4 py-2.5 font-mono-tech text-xs font-bold text-amber-200 uppercase hover:border-amber-300"
+              >
+                <BookOpen className="h-4 w-4" />
+                <span>Рецепты синтеза</span>
+              </button>
+            </div>
+            <div className="mt-2 font-mono-tech text-[10px] text-slate-400">
+              WASD — движение · [SHIFT] — рывок · [ПРОБЕЛ / E] — ульта · [F] — автоприцел / по курсору
+            </div>
           </div>
         )}
 
         {/* Pause Overlay */}
-        {gamePhase === 'paused' && (
+        {gamePhase === 'paused' && !showRecipes && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/75 p-5 text-center backdrop-blur-xs">
             <h3 className="font-display text-2xl font-bold text-white uppercase">Пауза</h3>
-            <div className="mt-4 flex gap-3">
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setGamePhase('playing')}
                 className="cursor-pointer rounded bg-emerald-600 px-5 py-2.5 font-mono-tech text-xs font-bold text-white uppercase hover:bg-emerald-500"
               >
                 Продолжить
+              </button>
+              <button
+                type="button"
+                onClick={toggleRecipesModal}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/60 bg-amber-950/40 px-4 py-2.5 font-mono-tech text-xs font-bold text-amber-200 uppercase hover:border-amber-300"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Рецепты</span>
               </button>
               <button
                 type="button"
@@ -7946,6 +7792,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={rerollStatChoices}
+              disabled={hud.rerollsLeft <= 0}
+              className={`mt-4 inline-flex items-center gap-1.5 rounded border px-4 py-1.5 font-mono-tech text-xs font-bold uppercase ${
+                hud.rerollsLeft > 0
+                  ? 'cursor-pointer border-amber-400/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                  : 'cursor-not-allowed border-slate-800 bg-black/50 text-slate-500'
+              }`}
+            >
+              <span>🎲</span>
+              <span>Перебросить варианты ({hud.rerollsLeft})</span>
+            </button>
           </div>
         )}
 
@@ -7991,6 +7850,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
                 const pow = choice.def;
                 const curLvl = hud.redPowers[pow.id] ?? 0;
+                const partnerFusion = MUTATION_FUSIONS.find((f) => {
+                  if (hud.fusions[f.id] > 0) return false;
+                  if (f.requires[0] === pow.id) return (hud.redPowers[f.requires[1]] ?? 0) > 0;
+                  if (f.requires[1] === pow.id) return (hud.redPowers[f.requires[0]] ?? 0) > 0;
+                  return false;
+                });
+                const weaponEvoHint = WEAPON_EVOLUTION_RECIPES.find(
+                  (rec) =>
+                    rec.weaponId === hud.weaponId &&
+                    rec.requiredRed.includes(pow.id) &&
+                    !hud.evolvedWeaponName
+                );
+
                 return (
                   <button
                     key={pow.id}
@@ -8005,12 +7877,135 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                       </span>
                     </div>
                     <div className="mt-2 text-sm font-bold text-white">{pow.name}</div>
-                    <div className="mt-1 font-mono-tech text-[11px] leading-relaxed text-slate-300">
+                    {partnerFusion && (
+                      <div className="mt-1 rounded border border-amber-400/50 bg-amber-950/40 px-1.5 py-0.5 font-mono-tech text-[10px] text-amber-200">
+                        ✨ Пара для: {partnerFusion.icon} {partnerFusion.name}
+                      </div>
+                    )}
+                    {weaponEvoHint && (
+                      <div className="mt-1 rounded border border-cyan-400/50 bg-cyan-950/40 px-1.5 py-0.5 font-mono-tech text-[10px] text-cyan-200">
+                        🔫 Эволюция: {weaponEvoHint.name}
+                      </div>
+                    )}
+                    <div className="mt-1.5 font-mono-tech text-[11px] leading-relaxed text-slate-300">
                       {pow.descByLevel(curLvl)}
                     </div>
                   </button>
                 );
               })}
+            </div>
+            <button
+              type="button"
+              onClick={rerollRedChoices}
+              disabled={hud.rerollsLeft <= 0}
+              className={`mt-4 inline-flex items-center gap-1.5 rounded border px-4 py-1.5 font-mono-tech text-xs font-bold uppercase ${
+                hud.rerollsLeft > 0
+                  ? 'cursor-pointer border-red-400/70 bg-red-500/15 text-red-200 hover:bg-red-500/25'
+                  : 'cursor-not-allowed border-slate-800 bg-black/50 text-slate-500'
+              }`}
+            >
+              <span>🎲</span>
+              <span>Перебросить капсулу ({hud.rerollsLeft})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Recipe Compendium Modal (Super-Mutations & Weapon Evolutions) */}
+        {showRecipes && (
+          <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-black/92 p-4 backdrop-blur-sm">
+            <div className="mx-auto w-full max-w-4xl">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2 font-mono-tech text-xs font-bold tracking-wider text-amber-300 uppercase">
+                  <BookOpen className="h-4 w-4" />
+                  <span>Справочник: Сверхмутации (8) и Эволюции оружия (7)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleRecipesModal}
+                  className="cursor-pointer rounded border border-slate-600 bg-slate-900 px-3 py-1 font-mono-tech text-[11px] font-bold text-slate-200 hover:border-amber-400"
+                >
+                  Закрыть [ESC]
+                </button>
+              </div>
+
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                <div>
+                  <div className="font-mono-tech mb-2 text-[11px] font-bold text-purple-300 uppercase">
+                    🧬 Синтез Сверхмутаций (2 в 1 слот)
+                  </div>
+                  <div className="space-y-1.5">
+                    {MUTATION_FUSIONS.map((f) => {
+                      const cA = RED_POWERS.find((r) => r.id === f.requires[0]);
+                      const cB = RED_POWERS.find((r) => r.id === f.requires[1]);
+                      const hasA = (hud.redPowers[f.requires[0]] ?? 0) > 0;
+                      const hasB = (hud.redPowers[f.requires[1]] ?? 0) > 0;
+                      const active = (hud.fusions[f.id] ?? 0) > 0;
+                      return (
+                        <div
+                          key={f.id}
+                          className={`rounded border px-2.5 py-2 font-mono-tech text-[10px] ${
+                            active
+                              ? 'border-amber-400/80 bg-amber-950/35 text-amber-100'
+                              : hasA && hasB
+                                ? 'border-purple-400/75 bg-purple-950/30 text-purple-100'
+                                : 'border-slate-800 bg-[#0b1016] text-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold">
+                            <span>
+                              {f.icon} {f.name}
+                            </span>
+                            {active ? (
+                              <span className="text-amber-300">СОБРАНА (Ур.{hud.fusions[f.id]})</span>
+                            ) : hasA && hasB ? (
+                              <span className="text-emerald-300">ГОТОВА К СИНТЕЗУ!</span>
+                            ) : (
+                              <span className="text-slate-400">
+                                <span className={hasA ? 'text-emerald-300' : ''}>
+                                  {cA?.icon} {cA?.name}
+                                </span>{' '}
+                                +{' '}
+                                <span className={hasB ? 'text-emerald-300' : ''}>
+                                  {cB?.icon} {cB?.name}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-slate-400">{f.desc}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-mono-tech mb-2 text-[11px] font-bold text-cyan-300 uppercase">
+                    ⚡ Эволюции всех 7 видов оружия
+                  </div>
+                  <div className="space-y-1.5">
+                    {WEAPON_EVOLUTION_RECIPES.map((rec) => {
+                      const isCurrent = hud.weaponId === rec.weaponId;
+                      return (
+                        <div
+                          key={rec.id}
+                          className={`rounded border px-2.5 py-2 font-mono-tech text-[10px] ${
+                            isCurrent
+                              ? 'border-cyan-400/70 bg-cyan-950/30 text-cyan-100'
+                              : 'border-slate-800 bg-[#0b1016] text-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold">
+                            <span style={{ color: rec.color }}>{rec.name}</span>
+                            {isCurrent && <span className="text-cyan-300">В РУКАХ</span>}
+                          </div>
+                          <div className="mt-0.5 text-amber-200/90">{rec.reqLabel}</div>
+                          <div className="mt-0.5 text-slate-400">{rec.desc}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
