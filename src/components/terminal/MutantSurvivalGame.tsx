@@ -24,6 +24,130 @@ interface MutantSurvivalGameProps {
   onScoreSubmitted?: (best: MutantLeaderboardEntry) => void;
 }
 
+type WeaponId = 'pm' | 'bizon' | 'ak74' | 'm4a1' | 'saiga' | 'vss' | 'pkm';
+
+interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  badge: string;
+  baseDmg: number;
+  cooldown: number;
+  pellets: number;
+  spread: number;
+  bulletSpeed: number;
+  pierceBonus: number;
+  critBonus: number;
+  knockback: number;
+  laserColor?: string;
+  color: string;
+}
+
+const WEAPONS: Record<WeaponId, WeaponDef> = {
+  pm: {
+    id: 'pm',
+    name: 'Пистолет ПМ',
+    badge: '9×18 мм',
+    baseDmg: 19,
+    cooldown: 0.45,
+    pellets: 1,
+    spread: 0.04,
+    bulletSpeed: 500,
+    pierceBonus: 0,
+    critBonus: 0,
+    knockback: 4,
+    color: '#94a3b8',
+  },
+  bizon: {
+    id: 'bizon',
+    name: 'ПП-19 «Бизон»',
+    badge: 'ПП // 64 патр.',
+    baseDmg: 14,
+    cooldown: 0.17,
+    pellets: 1,
+    spread: 0.13,
+    bulletSpeed: 540,
+    pierceBonus: 0,
+    critBonus: 0.05,
+    knockback: 4,
+    color: '#38bdf8',
+  },
+  ak74: {
+    id: 'ak74',
+    name: 'Автомат АК-74М',
+    badge: '5.45×39 мм',
+    baseDmg: 26,
+    cooldown: 0.24,
+    pellets: 1,
+    spread: 0.07,
+    bulletSpeed: 610,
+    pierceBonus: 1,
+    critBonus: 0.06,
+    knockback: 10,
+    color: '#f59e0b',
+  },
+  m4a1: {
+    id: 'm4a1',
+    name: 'M4A1 Тактический',
+    badge: '5.56 // ЛЦУ',
+    baseDmg: 23,
+    cooldown: 0.19,
+    pellets: 1,
+    spread: 0.03,
+    bulletSpeed: 650,
+    pierceBonus: 1,
+    critBonus: 0.14,
+    knockback: 8,
+    laserColor: 'rgba(52, 211, 153, 0.35)',
+    color: '#10b981',
+  },
+  saiga: {
+    id: 'saiga',
+    name: 'Дробовик Сайга-12',
+    badge: '12К // КАРТЕЧЬ',
+    baseDmg: 18,
+    cooldown: 0.56,
+    pellets: 5,
+    spread: 0.36,
+    bulletSpeed: 520,
+    pierceBonus: 0,
+    critBonus: 0.05,
+    knockback: 26,
+    color: '#fb923c',
+  },
+  vss: {
+    id: 'vss',
+    name: 'ВСС «Винторез»',
+    badge: '9×39 БРОНЕБОЙ',
+    baseDmg: 48,
+    cooldown: 0.32,
+    pellets: 1,
+    spread: 0.015,
+    bulletSpeed: 760,
+    pierceBonus: 3,
+    critBonus: 0.22,
+    knockback: 14,
+    laserColor: 'rgba(239, 68, 68, 0.38)',
+    color: '#c084fc',
+  },
+  pkm: {
+    id: 'pkm',
+    name: 'Пулемёт ПКМ',
+    badge: '7.62×54R',
+    baseDmg: 25,
+    cooldown: 0.13,
+    pellets: 1,
+    spread: 0.11,
+    bulletSpeed: 640,
+    pierceBonus: 1,
+    critBonus: 0.08,
+    knockback: 12,
+    color: '#facc15',
+  },
+};
+
+const LOOTABLE_WEAPONS: WeaponId[] = ['bizon', 'ak74', 'm4a1', 'saiga', 'vss', 'pkm'];
+const MAX_RED_SLOTS = 6;
+
 type StatUpgradeId =
   | 'power'
   | 'firerate'
@@ -65,16 +189,16 @@ interface RedPowerDef {
 }
 
 const STAT_UPGRADES: StatUpgradeDef[] = [
-  { id: 'power', icon: '💥', name: 'Сила выстрела', desc: '+24% к урону пуль и способностей' },
-  { id: 'firerate', icon: '⚡', name: 'Скорострельность', desc: '+20% скорости атаки' },
-  { id: 'speed', icon: '👟', name: 'Скорость бойца', desc: '+13% скорости перемещения' },
-  { id: 'health', icon: '❤️', name: 'Живучесть S.T.A.G.', desc: '+35 макс. HP и лечение +40 HP' },
-  { id: 'multishot', icon: '🔱', name: 'Мультивыстрел', desc: '+1 доп. пуля в залпе веером', maxLvl: 4 },
-  { id: 'pierce', icon: '🔩', name: 'Пробитие калибра', desc: '+1 мутант насквозь', maxLvl: 5 },
-  { id: 'crit', icon: '🎯', name: 'Критический урон', desc: '+12% шанс крита (×2.2 урон)', maxLvl: 6 },
-  { id: 'magnet', icon: '🧲', name: 'Магнит сфер', desc: '+45% радиус притягивания опыта', maxLvl: 5 },
-  { id: 'regen', icon: '🧬', name: 'Нано-регенерация', desc: '+1.8 HP каждую секунду', maxLvl: 6 },
-  { id: 'armor', icon: '🛡️', name: 'Экзоброня', desc: '−12% получаемого урона', maxLvl: 5 },
+  { id: 'power', icon: '💥', name: 'Сила выстрела', desc: '+20% к урону пуль и навыков' },
+  { id: 'firerate', icon: '⚡', name: 'Скорострельность', desc: '+16% скорости стрельбы' },
+  { id: 'speed', icon: '👟', name: 'Скорость бойца', desc: '+12% скорости бега' },
+  { id: 'health', icon: '❤️', name: 'Живучесть S.T.A.G.', desc: '+30 макс. HP и лечение +35 HP' },
+  { id: 'multishot', icon: '🔱', name: 'Мультивыстрел', desc: '+1 доп. пуля в залпе веером', maxLvl: 3 },
+  { id: 'pierce', icon: '🔩', name: 'Пробитие калибра', desc: '+1 мутант насквозь', maxLvl: 4 },
+  { id: 'crit', icon: '🎯', name: 'Критический урон', desc: '+10% шанс крита (×2.2 урон)', maxLvl: 5 },
+  { id: 'magnet', icon: '🧲', name: 'Магнит сфер', desc: '+40% радиус притягивания опыта', maxLvl: 4 },
+  { id: 'regen', icon: '🧬', name: 'Нано-регенерация', desc: '+0.65 HP/сек восстановление', maxLvl: 5 },
+  { id: 'armor', icon: '🛡️', name: 'Экзоброня', desc: '−10% получаемого урона', maxLvl: 5 },
 ];
 
 const RED_POWERS: RedPowerDef[] = [
@@ -86,7 +210,7 @@ const RED_POWERS: RedPowerDef[] = [
     descByLevel: (l) =>
       l === 0
         ? 'Пули поджигают мутантов и наносят ожоговый урон.'
-        : `Усиливает горение (+35% урона) и поджигает область вокруг цели (Ур. ${l + 1}/5).`,
+        : `Усиливает горение (+30% урона) и поджигает область вокруг цели (Ур. ${l + 1}/5).`,
   },
   {
     id: 'frost',
@@ -96,7 +220,7 @@ const RED_POWERS: RedPowerDef[] = [
     descByLevel: (l) =>
       l === 0
         ? 'Замедляет врагов пулями и пускает ледяной импульс вокруг.'
-        : `Замораживает толпу на более долгий срок и усиливает ледяную волну (Ур. ${l + 1}/5).`,
+        : `Увеличивает длительность замедления и радиус ледяной волны (Ур. ${l + 1}/5).`,
   },
   {
     id: 'thor',
@@ -105,7 +229,7 @@ const RED_POWERS: RedPowerDef[] = [
     color: '#facc15',
     descByLevel: (l) =>
       l === 0
-        ? 'Мощная молния бьёт с неба по плотным скоплениям мутантов!'
+        ? 'Мощная молния бьёт с неба по скоплениям мутантов!'
         : `Чаще удары, больше радиус поражения и мощнее разряд (Ур. ${l + 1}/5).`,
   },
   {
@@ -125,8 +249,8 @@ const RED_POWERS: RedPowerDef[] = [
     color: '#ef4444',
     descByLevel: (l) =>
       l === 0
-        ? 'Лечит HP с каждого убийства мутанта.'
-        : `Усиливает отхил и добавляет кровавую ауру вытягивания жизни (Ур. ${l + 1}/5).`,
+        ? 'С шансом 22% восстанавливает HP при убийстве мутанта.'
+        : `Повышает шанс и силу отхила + кровавая аура урона (Ур. ${l + 1}/5).`,
   },
   {
     id: 'drones',
@@ -135,8 +259,8 @@ const RED_POWERS: RedPowerDef[] = [
     color: '#22d3ee',
     descByLevel: (l) =>
       l === 0
-        ? 'Автономный боевой дрон летает рядом и сам расстреливает мутантов.'
-        : `+1 дрон / ускорение лазерного огня по врагам (Ур. ${l + 1}/5).`,
+        ? 'Автономный дрон-квадрокоптер летает рядом и стреляет по врагам.'
+        : `+1 дрон / ускорение лазерного огня по мутантам (Ур. ${l + 1}/5).`,
   },
   {
     id: 'blades',
@@ -145,8 +269,8 @@ const RED_POWERS: RedPowerDef[] = [
     color: '#e2e8f0',
     descByLevel: (l) =>
       l === 0
-        ? 'Вращающиеся плазменные пилы рубят врагов вблизи.'
-        : `+1 клинок на орбите и быстрее вращение (Ур. ${l + 1}/5).`,
+        ? 'Вращающиеся циркулярные пилы рубят врагов вблизи.'
+        : `+1 пила на орбите и быстрее вращение (Ур. ${l + 1}/5).`,
   },
   {
     id: 'acid_flask',
@@ -184,7 +308,7 @@ const WORLD_W = 1600;
 const WORLD_H = 1100;
 const VIEW_W = 900;
 const VIEW_H = 540;
-const WAVE_DURATION_SEC = 24;
+const WAVE_DURATION_SEC = 23;
 
 type MutantKind = 'walker' | 'runner' | 'brute' | 'acid' | 'elite' | 'boss';
 
@@ -214,6 +338,7 @@ interface Projectile {
   damage: number;
   pierce: number;
   ricochetLeft: number;
+  knockback: number;
   hitIds: Set<number>;
   color: string;
   life: number;
@@ -229,6 +354,14 @@ interface Orb {
   type: 'xp' | 'red';
   value: number;
   r: number;
+}
+
+interface WeaponDrop {
+  id: number;
+  x: number;
+  y: number;
+  weaponId: WeaponId;
+  life: number;
 }
 
 interface AcidPool {
@@ -275,6 +408,24 @@ interface Particle {
   life: number;
 }
 
+interface ShellCasing {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  life: number;
+}
+
+interface BloodSplatter {
+  x: number;
+  y: number;
+  r: number;
+  color: string;
+  life: number;
+}
+
 interface EngineState {
   player: {
     x: number;
@@ -296,6 +447,9 @@ interface EngineState {
     armor: number;
     invulnTimer: number;
     aimAngle: number;
+    weaponId: WeaponId;
+    muzzleFlash: number;
+    recoil: number;
   };
   statLvls: Record<StatUpgradeId, number>;
   redPowers: Record<RedPowerId, number>;
@@ -305,6 +459,7 @@ interface EngineState {
   kills: number;
   elapsedSec: number;
   spawnTimer: number;
+  weaponSpawnTimer: number;
   fireCd: number;
   thorCd: number;
   frostNovaCd: number;
@@ -314,17 +469,23 @@ interface EngineState {
   discCd: number;
   shockCd: number;
   vampAuraCd: number;
+  shakeTimer: number;
+  shakeMag: number;
   nextEnemyId: number;
+  nextDropId: number;
   bossSpawnedForWave: number;
   elitesSpawnedForWave: number;
   enemies: Enemy[];
   projectiles: Projectile[];
   orbs: Orb[];
+  weaponDrops: WeaponDrop[];
   pools: AcidPool[];
   bolts: LightningBolt[];
   rings: ShockRing[];
   texts: FloatText[];
   particles: Particle[];
+  casings: ShellCasing[];
+  splatters: BloodSplatter[];
 }
 
 function createInitialEngine(): EngineState {
@@ -336,7 +497,7 @@ function createInitialEngine(): EngineState {
       hp: 100,
       maxHp: 100,
       xp: 0,
-      xpNext: 45,
+      xpNext: 48,
       level: 1,
       speed: 215,
       damageMult: 1,
@@ -344,11 +505,14 @@ function createInitialEngine(): EngineState {
       multishot: 1,
       pierce: 0,
       critChance: 0.06,
-      magnetRadius: 100,
+      magnetRadius: 95,
       regen: 0,
       armor: 0,
       invulnTimer: 0,
       aimAngle: 0,
+      weaponId: 'pm',
+      muzzleFlash: 0,
+      recoil: 0,
     },
     statLvls: {
       power: 0,
@@ -379,27 +543,34 @@ function createInitialEngine(): EngineState {
     score: 0,
     kills: 0,
     elapsedSec: 0,
-    spawnTimer: 0.6,
+    spawnTimer: 0.45,
+    weaponSpawnTimer: 9,
     fireCd: 0,
-    thorCd: 1.5,
-    frostNovaCd: 3.5,
-    ballCd: 1.4,
-    droneCd: 0.5,
-    acidCd: 2.2,
-    discCd: 1.8,
-    shockCd: 4.5,
-    vampAuraCd: 0.6,
+    thorCd: 1.6,
+    frostNovaCd: 3.8,
+    ballCd: 1.5,
+    droneCd: 0.55,
+    acidCd: 2.5,
+    discCd: 2.0,
+    shockCd: 5.5,
+    vampAuraCd: 0.7,
+    shakeTimer: 0,
+    shakeMag: 0,
     nextEnemyId: 1,
+    nextDropId: 1,
     bossSpawnedForWave: 0,
     elitesSpawnedForWave: 0,
     enemies: [],
     projectiles: [],
     orbs: [],
+    weaponDrops: [],
     pools: [],
     bolts: [],
     rings: [],
     texts: [],
     particles: [],
+    casings: [],
+    splatters: [],
   };
 }
 
@@ -413,6 +584,7 @@ interface HudSnapshot {
   waveTimer: number;
   score: number;
   kills: number;
+  weaponId: WeaponId;
   redPowers: Record<RedPowerId, number>;
   statLvls: Record<StatUpgradeId, number>;
   bossHp: { hp: number; maxHp: number } | null;
@@ -423,7 +595,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<EngineState>(createInitialEngine());
 
-  const [gamePhase, setGamePhase] = useState<'ready' | 'playing' | 'paused' | 'levelup' | 'red_orb' | 'gameover'>('ready');
+  const [gamePhase, setGamePhase] = useState<
+    'ready' | 'playing' | 'paused' | 'levelup' | 'red_orb' | 'gameover'
+  >('ready');
   const [autoAim, setAutoAim] = useState(true);
   const autoAimRef = useRef(true);
   autoAimRef.current = autoAim;
@@ -442,6 +616,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       waveTimer: s.waveTimer,
       score: s.score,
       kills: s.kills,
+      weaponId: s.player.weaponId,
       redPowers: { ...s.redPowers },
       statLvls: { ...s.statLvls },
       bossHp: null,
@@ -452,7 +627,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   );
   const [savingScore, setSavingScore] = useState(false);
 
-  // Input refs
   const keysRef = useRef<Set<string>>(new Set());
   const mouseRef = useRef<{ x: number; y: number }>({ x: VIEW_W / 2, y: VIEW_H / 2 });
   const touchStickRef = useRef<{
@@ -480,6 +654,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       waveTimer: Math.ceil(s.waveTimer),
       score: Math.floor(s.score),
       kills: s.kills,
+      weaponId: s.player.weaponId,
       redPowers: { ...s.redPowers },
       statLvls: { ...s.statLvls },
       bossHp: boss ? { hp: Math.max(0, Math.ceil(boss.hp)), maxHp: boss.maxHp } : null,
@@ -499,18 +674,26 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
   const openRedModal = useCallback(() => {
     const s = engineRef.current;
-    const available = RED_POWERS.filter((p) => (s.redPowers[p.id] ?? 0) < 5).sort(
-      () => Math.random() - 0.5
+    const activeIds = (Object.keys(s.redPowers) as RedPowerId[]).filter(
+      (k) => s.redPowers[k] > 0
     );
+    const hasMaxSlots = activeIds.length >= MAX_RED_SLOTS;
+
+    const available = RED_POWERS.filter((p) => {
+      const cur = s.redPowers[p.id] ?? 0;
+      if (cur >= 5) return false;
+      if (hasMaxSlots && cur === 0) return false;
+      return true;
+    }).sort(() => Math.random() - 0.5);
+
     if (available.length === 0) {
-      // Все 10 супер-способностей уже 5 ур. -> бонус хил + очки
-      s.player.hp = Math.min(s.player.maxHp, s.player.hp + 45);
-      s.score += 500;
+      s.player.hp = Math.min(s.player.maxHp, s.player.hp + 35);
+      s.score += 450;
       s.texts.push({
         x: s.player.x,
         y: s.player.y - 24,
         vy: -25,
-        text: '+500 ОЧКОВ (МАКС. БИЛД)',
+        text: '+450 ОЧКОВ (МАКС. БИЛД)',
         color: '#f87171',
         life: 1.2,
       });
@@ -558,17 +741,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     s.statLvls[id] = (s.statLvls[id] ?? 0) + 1;
     switch (id) {
       case 'power':
-        s.player.damageMult += 0.24;
+        s.player.damageMult += 0.2;
         break;
       case 'firerate':
-        s.player.fireRateMult += 0.2;
+        s.player.fireRateMult += 0.16;
         break;
       case 'speed':
-        s.player.speed *= 1.13;
+        s.player.speed *= 1.12;
         break;
       case 'health':
-        s.player.maxHp += 35;
-        s.player.hp = Math.min(s.player.maxHp, s.player.hp + 40);
+        s.player.maxHp += 30;
+        s.player.hp = Math.min(s.player.maxHp, s.player.hp + 35);
         break;
       case 'multishot':
         s.player.multishot += 1;
@@ -577,24 +760,23 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.player.pierce += 1;
         break;
       case 'crit':
-        s.player.critChance = Math.min(0.85, s.player.critChance + 0.12);
+        s.player.critChance = Math.min(0.75, s.player.critChance + 0.1);
         break;
       case 'magnet':
-        s.player.magnetRadius = Math.round(s.player.magnetRadius * 1.45);
+        s.player.magnetRadius = Math.round(s.player.magnetRadius * 1.4);
         break;
       case 'regen':
-        s.player.regen += 1.8;
+        s.player.regen += 0.65;
         break;
       case 'armor':
-        s.player.armor = Math.min(0.6, s.player.armor + 0.12);
+        s.player.armor = Math.min(0.55, s.player.armor + 0.1);
         break;
     }
     tapeSynth.playClick(860);
-    // Проверяем вдруг ещё хватает опыта на следующий уровень
     if (s.player.xp >= s.player.xpNext) {
       s.player.xp -= s.player.xpNext;
       s.player.level += 1;
-      s.player.xpNext = Math.round(s.player.xpNext * 1.42 + 25);
+      s.player.xpNext = Math.round(s.player.xpNext * 1.44 + 28);
       openStatModal();
       return;
     }
@@ -610,7 +792,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     setGamePhase('playing');
   };
 
-  // Keyboard bindings
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       const code = e.code;
@@ -624,7 +805,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
         keysRef.current.add(code);
       }
-      if (code === 'Escape' && (gamePhaseRef.current === 'playing' || gamePhaseRef.current === 'paused')) {
+      if (
+        code === 'Escape' &&
+        (gamePhaseRef.current === 'playing' || gamePhaseRef.current === 'paused')
+      ) {
         setGamePhase((p) => (p === 'playing' ? 'paused' : 'playing'));
       }
     };
@@ -639,7 +823,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     };
   }, []);
 
-  // Main 60fps Game Loop
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -689,42 +872,58 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.kills += 1;
         const pts =
           e.kind === 'boss'
-            ? 850
+            ? 900
             : e.kind === 'elite'
-              ? 180
+              ? 200
               : e.kind === 'brute'
-                ? 75
+                ? 80
                 : e.kind === 'acid'
-                  ? 55
+                  ? 60
                   : 30;
         s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
 
-        // Вампиризм: отхил за убийство
+        // Нерфнутый вампиризм: шанс срабатывания 18% + 6%/ур, лечит 1..2.6 HP
         const vampLvl = s.redPowers.vampirism;
-        if (vampLvl > 0) {
-          const heal = 1.5 + vampLvl * 1.4;
+        if (vampLvl > 0 && Math.random() < 0.16 + vampLvl * 0.06) {
+          const heal = 1 + vampLvl * 0.45;
           s.player.hp = Math.min(s.player.maxHp, s.player.hp + heal);
         }
 
-        // Выпадение жёлтых сфер опыта
-        // Выпадение жёлтых сфер опыта (замедленный, ценный прогресс)
+        // Лужа крови/слизи на полу
+        if (s.splatters.length < 110) {
+          s.splatters.push({
+            x: e.x,
+            y: e.y,
+            r: e.r * (0.75 + Math.random() * 0.45),
+            color:
+              e.kind === 'elite' || e.kind === 'boss'
+                ? 'rgba(185, 28, 28, 0.32)'
+                : e.kind === 'acid'
+                  ? 'rgba(132, 204, 22, 0.28)'
+                  : 'rgba(22, 101, 52, 0.26)',
+            life: 6.0,
+          });
+        }
+
         const xpVal =
           e.kind === 'boss'
-            ? 45
+            ? 48
             : e.kind === 'elite'
               ? 18
               : e.kind === 'brute'
-                ? 9 + Math.floor(s.wave * 0.5)
+                ? 9 + Math.floor(s.wave * 0.45)
                 : e.kind === 'acid'
-                  ? 5 + Math.floor(s.wave * 0.4)
-                  : 3 + Math.floor(s.wave * 0.3);
+                  ? 5 + Math.floor(s.wave * 0.35)
+                  : 3 + Math.floor(s.wave * 0.25);
         s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
 
-        // Выпадение красных шариков — редкое и ценное (с элитных зомби и боссов)
+        // Красные шары: 0% с обычных мутантов, ТОЛЬКО с Элитных (100%) и Боссов (2 шт.)
         if (e.kind === 'boss') {
           s.orbs.push({ x: e.x - 16, y: e.y, type: 'red', value: 1, r: 9 });
           s.orbs.push({ x: e.x + 16, y: e.y, type: 'red', value: 1, r: 9 });
-        } else if (e.kind === 'elite' || Math.random() < 0.006) {
+          s.shakeTimer = 0.35;
+          s.shakeMag = 6;
+        } else if (e.kind === 'elite') {
           s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
         }
 
@@ -732,53 +931,53 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           e.x,
           e.y,
           e.kind === 'elite' || e.kind === 'boss' ? '#ef4444' : '#4ade80',
-          e.kind === 'boss' ? 28 : 8,
-          e.kind === 'boss' ? 190 : 110
+          e.kind === 'boss' ? 30 : 8,
+          e.kind === 'boss' ? 200 : 115
         );
       }
     };
 
     const spawnMutant = (kind: MutantKind) => {
       const s = engineRef.current;
-      // Спавн по периметру видимого окна вокруг игрока (внутри границ арены)
       const angle = Math.random() * Math.PI * 2;
-      const dist = 390 + Math.random() * 140;
+      const dist = 395 + Math.random() * 140;
       const sx = Math.max(30, Math.min(WORLD_W - 30, s.player.x + Math.cos(angle) * dist));
       const sy = Math.max(30, Math.min(WORLD_H - 30, s.player.y + Math.sin(angle) * dist));
 
-      const waveScale = 1 + (s.wave - 1) * 0.25;
-      const speedScale = 1 + Math.min(1.1, (s.wave - 1) * 0.048);
+      // Существенное усложнение: зомби быстрее и жирнее с каждой волной
+      const waveScale = 1 + (s.wave - 1) * 0.42;
+      const speedScale = 1 + Math.min(1.65, (s.wave - 1) * 0.085);
 
       let r = 13;
-      let hp = 24 * waveScale;
-      let speed = 72 * speedScale;
-      let damage = 5 + s.wave * 1.05;
+      let hp = 26 * waveScale;
+      let speed = 78 * speedScale;
+      let damage = 8 + s.wave * 1.65;
 
       if (kind === 'runner') {
         r = 11.5;
-        hp = 17 * waveScale;
-        speed = 114 * speedScale;
-        damage = 6 + s.wave * 1.15;
+        hp = 19 * waveScale;
+        speed = 128 * speedScale;
+        damage = 9 + s.wave * 1.8;
       } else if (kind === 'brute') {
         r = 21;
-        hp = 85 * waveScale;
-        speed = 50 * speedScale;
-        damage = 11 + s.wave * 1.6;
+        hp = 105 * waveScale;
+        speed = 56 * speedScale;
+        damage = 16 + s.wave * 2.4;
       } else if (kind === 'acid') {
         r = 14;
-        hp = 32 * waveScale;
-        speed = 66 * speedScale;
-        damage = 8 + s.wave * 1.3;
+        hp = 36 * waveScale;
+        speed = 74 * speedScale;
+        damage = 12 + s.wave * 2.0;
       } else if (kind === 'elite') {
         r = 19;
-        hp = 130 * waveScale;
-        speed = 86 * speedScale;
-        damage = 12 + s.wave * 1.7;
+        hp = 160 * waveScale;
+        speed = 92 * speedScale;
+        damage = 18 + s.wave * 2.4;
       } else if (kind === 'boss') {
         r = 34;
-        hp = 620 * waveScale;
-        speed = 62 * speedScale;
-        damage = 22 + s.wave * 2.4;
+        hp = 820 * waveScale;
+        speed = 70 * speedScale;
+        damage = 30 + s.wave * 3.2;
       }
 
       s.enemies.push({
@@ -795,7 +994,33 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         burnDps: 0,
         slowTimer: 0,
         hitFlash: 0,
-        shootCd: 2.4,
+        shootCd: 1.5 + Math.random() * 0.8,
+      });
+    };
+
+    const spawnWeaponBox = () => {
+      const s = engineRef.current;
+      if (s.weaponDrops.length >= 2) return;
+      const candidates = LOOTABLE_WEAPONS.filter((w) => w !== s.player.weaponId);
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 260 + Math.random() * 220;
+      const wx = Math.max(55, Math.min(WORLD_W - 55, s.player.x + Math.cos(angle) * dist));
+      const wy = Math.max(55, Math.min(WORLD_H - 55, s.player.y + Math.sin(angle) * dist));
+      s.weaponDrops.push({
+        id: s.nextDropId++,
+        x: wx,
+        y: wy,
+        weaponId: picked,
+        life: 32,
+      });
+      s.texts.push({
+        x: s.player.x,
+        y: s.player.y - 44,
+        vy: -16,
+        text: `СБРОШЕН ЯЩИК: ${WEAPONS[picked].name}`,
+        color: '#facc15',
+        life: 1.8,
       });
     };
 
@@ -804,11 +1029,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const p = s.player;
       s.elapsedSec += dt;
 
-      // Стартовая волна сразу чтобы не бегать по пустой карте
+      if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
+      if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 18);
+      if (s.shakeTimer > 0) s.shakeTimer -= dt;
+
       if (s.elapsedSec < 0.1 && s.enemies.length === 0) {
-        for (let k = 0; k < 12; k += 1) {
+        for (let k = 0; k < 14; k += 1) {
           spawnMutant(k % 4 === 0 ? 'runner' : 'walker');
         }
+      }
+
+      // Weapon Crate Drops on the map
+      s.weaponSpawnTimer -= dt;
+      if (s.weaponSpawnTimer <= 0) {
+        s.weaponSpawnTimer = 19;
+        spawnWeaponBox();
       }
 
       // Wave progression
@@ -828,34 +1063,34 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         tapeSynth.playTabSwitch();
       }
 
-      // Boss every 5 waves + Rare Red Elites (1 на волнах 2-4, до 3 на высоких)
+      // Boss every 5 waves + 1-2 Red Elites per wave (starting Wave 2)
       if (s.wave % 5 === 0 && s.bossSpawnedForWave < s.wave) {
         s.bossSpawnedForWave = s.wave;
         spawnMutant('boss');
       }
-      const targetElites = s.wave >= 2 ? Math.min(3, 1 + Math.floor((s.wave - 2) / 3)) : 0;
-      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.1) {
+      const targetElites = s.wave >= 2 ? (s.wave >= 6 ? 2 : 1) : 0;
+      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.085) {
         s.elitesSpawnedForWave += 1;
         spawnMutant('elite');
       }
 
-      // Плотная орда мутантов (в ~2.5 раза больше и быстрее спавн!)
+      // Dense Horde Spawning
       s.spawnTimer -= dt;
-      const maxEnemiesOnMap = Math.min(340, 48 + s.wave * 24);
+      const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
       if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
-        const batch = Math.min(10, 3 + Math.floor(s.wave * 0.9));
+        const batch = Math.min(11, 3 + Math.floor(s.wave * 0.95));
         for (let i = 0; i < batch; i += 1) {
           const roll = Math.random();
           let kind: MutantKind = 'walker';
-          if (s.wave >= 4 && roll < 0.16) kind = 'acid';
-          else if (s.wave >= 3 && roll < 0.34) kind = 'brute';
-          else if (s.wave >= 2 && roll < 0.58) kind = 'runner';
+          if (s.wave >= 3 && roll < 0.22) kind = 'acid';
+          else if (s.wave >= 3 && roll < 0.40) kind = 'brute';
+          else if (s.wave >= 2 && roll < 0.65) kind = 'runner';
           spawnMutant(kind);
         }
-        s.spawnTimer = Math.max(0.12, 0.52 - s.wave * 0.042);
+        s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
       }
 
-      // Player Movement (Keyboard + Touch Stick)
+      // Player Movement
       let vx = 0;
       let vy = 0;
       const keys = keysRef.current;
@@ -882,7 +1117,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
       if (p.invulnTimer > 0) p.invulnTimer -= dt;
 
-      // Determine Aim Angle
+      // Weapon Crate Pickup
+      for (let i = s.weaponDrops.length - 1; i >= 0; i -= 1) {
+        const drop = s.weaponDrops[i];
+        drop.life -= dt;
+        if (drop.life <= 0) {
+          s.weaponDrops.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(drop.x - p.x, drop.y - p.y) <= p.r + 18) {
+          p.weaponId = drop.weaponId;
+          s.weaponDrops.splice(i, 1);
+          tapeSynth.playTabSwitch();
+          s.texts.push({
+            x: p.x,
+            y: p.y - 28,
+            vy: -24,
+            text: `ОРУЖИЕ: ${WEAPONS[drop.weaponId].name}!`,
+            color: WEAPONS[drop.weaponId].color,
+            life: 1.6,
+          });
+          syncHud();
+        }
+      }
+
+      // Aim Angle
       let nearestEnemy: Enemy | null = null;
       let nearestDist = Infinity;
       for (const e of s.enemies) {
@@ -904,37 +1163,69 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         p.aimAngle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
       }
 
-      // Main Weapon Auto-Fire
+      // Main Weapon Auto-Fire (based on equipped gun!)
+      const weap = WEAPONS[p.weaponId];
       s.fireCd -= dt;
       if (s.fireCd <= 0 && s.enemies.length > 0) {
-        s.fireCd = 0.42 / p.fireRateMult;
-        const count = p.multishot;
-        const spread = 0.16;
+        s.fireCd = weap.cooldown / p.fireRateMult;
+        p.muzzleFlash = 0.055;
+        p.recoil = 3.5;
+
+        // Shell casing ejection animation
+        if (s.casings.length < 70) {
+          const ejectAng = p.aimAngle + Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+          const ejectSpd = 60 + Math.random() * 50;
+          s.casings.push({
+            x: p.x + Math.cos(p.aimAngle) * 8,
+            y: p.y + Math.sin(p.aimAngle) * 8,
+            vx: Math.cos(ejectAng) * ejectSpd,
+            vy: Math.sin(ejectAng) * ejectSpd,
+            rot: Math.random() * Math.PI,
+            vrot: (Math.random() - 0.5) * 18,
+            life: 0.45,
+          });
+        }
+
+        const totalShots = weap.pellets + (p.multishot - 1);
+        const totalSpread = weap.pellets > 1 ? weap.spread : 0.14 * Math.max(0, totalShots - 1);
         const fireLvl = s.redPowers.fire;
         const frostLvl = s.redPowers.frost;
 
-        for (let i = 0; i < count; i += 1) {
-          const offsetAngle = (i - (count - 1) / 2) * spread;
-          const ang = p.aimAngle + offsetAngle;
-          const isCrit = Math.random() < p.critChance;
-          const dmg = 22 * p.damageMult * (isCrit ? 2.2 : 1);
+        for (let i = 0; i < totalShots; i += 1) {
+          const baseOffset =
+            totalShots === 1
+              ? 0
+              : -totalSpread / 2 + (i / Math.max(1, totalShots - 1)) * totalSpread;
+          const jitter = (Math.random() - 0.5) * weap.spread * 0.5;
+          const ang = p.aimAngle + baseOffset + jitter;
+          const isCrit = Math.random() < p.critChance + weap.critBonus;
+          const dmg = weap.baseDmg * p.damageMult * (isCrit ? 2.2 : 1);
+
           s.projectiles.push({
-            x: p.x + Math.cos(ang) * 14,
-            y: p.y + Math.sin(ang) * 14,
-            vx: Math.cos(ang) * 520,
-            vy: Math.sin(ang) * 520,
-            r: fireLvl > 0 ? 5.5 : 4.5,
+            x: p.x + Math.cos(ang) * 18,
+            y: p.y + Math.sin(ang) * 18,
+            vx: Math.cos(ang) * weap.bulletSpeed,
+            vy: Math.sin(ang) * weap.bulletSpeed,
+            r: weap.id === 'vss' ? 5 : weap.id === 'saiga' ? 3.5 : 4.2,
             damage: dmg,
-            pierce: p.pierce,
+            pierce: p.pierce + weap.pierceBonus,
             ricochetLeft: 0,
+            knockback: weap.knockback,
             hitIds: new Set<number>(),
-            color: fireLvl > 0 ? '#fb923c' : frostLvl > 0 ? '#38bdf8' : isCrit ? '#facc15' : '#34d399',
-            life: 1.4,
+            color:
+              fireLvl > 0
+                ? '#fb923c'
+                : frostLvl > 0
+                  ? '#38bdf8'
+                  : isCrit
+                    ? '#facc15'
+                    : weap.color,
+            life: weap.id === 'saiga' ? 0.58 : 1.35,
             isFire: fireLvl > 0,
             isFrost: frostLvl > 0,
           });
         }
-        tapeSynth.playClick(680);
+        tapeSynth.playClick(weap.id === 'saiga' ? 340 : weap.id === 'pkm' ? 520 : 680);
       }
 
       // === RED POWER 3: МОЛОТ ТОРА ===
@@ -942,10 +1233,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (thorLvl > 0) {
         s.thorCd -= dt;
         if (s.thorCd <= 0 && s.enemies.length > 0) {
-          s.thorCd = Math.max(1.2, 3.4 - thorLvl * 0.42);
-          const target = s.enemies[Math.floor(Math.random() * Math.min(8, s.enemies.length))];
-          const strikeR = 72 + thorLvl * 18;
-          const dmg = (55 + thorLvl * 32) * p.damageMult;
+          s.thorCd = Math.max(1.8, 3.8 - thorLvl * 0.36);
+          const target = s.enemies[Math.floor(Math.random() * Math.min(12, s.enemies.length))];
+          const strikeR = 66 + thorLvl * 15;
+          const dmg = (48 + thorLvl * 26) * p.damageMult;
+          s.shakeTimer = 0.14;
+          s.shakeMag = 3.5;
           s.bolts.push({
             points: [
               { x: target.x + (Math.random() - 0.5) * 40, y: target.y - 240 },
@@ -974,13 +1267,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // === RED POWER 2: КРИО-ЗАМОРОЗКА (Ледяная нова) ===
+      // === RED POWER 2: КРИО-ЗАМОРОЗКА ===
       const frostLvl = s.redPowers.frost;
       if (frostLvl > 0) {
         s.frostNovaCd -= dt;
         if (s.frostNovaCd <= 0) {
-          s.frostNovaCd = Math.max(2.2, 4.8 - frostLvl * 0.45);
-          const novaR = 125 + frostLvl * 26;
+          s.frostNovaCd = Math.max(3.0, 5.4 - frostLvl * 0.4);
+          const novaR = 110 + frostLvl * 20;
           s.rings.push({
             x: p.x,
             y: p.y,
@@ -992,8 +1285,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           });
           for (const e of s.enemies) {
             if (Math.hypot(e.x - p.x, e.y - p.y) <= novaR) {
-              e.slowTimer = Math.max(e.slowTimer, 2.2 + frostLvl * 0.6);
-              damageEnemy(e, (14 + frostLvl * 8) * p.damageMult, false, '#38bdf8');
+              e.slowTimer = Math.max(e.slowTimer, 1.8 + frostLvl * 0.4);
+              damageEnemy(e, (10 + frostLvl * 6) * p.damageMult, false, '#38bdf8');
             }
           }
         }
@@ -1004,15 +1297,15 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (ballLvl > 0) {
         s.ballCd -= dt;
         if (s.ballCd <= 0 && s.enemies.length > 0) {
-          s.ballCd = Math.max(0.65, 1.55 - ballLvl * 0.16);
+          s.ballCd = Math.max(0.85, 1.75 - ballLvl * 0.16);
           const orbsCount = Math.min(3, 1 + Math.floor(ballLvl / 2));
           for (let b = 0; b < orbsCount; b += 1) {
             const ang = s.elapsedSec * 2.2 + (b * Math.PI * 2) / orbsCount;
             const bx = p.x + Math.cos(ang) * 78;
             const by = p.y + Math.sin(ang) * 78;
             const nearby = s.enemies
-              .filter((e) => Math.hypot(e.x - bx, e.y - by) <= 190)
-              .slice(0, 2 + ballLvl);
+              .filter((e) => Math.hypot(e.x - bx, e.y - by) <= 175)
+              .slice(0, 1 + ballLvl);
             for (const target of nearby) {
               s.bolts.push({
                 points: [
@@ -1027,7 +1320,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 life: 0.22,
                 width: 2.5,
               });
-              damageEnemy(target, (18 + ballLvl * 9) * p.damageMult, false, '#c084fc');
+              damageEnemy(target, (15 + ballLvl * 7) * p.damageMult, false, '#c084fc');
             }
           }
         }
@@ -1037,15 +1330,15 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const dronesLvl = s.redPowers.drones;
       if (dronesLvl > 0) {
         s.droneCd -= dt;
-        if (s.droneCd <= 0 && s.enemies.length > 0) {
-          s.droneCd = Math.max(0.28, 0.72 - dronesLvl * 0.08);
+        if (dronesLvl > 0 && s.droneCd <= 0 && s.enemies.length > 0) {
+          s.droneCd = Math.max(0.35, 0.78 - dronesLvl * 0.08);
           const count = Math.min(4, dronesLvl);
           for (let d = 0; d < count; d += 1) {
             const ang = s.elapsedSec * 1.9 + (d * Math.PI * 2) / count;
-            const dx = p.x + Math.cos(ang) * 48;
-            const dy = p.y + Math.sin(ang) * 48;
+            const dx = p.x + Math.cos(ang) * 52;
+            const dy = p.y + Math.sin(ang) * 52;
             let best: Enemy | null = null;
-            let bestDist = 340;
+            let bestDist = 310;
             for (const e of s.enemies) {
               const dist = Math.hypot(e.x - dx, e.y - dy);
               if (dist < bestDist) {
@@ -1058,15 +1351,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               s.projectiles.push({
                 x: dx,
                 y: dy,
-                vx: Math.cos(shootAng) * 560,
-                vy: Math.sin(shootAng) * 560,
-                r: 3.5,
-                damage: (14 + dronesLvl * 5) * p.damageMult,
+                vx: Math.cos(shootAng) * 550,
+                vy: Math.sin(shootAng) * 550,
+                r: 3.3,
+                damage: (12 + dronesLvl * 4) * p.damageMult,
                 pierce: 0,
                 ricochetLeft: 0,
+                knockback: 2,
                 hitIds: new Set<number>(),
                 color: '#22d3ee',
-                life: 0.8,
+                life: 0.75,
               });
             }
           }
@@ -1077,14 +1371,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const bladesLvl = s.redPowers.blades;
       if (bladesLvl > 0) {
         const bladeCount = 1 + bladesLvl;
-        const orbitR = 64;
+        const orbitR = 62;
         for (let i = 0; i < bladeCount; i += 1) {
-          const ang = s.elapsedSec * (3.2 + bladesLvl * 0.4) + (i * Math.PI * 2) / bladeCount;
+          const ang = s.elapsedSec * (3.1 + bladesLvl * 0.35) + (i * Math.PI * 2) / bladeCount;
           const bx = p.x + Math.cos(ang) * orbitR;
           const by = p.y + Math.sin(ang) * orbitR;
           for (const e of s.enemies) {
-            if (Math.hypot(e.x - bx, e.y - by) <= 16 + e.r) {
-              damageEnemy(e, (32 + bladesLvl * 14) * p.damageMult * dt * 3, false, '#e2e8f0');
+            if (Math.hypot(e.x - bx, e.y - by) <= 15 + e.r) {
+              damageEnemy(e, (16 + bladesLvl * 7) * p.damageMult * dt * 2.2, false, '#e2e8f0');
             }
           }
         }
@@ -1095,16 +1389,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (acidLvl > 0) {
         s.acidCd -= dt;
         if (s.acidCd <= 0 && s.enemies.length > 0) {
-          s.acidCd = Math.max(1.5, 3.6 - acidLvl * 0.35);
+          s.acidCd = Math.max(1.8, 3.8 - acidLvl * 0.35);
           const throws = acidLvl >= 4 ? 2 : 1;
           for (let t = 0; t < throws; t += 1) {
             const target = s.enemies[Math.floor(Math.random() * s.enemies.length)];
             s.pools.push({
               x: target.x,
               y: target.y,
-              r: 46 + acidLvl * 10,
-              life: 4.2,
-              dps: (20 + acidLvl * 10) * p.damageMult,
+              r: 44 + acidLvl * 9,
+              life: 4.0,
+              dps: (17 + acidLvl * 8) * p.damageMult,
             });
           }
         }
@@ -1115,7 +1409,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (ricoLvl > 0) {
         s.discCd -= dt;
         if (s.discCd <= 0 && nearestEnemy) {
-          s.discCd = Math.max(0.75, 1.9 - ricoLvl * 0.2);
+          s.discCd = Math.max(0.95, 2.1 - ricoLvl * 0.2);
           const ang = Math.atan2(nearestEnemy.y - p.y, nearestEnemy.x - p.x);
           s.projectiles.push({
             x: p.x,
@@ -1123,24 +1417,25 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             vx: Math.cos(ang) * 440,
             vy: Math.sin(ang) * 440,
             r: 7,
-            damage: (26 + ricoLvl * 9) * p.damageMult,
+            damage: (22 + ricoLvl * 7) * p.damageMult,
             pierce: 0,
             ricochetLeft: 2 + ricoLvl,
+            knockback: 4,
             hitIds: new Set<number>(),
             color: '#34d399',
-            life: 2.5,
+            life: 2.3,
             isDisc: true,
           });
         }
       }
 
-      // === RED POWER 10: ШОК-ИМПУЛЬС (НОВА) ===
+      // === RED POWER 10: ШОК-ИМПУЛЬС ===
       const shockLvl = s.redPowers.shockwave;
       if (shockLvl > 0) {
         s.shockCd -= dt;
         if (s.shockCd <= 0) {
-          s.shockCd = Math.max(2.2, 5.0 - shockLvl * 0.5);
-          const maxR = 135 + shockLvl * 26;
+          s.shockCd = Math.max(3.6, 6.2 - shockLvl * 0.45);
+          const maxR = 115 + shockLvl * 20;
           s.rings.push({
             x: p.x,
             y: p.y,
@@ -1153,32 +1448,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           for (const e of s.enemies) {
             const d = Math.hypot(e.x - p.x, e.y - p.y);
             if (d <= maxR && d > 0) {
-              const push = 48 + shockLvl * 14;
+              const push = 24 + shockLvl * 7;
               e.x += ((e.x - p.x) / d) * push;
               e.y += ((e.y - p.y) / d) * push;
-              damageEnemy(e, (22 + shockLvl * 11) * p.damageMult, false, '#fb7185');
+              damageEnemy(e, (16 + shockLvl * 8) * p.damageMult, false, '#fb7185');
             }
           }
         }
       }
 
-      // === RED POWER 5 (Ур 2+): ВАМПИРСКАЯ АУРА ===
+      // === RED POWER 5 (Ур 2+): ВАМПИРСКАЯ АУРА (урон без лишнего хила) ===
       const vampLvl = s.redPowers.vampirism;
       if (vampLvl >= 2) {
         s.vampAuraCd -= dt;
         if (s.vampAuraCd <= 0) {
-          s.vampAuraCd = 0.5;
-          const auraR = 78 + vampLvl * 12;
+          s.vampAuraCd = 0.65;
+          const auraR = 70 + vampLvl * 10;
           for (const e of s.enemies) {
             if (Math.hypot(e.x - p.x, e.y - p.y) <= auraR) {
-              damageEnemy(e, (8 + vampLvl * 4) * p.damageMult, false, '#ef4444');
-              p.hp = Math.min(p.maxHp, p.hp + 0.6);
+              damageEnemy(e, (7 + vampLvl * 3.5) * p.damageMult, false, '#ef4444');
             }
           }
         }
       }
 
-      // Update Acid Pools
+      // Acid Pools
       for (let i = s.pools.length - 1; i >= 0; i -= 1) {
         const pool = s.pools[i];
         pool.life -= dt;
@@ -1194,7 +1488,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Update Projectiles
+      // Projectiles
       for (let i = s.projectiles.length - 1; i >= 0; i -= 1) {
         const proj = s.projectiles[i];
         proj.x += proj.vx * dt;
@@ -1216,8 +1510,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (Math.hypot(proj.x - p.x, proj.y - p.y) <= proj.r + p.r) {
             if (p.invulnTimer <= 0) {
               p.hp -= proj.damage * (1 - p.armor);
-              p.invulnTimer = 0.35;
-              spawnParticles(p.x, p.y, '#84cc16', 6, 90);
+              p.invulnTimer = 0.3;
+              s.shakeTimer = 0.12;
+              s.shakeMag = 3;
+              spawnParticles(p.x, p.y, '#84cc16', 7, 95);
             }
             s.projectiles.splice(i, 1);
           }
@@ -1231,23 +1527,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             proj.hitIds.add(e.id);
             damageEnemy(e, proj.damage, proj.color === '#facc15');
 
+            if (proj.knockback > 0 && e.kind !== 'boss') {
+              const spd = Math.hypot(proj.vx, proj.vy) || 1;
+              e.x += (proj.vx / spd) * proj.knockback;
+              e.y += (proj.vy / spd) * proj.knockback;
+            }
+
             if (proj.isFire) {
               const fLvl = s.redPowers.fire;
-              e.burnTimer = 2.8;
-              e.burnDps = (10 + fLvl * 8) * p.damageMult;
+              e.burnTimer = 2.6;
+              e.burnDps = (8 + fLvl * 6.5) * p.damageMult;
               if (fLvl >= 2) {
                 s.rings.push({
                   x: e.x,
                   y: e.y,
                   r: 8,
-                  maxR: 38 + fLvl * 6,
+                  maxR: 34 + fLvl * 5,
                   color: '#f97316',
                   life: 0.25,
                   maxLife: 0.25,
                 });
                 for (const other of s.enemies) {
-                  if (other.id !== e.id && Math.hypot(other.x - e.x, other.y - e.y) <= 44) {
-                    other.burnTimer = Math.max(other.burnTimer, 2.0);
+                  if (other.id !== e.id && Math.hypot(other.x - e.x, other.y - e.y) <= 40) {
+                    other.burnTimer = Math.max(other.burnTimer, 1.8);
                     other.burnDps = e.burnDps;
                   }
                 }
@@ -1255,7 +1557,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             }
 
             if (proj.isFrost) {
-              e.slowTimer = Math.max(e.slowTimer, 1.8 + s.redPowers.frost * 0.4);
+              e.slowTimer = Math.max(e.slowTimer, 1.4 + s.redPowers.frost * 0.35);
             }
 
             if (proj.ricochetLeft > 0) {
@@ -1264,7 +1566,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 (cand) =>
                   cand.hp > 0 &&
                   !proj.hitIds.has(cand.id) &&
-                  Math.hypot(cand.x - proj.x, cand.y - proj.y) <= 260
+                  Math.hypot(cand.x - proj.x, cand.y - proj.y) <= 240
               );
               if (nextTarget) {
                 const ang = Math.atan2(nextTarget.y - proj.y, nextTarget.x - proj.x);
@@ -1286,7 +1588,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Update Enemies
+      // Enemies AI & Contact
       for (let i = s.enemies.length - 1; i >= 0; i -= 1) {
         const e = s.enemies[i];
         if (e.hp <= 0) {
@@ -1308,24 +1610,25 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const dx = p.x - e.x;
         const dy = p.y - e.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const slowFactor = e.slowTimer > 0 ? 0.45 : 1;
+        const slowFactor = e.slowTimer > 0 ? 0.5 : 1;
         e.x += (dx / dist) * e.speed * slowFactor * dt;
         e.y += (dy / dist) * e.speed * slowFactor * dt;
 
-        // Acid spitter ranged attack
-        if (e.kind === 'acid' && dist < 340) {
+        // Acid spitter ranged attack (forces player to dodge!)
+        if (e.kind === 'acid' && dist < 390) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
-            e.shootCd = 2.6;
+            e.shootCd = Math.max(1.4, 2.2 - s.wave * 0.06);
             s.projectiles.push({
               x: e.x,
               y: e.y,
-              vx: (dx / dist) * 210,
-              vy: (dy / dist) * 210,
-              r: 5,
-              damage: e.damage * 0.85,
+              vx: (dx / dist) * 245,
+              vy: (dy / dist) * 245,
+              r: 5.2,
+              damage: e.damage * 0.9,
               pierce: 0,
               ricochetLeft: 0,
+              knockback: 0,
               hitIds: new Set(),
               color: '#84cc16',
               life: 2.0,
@@ -1334,23 +1637,24 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
-        // Player collision
         if (dist <= e.r + p.r - 2 && p.invulnTimer <= 0) {
           p.hp -= e.damage * (1 - p.armor);
-          p.invulnTimer = 0.42;
-          spawnParticles(p.x, p.y, '#ef4444', 8, 120);
+          p.invulnTimer = 0.34;
+          s.shakeTimer = 0.14;
+          s.shakeMag = 4;
+          spawnParticles(p.x, p.y, '#ef4444', 9, 130);
           tapeSynth.playClick(200);
         }
       }
 
-      // Update Orbs (Magnet + Pickup)
+      // Orbs
       for (let i = s.orbs.length - 1; i >= 0; i -= 1) {
         const orb = s.orbs[i];
         const dx = p.x - orb.x;
         const dy = p.y - orb.y;
         const d = Math.hypot(dx, dy);
 
-        const pullR = orb.type === 'red' ? p.magnetRadius * 1.25 : p.magnetRadius;
+        const pullR = orb.type === 'red' ? p.magnetRadius * 1.2 : p.magnetRadius;
         if (d < pullR && d > 1) {
           const pullSpeed = 320 + (1 - d / pullR) * 180;
           orb.x += (dx / d) * pullSpeed * dt;
@@ -1369,14 +1673,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (p.xp >= p.xpNext) {
             p.xp -= p.xpNext;
             p.level += 1;
-            p.xpNext = Math.round(p.xpNext * 1.42 + 25);
+            p.xpNext = Math.round(p.xpNext * 1.44 + 28);
             openStatModal();
             return;
           }
         }
       }
 
-      // Visual FX timers
+      // FX timers
       for (let i = s.bolts.length - 1; i >= 0; i -= 1) {
         s.bolts[i].life -= dt;
         if (s.bolts[i].life <= 0) s.bolts.splice(i, 1);
@@ -1400,6 +1704,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         pt.life -= dt;
         if (pt.life <= 0) s.particles.splice(i, 1);
       }
+      for (let i = s.casings.length - 1; i >= 0; i -= 1) {
+        const c = s.casings[i];
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vx *= 0.92;
+        c.vy *= 0.92;
+        c.rot += c.vrot * dt;
+        c.life -= dt;
+        if (c.life <= 0) s.casings.splice(i, 1);
+      }
+      for (let i = s.splatters.length - 1; i >= 0; i -= 1) {
+        s.splatters[i].life -= dt;
+        if (s.splatters[i].life <= 0) s.splatters.splice(i, 1);
+      }
 
       if (p.hp <= 0) {
         p.hp = 0;
@@ -1416,8 +1734,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       const s = engineRef.current;
       const p = s.player;
-      const camX = Math.max(0, Math.min(WORLD_W - VIEW_W, p.x - VIEW_W / 2));
-      const camY = Math.max(0, Math.min(WORLD_H - VIEW_H, p.y - VIEW_H / 2));
+      const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * s.shakeMag * 2 : 0;
+      const shakeY = s.shakeTimer > 0 ? (Math.random() - 0.5) * s.shakeMag * 2 : 0;
+      const camX = Math.max(0, Math.min(WORLD_W - VIEW_W, p.x - VIEW_W / 2)) + shakeX;
+      const camY = Math.max(0, Math.min(WORLD_H - VIEW_H, p.y - VIEW_H / 2)) + shakeY;
 
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       ctx.fillStyle = '#05080b';
@@ -1449,6 +1769,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.lineWidth = 4;
       ctx.strokeRect(8, 8, WORLD_W - 16, WORLD_H - 16);
 
+      // Blood/Bio Splatters on Floor
+      for (const sp of s.splatters) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, sp.life / 2);
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Acid Pools
       for (const pool of s.pools) {
         ctx.fillStyle = 'rgba(132, 204, 22, 0.25)';
@@ -1460,9 +1791,38 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.stroke();
       }
 
+      // Weapon Crate Drops on the map
+      for (const drop of s.weaponDrops) {
+        const wMeta = WEAPONS[drop.weaponId];
+        const bob = Math.sin(s.elapsedSec * 5 + drop.id) * 2.5;
+        ctx.save();
+        ctx.translate(drop.x, drop.y + bob);
+        // Pulse ring
+        ctx.strokeStyle = wMeta.color;
+        ctx.globalAlpha = 0.45 + Math.sin(s.elapsedSec * 6) * 0.25;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        // Crate box
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-13, -10, 26, 20);
+        ctx.strokeStyle = wMeta.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-13, -10, 26, 20);
+        // Weapon icon stripe
+        ctx.fillStyle = wMeta.color;
+        ctx.fillRect(-8, -2.5, 16, 5);
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(wMeta.name, 0, -16);
+        ctx.restore();
+      }
+
       // Vamp Aura
       if (s.redPowers.vampirism >= 2) {
-        const auraR = 78 + s.redPowers.vampirism * 12;
+        const auraR = 70 + s.redPowers.vampirism * 10;
         ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -1481,7 +1841,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.globalAlpha = 1;
       }
 
-      // Orbs (Yellow XP crystals & Red Mutagen capsules)
+      // Orbs (Yellow XP & Red Mutagens)
       for (const orb of s.orbs) {
         if (orb.type === 'red') {
           const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
@@ -1498,7 +1858,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.strokeStyle = '#fee2e2';
           ctx.lineWidth = 1.6;
           ctx.stroke();
-          // Внутреннее ядро мутагена
           ctx.fillStyle = '#fef08a';
           ctx.beginPath();
           ctx.arc(0, 0, orb.r * 0.36, 0, Math.PI * 2);
@@ -1518,7 +1877,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Enemies (2D Zombies & Mutants facing player with animated claws & bodies)
+      // Shell Casings
+      for (const c of s.casings) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.globalAlpha = Math.min(1, c.life * 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-2, -1, 4, 2);
+        ctx.restore();
+      }
+
+      // 2D Zombie & Mutant Sprites
       for (const e of s.enemies) {
         const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
         const walkWobble = Math.sin(s.elapsedSec * (e.kind === 'runner' ? 14 : 8) + e.id) * 0.14;
@@ -1571,22 +1941,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.translate(e.x, e.y);
         ctx.rotate(angToPlayer + walkWobble);
 
-        // Вытянутые вперёд руки-когти зомби
         ctx.fillStyle = skin;
         ctx.fillRect(3 * sc, -10.5 * sc + armReach * 0.4, (13 + armReach) * sc, 4 * sc);
         ctx.fillRect(3 * sc, 6.5 * sc - armReach * 0.4, (13 - armReach) * sc, 4 * sc);
-        // Когти на руках
         ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#1e293b';
         ctx.fillRect((15 + armReach) * sc, -10 * sc + armReach * 0.4, 3 * sc, 3 * sc);
         ctx.fillRect((15 - armReach) * sc, 7 * sc - armReach * 0.4, 3 * sc, 3 * sc);
 
-        // Плечи / туловище зомби
         ctx.fillStyle = clothes;
         ctx.beginPath();
         ctx.ellipse(-1 * sc, 0, 7.5 * sc, 11.5 * sc, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Спец-детали (пузыри у кислотника, шипы у брута/босса, рога у элитки)
         if (e.kind === 'acid') {
           ctx.fillStyle = '#bef264';
           ctx.beginPath();
@@ -1601,7 +1967,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fill();
         }
 
-        // Голова зомби
         ctx.fillStyle = skin;
         ctx.beginPath();
         ctx.arc(2.5 * sc, 0, 6.8 * sc, 0, Math.PI * 2);
@@ -1610,7 +1975,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.lineWidth = 1.2;
         ctx.stroke();
 
-        // Светящиеся глаза (смотрят на игрока)
         ctx.fillStyle = eyeColor;
         ctx.beginPath();
         ctx.arc(6.5 * sc, -2.4 * sc, 1.5 * sc, 0, Math.PI * 2);
@@ -1634,7 +1998,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.stroke();
         }
 
-        // HP bar for brute/elite/boss
         if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss')) {
           const bw = e.r * 2;
           ctx.fillStyle = '#0f172a';
@@ -1652,7 +2015,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fill();
       }
 
-      // Drones (Quadcopters S.T.A.G.), Ball Lightnings & Saw Blades
+      // Drones, Ball Lightnings, Saw Blades
       const dronesLvl = s.redPowers.drones;
       if (dronesLvl > 0) {
         const count = Math.min(4, dronesLvl);
@@ -1700,9 +2063,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (bladesLvl > 0) {
         const count = 1 + bladesLvl;
         for (let i = 0; i < count; i += 1) {
-          const ang = s.elapsedSec * (3.2 + bladesLvl * 0.4) + (i * Math.PI * 2) / count;
-          const bx = p.x + Math.cos(ang) * 64;
-          const by = p.y + Math.sin(ang) * 64;
+          const ang = s.elapsedSec * (3.1 + bladesLvl * 0.35) + (i * Math.PI * 2) / count;
+          const bx = p.x + Math.cos(ang) * 62;
+          const by = p.y + Math.sin(ang) * 62;
           ctx.save();
           ctx.translate(bx, by);
           ctx.rotate(s.elapsedSec * 14);
@@ -1723,7 +2086,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Player (2D Human S.T.A.G. Operative with legs, vest, helmet, NVG visor & rifle)
+      // 2D Human S.T.A.G. Operative with Equipped Weapon Sprite + Muzzle Flash + Laser
       const isMoving =
         keysRef.current.has('KeyW') ||
         keysRef.current.has('KeyA') ||
@@ -1735,21 +2098,32 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         keysRef.current.has('ArrowRight') ||
         touchStickRef.current.active;
       const legStride = isMoving ? Math.sin(s.elapsedSec * 14) * 5 : 0;
+      const weap = WEAPONS[p.weaponId];
 
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.aimAngle);
 
-      // Шагающие ноги (ботинки)
+      // Optional Laser Sight
+      if (weap.laserColor) {
+        ctx.strokeStyle = weap.laserColor;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(22, 0.5);
+        ctx.lineTo(240, 0.5);
+        ctx.stroke();
+      }
+
+      // Boots
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(-5 + legStride, -8.5, 8, 4.5);
       ctx.fillRect(-5 - legStride, 4, 8, 4.5);
 
-      // Тактический рюкзак за спиной
+      // Backpack
       ctx.fillStyle = '#064e3b';
       ctx.fillRect(-13, -7, 6, 14);
 
-      // Бронежилет и плечи
+      // Armored Torso
       ctx.fillStyle = p.invulnTimer > 0 ? '#ef4444' : '#059669';
       ctx.beginPath();
       ctx.ellipse(-1, 0, 8.5, 11.5, 0, 0, Math.PI * 2);
@@ -1758,18 +2132,50 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Руки, держащие винтовку
+      // Hands & Recoil offset
+      const rx = -p.recoil;
       ctx.fillStyle = '#34d399';
-      ctx.fillRect(2, -9.5, 10, 4);
-      ctx.fillRect(4, 5.5, 11, 4);
+      if (weap.id === 'pm') {
+        ctx.fillRect(3 + rx, -5.5, 8, 3.8);
+        ctx.fillRect(3 + rx, 1.8, 8, 3.8);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(10 + rx, -1.6, 8, 3.2);
+      } else if (weap.id === 'pkm') {
+        ctx.fillRect(2 + rx, -9.5, 10, 4);
+        ctx.fillRect(4 + rx, 5.5, 11, 4);
+        ctx.fillStyle = '#166534'; // ammo box
+        ctx.fillRect(6 + rx, 2, 6, 5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(2 + rx, -2, 22, 4.4);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(22 + rx, -1, 7, 2);
+      } else if (weap.id === 'saiga') {
+        ctx.fillRect(2 + rx, -9, 10, 4);
+        ctx.fillRect(4 + rx, 5, 11, 4);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(2 + rx, -2.5, 19, 5);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(18 + rx, -1.8, 6, 3.6);
+      } else {
+        // AK74 / M4 / Bizon / VSS
+        ctx.fillRect(2 + rx, -9.5, 10, 4);
+        ctx.fillRect(4 + rx, 5.5, 11, 4);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(3 + rx, -1.7, 18, 3.6);
+        ctx.fillStyle = weap.color;
+        ctx.fillRect(17 + rx, -1, weap.id === 'vss' ? 11 : 8, 2.2);
+      }
 
-      // Штурмовая винтовка S.T.A.G.
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(3, -1.5, 18, 4);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(16, -0.8, 9, 2.4);
+      // Muzzle Flash
+      if (p.muzzleFlash > 0) {
+        const flashX = weap.id === 'pm' ? 19 : weap.id === 'pkm' ? 29 : 27;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(flashX + rx, 0, weap.id === 'saiga' ? 9 : 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // Голова в шлеме
+      // Helmet & NVG Visor
       ctx.fillStyle = p.invulnTimer > 0 ? '#fca5a5' : '#10b981';
       ctx.beginPath();
       ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
@@ -1777,8 +2183,6 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.strokeStyle = '#ecfdf5';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-
-      // Тактический зелёный визор ПНВ
       ctx.fillStyle = '#6ee7b7';
       ctx.fillRect(4.5, -4.2, 3.2, 8.4);
 
@@ -1808,7 +2212,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.globalAlpha = 1;
       }
 
-      // Floating damage texts
+      // Floating Texts
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       for (const txt of s.texts) {
@@ -1819,6 +2223,28 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
 
       ctx.restore();
+
+      // Screen-Space Pointer Arrows for Offscreen Weapon Drops & Red Orbs
+      for (const drop of s.weaponDrops) {
+        const sx = drop.x - camX;
+        const sy = drop.y - camY;
+        if (sx >= 10 && sx <= VIEW_W - 10 && sy >= 10 && sy <= VIEW_H - 10) continue;
+        const ang = Math.atan2(drop.y - p.y, drop.x - p.x);
+        const ax = Math.max(26, Math.min(VIEW_W - 26, VIEW_W / 2 + Math.cos(ang) * 410));
+        const ay = Math.max(26, Math.min(VIEW_H - 26, VIEW_H / 2 + Math.sin(ang) * 235));
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.fillStyle = WEAPONS[drop.weaponId].color;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#020617';
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', 0, 0.5);
+        ctx.restore();
+      }
     };
 
     const tick = (now: number) => {
@@ -1894,12 +2320,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
   const activeRedList = RED_POWERS.filter((p) => (hud.redPowers[p.id] ?? 0) > 0);
   const xpPct = Math.min(100, Math.round((hud.xp / Math.max(1, hud.xpNext)) * 100));
   const hpPct = Math.min(100, Math.round((hud.hp / Math.max(1, hud.maxHp)) * 100));
+  const equippedWeapon = WEAPONS[hud.weaponId];
 
   return (
     <div className="space-y-4">
       {/* Top Arena Controls & Stats */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-500/35 bg-[#0a0f14] p-3.5">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="rounded border border-emerald-500/30 bg-black/60 px-3 py-1.5 font-mono-tech text-xs">
             <span className="text-slate-400">ВОЛНА:</span>{' '}
             <strong className="text-emerald-300">{hud.wave}</strong>{' '}
@@ -1914,8 +2341,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             <strong className="text-amber-300">{hud.score}</strong>
           </div>
           <div className="rounded border border-cyan-500/30 bg-black/60 px-3 py-1.5 font-mono-tech text-xs">
-            <span className="text-slate-400">УРОВЕНЬ:</span>{' '}
-            <strong className="text-cyan-300">{hud.level}</strong>
+            <span className="text-slate-400">СТВОЛ:</span>{' '}
+            <strong style={{ color: equippedWeapon.color }}>{equippedWeapon.name}</strong>
           </div>
         </div>
 
@@ -2031,12 +2458,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               Зачистка карантина: Волны мутантов
             </h3>
             <p className="mt-2 max-w-lg font-mono-tech text-xs leading-relaxed text-slate-300">
-              Двигайтесь на <strong className="text-emerald-300">WASD / Стрелках</strong> (на
-              телефоне — проведите пальцем по экрану). Собирайте{' '}
-              <strong className="text-amber-300">жёлтые очки</strong> для повышения уровня и{' '}
-              <strong className="text-red-400">красные шарики</strong> с элитных зомби для выбора
-              супер-способностей (Огненный выстрел, Заморозка, Молот Тора, Шаровая молния,
-              Вампиризм, Дроны S.T.A.G. и др.).
+              Вы начинаете с <strong className="text-slate-100">Пистолета ПМ</strong>! Маневрируйте
+              на <strong className="text-emerald-300">WASD / Стрелках</strong>, подбирайте
+              сброшенные на карту ящики с <strong className="text-amber-300">АК-74, M4A1, Сайгой, ВСС, ПКМ</strong>,
+              собирайте жёлтые кристаллы опыта и красные сферы с элитных зомби (макс. 6 модулей).
             </p>
             {myBest && (
               <div className="mt-3 rounded border border-amber-500/40 bg-amber-500/10 px-3.5 py-1.5 font-mono-tech text-xs text-amber-200">
@@ -2185,7 +2610,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         <div>
           <div className="font-mono-tech mb-2 flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase">
             <Flame className="h-3.5 w-3.5" />
-            <span>Боевые модули из красных сфер ({activeRedList.length}/10)</span>
+            <span>
+              Боевые модули из красных сфер ({activeRedList.length}/{MAX_RED_SLOTS})
+            </span>
           </div>
           {activeRedList.length === 0 ? (
             <div className="font-mono-tech text-[11px] text-slate-500">
@@ -2223,7 +2650,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             ))}
             {STAT_UPGRADES.every((u) => (hud.statLvls[u.id] ?? 0) === 0) && (
               <span className="text-slate-500">
-                Собирайте жёлтые сферы опыта, чтобы качать статы.
+                Собирайте жёлтые кристаллы опыта, чтобы качать статы.
               </span>
             )}
           </div>
