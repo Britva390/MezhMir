@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Delete, KeyRound, Send, Timer } from 'lucide-react';
 import { tapeSynth } from '../../../utils/tapeSynth';
 import { HackGameProps } from './types';
 
 const ALPHABET = ['A', 'C', 'E', '3', '7', '9'];
 const CODE_LEN = 4;
-const MAX_TRIES = 7;
-const TIME_LIMIT_SEC = 100;
+const MAX_TRIES = 8;
+const TIME_LIMIT_SEC = 140;
+
+type CellStatus = 'exact' | 'misplaced' | 'absent';
 
 interface AttemptRow {
   guess: string[];
+  statuses: CellStatus[];
   exact: number;
   misplaced: number;
 }
@@ -22,21 +25,24 @@ function generateSecret(): string[] {
 function evaluateGuess(guess: string[], secret: string[]) {
   let exact = 0;
   let misplaced = 0;
-  for (let i = 0; i < CODE_LEN; i += 1) {
-    if (guess[i] === secret[i]) {
+  const statuses: CellStatus[] = guess.map((ch, i) => {
+    if (ch === secret[i]) {
       exact += 1;
-    } else if (secret.includes(guess[i])) {
-      misplaced += 1;
+      return 'exact';
     }
-  }
-  return { exact, misplaced };
+    if (secret.includes(ch)) {
+      misplaced += 1;
+      return 'misplaced';
+    }
+    return 'absent';
+  });
+  return { statuses, exact, misplaced };
 }
 
 export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
   const [secret] = useState<string[]>(() => generateSecret());
   const [history, setHistory] = useState<AttemptRow[]>([]);
   const [draft, setDraft] = useState<string[]>([]);
-  const [marks, setMarks] = useState<Record<string, 'none' | 'exclude' | 'confirm'>>({});
   const [timeLeft, setTimeLeft] = useState(TIME_LIMIT_SEC);
   const [finished, setFinished] = useState<'win' | 'fail' | null>(null);
 
@@ -57,30 +63,45 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
     return () => window.clearInterval(t);
   }, [finished, onFail]);
 
-  const handlePickChar = (ch: string) => {
-    if (finished || draft.length >= CODE_LEN || draft.includes(ch)) return;
-    tapeSynth.playClick(860);
-    setDraft((prev) => [...prev, ch]);
-  };
+  // Автоматический статус каждого символа на клавиатуре по прошлым попыткам
+  const charKnowledge = useMemo(() => {
+    const map: Record<string, CellStatus | 'unknown'> = {};
+    for (const ch of ALPHABET) map[ch] = 'unknown';
 
-  const handleBackspace = () => {
+    for (const row of history) {
+      row.guess.forEach((ch, idx) => {
+        const st = row.statuses[idx];
+        if (st === 'exact') {
+          map[ch] = 'exact';
+        } else if (st === 'misplaced' && map[ch] !== 'exact') {
+          map[ch] = 'misplaced';
+        } else if (st === 'absent' && map[ch] === 'unknown') {
+          map[ch] = 'absent';
+        }
+      });
+    }
+    return map;
+  }, [history]);
+
+  const handlePickChar = useCallback(
+    (ch: string) => {
+      if (finished || draft.length >= CODE_LEN || draft.includes(ch)) return;
+      tapeSynth.playClick(860);
+      setDraft((prev) => [...prev, ch]);
+    },
+    [draft, finished]
+  );
+
+  const handleBackspace = useCallback(() => {
     if (finished || draft.length === 0) return;
     tapeSynth.playClick(520);
     setDraft((prev) => prev.slice(0, -1));
-  };
+  }, [draft.length, finished]);
 
-  const toggleNoteMark = (ch: string) => {
-    setMarks((prev) => {
-      const cur = prev[ch] ?? 'none';
-      const next = cur === 'none' ? 'exclude' : cur === 'exclude' ? 'confirm' : 'none';
-      return { ...prev, [ch]: next };
-    });
-  };
-
-  const handleSubmit = () => {
+  const handleSubmit = useCallback(() => {
     if (finished || draft.length !== CODE_LEN) return;
-    const { exact, misplaced } = evaluateGuess(draft, secret);
-    const nextHistory = [...history, { guess: draft, exact, misplaced }];
+    const { statuses, exact, misplaced } = evaluateGuess(draft, secret);
+    const nextHistory = [...history, { guess: draft, statuses, exact, misplaced }];
     setHistory(nextHistory);
     setDraft([]);
 
@@ -94,12 +115,31 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
     if (nextHistory.length >= MAX_TRIES) {
       setFinished('fail');
       tapeSynth.playCriticalAlarm();
-      onFail('ДЕШИФРАТОР: исчерпаны все 7 попыток — ключ заблокирован.');
+      onFail('ДЕШИФРАТОР: исчерпаны все 8 попыток — ключ заблокирован.');
       return;
     }
 
     tapeSynth.playClick(exact > 0 ? 780 : 480);
-  };
+  }, [draft, finished, history, onFail, onWin, secret]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (finished) return;
+      const key = e.key.toUpperCase();
+      if (ALPHABET.includes(key)) {
+        e.preventDefault();
+        handlePickChar(key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === 'Enter' && draft.length === CODE_LEN) {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [draft.length, finished, handleBackspace, handlePickChar, handleSubmit]);
 
   return (
     <div className="space-y-4">
@@ -124,9 +164,10 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
       </div>
 
       <p className="font-mono-tech text-[11px] text-slate-400">
-        Подберите 4 уникальных символа из набора <strong className="text-white">A, C, E, 3, 7, 9</strong>.
-        <span className="text-emerald-300"> Зелёный</span> — символ на своём месте,{' '}
-        <span className="text-amber-300">Жёлтый</span> — символ есть в ключе, но на другой позиции.
+        Подберите 4 уникальных символа из <strong className="text-white">A, C, E, 3, 7, 9</strong>:
+        <span className="ml-1.5 font-bold text-emerald-300">Зелёный</span> — на своём месте,{' '}
+        <span className="font-bold text-amber-300">Жёлтый</span> — есть в ключе на другой позиции,{' '}
+        <span className="font-bold text-slate-500">Серый</span> — нет в ключе.
       </p>
 
       <div className="grid gap-4 md:grid-cols-12">
@@ -141,7 +182,7 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
             return (
               <div
                 key={idx}
-                className={`flex items-center justify-between rounded border px-3 py-2 ${
+                className={`flex items-center justify-between rounded border px-3 py-1.5 ${
                   isCurrent
                     ? 'border-emerald-500/50 bg-emerald-500/10'
                     : row
@@ -156,14 +197,22 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
                   <div className="flex gap-1.5">
                     {Array.from({ length: CODE_LEN }).map((__, ci) => {
                       const val = row ? row.guess[ci] : isCurrent ? draft[ci] : undefined;
+                      const st = row ? row.statuses[ci] : null;
+                      const cellCls =
+                        st === 'exact'
+                          ? 'border-emerald-400 bg-emerald-500/30 text-emerald-200 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
+                          : st === 'misplaced'
+                            ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                            : st === 'absent'
+                              ? 'border-slate-800 bg-slate-950/90 text-slate-500 line-through'
+                              : val
+                                ? 'border-slate-500 bg-slate-900 text-white'
+                                : 'border-slate-800 bg-black/60 text-slate-700';
+
                       return (
                         <span
                           key={ci}
-                          className={`font-mono-tech flex h-7 w-7 items-center justify-center rounded border text-xs font-bold ${
-                            val
-                              ? 'border-slate-600 bg-slate-900 text-white'
-                              : 'border-slate-800 bg-black/60 text-slate-700'
-                          }`}
+                          className={`font-mono-tech flex h-8 w-8 items-center justify-center rounded border text-sm font-bold ${cellCls}`}
                         >
                           {val ?? '·'}
                         </span>
@@ -173,12 +222,12 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
                 </div>
 
                 {row ? (
-                  <div className="flex items-center gap-2 font-mono-tech text-[10px]">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px]">
                     <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
-                      ТОЧНО: {row.exact}
+                      ✓ {row.exact}
                     </span>
                     <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
-                      СДВИГ: {row.misplaced}
+                      ↔ {row.misplaced}
                     </span>
                   </div>
                 ) : (
@@ -191,42 +240,36 @@ export function CodeBreakerGame({ onWin, onFail }: HackGameProps) {
           })}
         </div>
 
-        {/* Input & Notes */}
+        {/* Input */}
         <div className="space-y-3 md:col-span-5">
           <div className="rounded border border-slate-800 bg-[#05080b] p-3">
             <div className="font-mono-tech mb-2 text-[10px] text-slate-400 uppercase">
-              Клавиатура символов
+              Клавиатура символов (или клавиши ПК)
             </div>
             <div className="grid grid-cols-3 gap-2">
               {ALPHABET.map((ch) => {
                 const usedInDraft = draft.includes(ch);
-                const mark = marks[ch] ?? 'none';
+                const known = charKnowledge[ch];
+                const btnCls = usedInDraft
+                  ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                  : known === 'exact'
+                    ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
+                    : known === 'misplaced'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                      : known === 'absent'
+                        ? 'border-slate-800 bg-black/50 text-slate-600 line-through hover:border-slate-700'
+                        : 'border-slate-700 bg-[#0c141c] text-white hover:border-emerald-400';
+
                 return (
-                  <div key={ch} className="space-y-1">
-                    <button
-                      type="button"
-                      disabled={usedInDraft || draft.length >= CODE_LEN || Boolean(finished)}
-                      onClick={() => handlePickChar(ch)}
-                      className={`font-mono-tech flex h-11 w-full cursor-pointer items-center justify-center rounded border text-base font-bold transition-all ${
-                        usedInDraft
-                          ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
-                          : mark === 'exclude'
-                            ? 'border-red-900/50 bg-red-950/20 text-slate-500 line-through'
-                            : mark === 'confirm'
-                              ? 'border-emerald-500/60 bg-emerald-950/30 text-emerald-300'
-                              : 'border-slate-700 bg-[#0c141c] text-white hover:border-emerald-400'
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleNoteMark(ch)}
-                      className="w-full cursor-pointer rounded bg-black/50 py-0.5 font-mono-tech text-[9px] text-slate-500 hover:text-slate-300"
-                    >
-                      {mark === 'none' ? 'пометка' : mark === 'exclude' ? 'исключён' : 'в коде'}
-                    </button>
-                  </div>
+                  <button
+                    key={ch}
+                    type="button"
+                    disabled={usedInDraft || draft.length >= CODE_LEN || Boolean(finished)}
+                    onClick={() => handlePickChar(ch)}
+                    className={`font-mono-tech flex h-12 w-full cursor-pointer items-center justify-center rounded border text-base font-bold transition-all disabled:cursor-not-allowed ${btnCls}`}
+                  >
+                    {ch}
+                  </button>
                 );
               })}
             </div>
