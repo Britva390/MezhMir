@@ -1568,8 +1568,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       speed = 110
     ) => {
       const s = engineRef.current;
-      const limit = lowFxRef.current ? 70 : 260;
-      const actualCount = lowFxRef.current ? Math.min(2, count) : count;
+      const autoLight = lowFxRef.current || s.wave >= 24 || s.enemies.length >= 130;
+      const limit = lowFxRef.current ? 55 : autoLight ? 95 : 140;
+      const actualCount = autoLight ? Math.min(2, count) : count;
       for (let i = 0; i < actualCount; i += 1) {
         if (s.particles.length > limit) break;
         const ang = Math.random() * Math.PI * 2;
@@ -1592,7 +1593,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // Красные брызги крови
       spawnParticles(x, y, '#ef4444', intensity, 220);
       spawnParticles(x, y, '#991b1b', Math.max(2, Math.floor(intensity * 0.7)), 170);
-      if (s.splatters.length < 130) {
+      if (s.splatters.length < 75) {
         s.splatters.push({
           x,
           y,
@@ -1602,8 +1603,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         });
       }
       // Отлетающие ошмётки и лоскуты шмоток мутантов
-      for (let i = 0; i < Math.min(5, intensity); i += 1) {
-        if (s.casings.length > 140) break;
+      for (let i = 0; i < Math.min(4, intensity); i += 1) {
+        if (s.casings.length > 65) break;
         const ang = Math.random() * Math.PI * 2;
         const spd = 95 + Math.random() * 155;
         s.casings.push({
@@ -1633,7 +1634,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       e.hp -= rawDmg;
       e.hitFlash = 0.08;
 
-      if (!lowFxRef.current && s.texts.length < 44) {
+      if (!lowFxRef.current && s.wave < 24 && s.enemies.length < 150 && s.texts.length < 28) {
         s.texts.push({
           x: e.x + (Math.random() - 0.5) * 12,
           y: e.y - e.r - 4,
@@ -1767,7 +1768,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                   : e.kind === 'acid'
                     ? 5 + Math.floor(s.wave * 0.35)
                     : 3 + Math.floor(s.wave * 0.25);
-        s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
+        const xpCount = s.orbs.reduce((acc, o) => (o.type === 'xp' ? acc + 1 : acc), 0);
+        if (xpCount >= 120) {
+          // Схлопываем в существующую жёлтую сферу, чтобы на карте не копились тысячи объектов
+          const existingXp = s.orbs.find(
+            (o) => o.type === 'xp' && Math.hypot(o.x - e.x, o.y - e.y) <= 280
+          ) ?? s.orbs.find((o) => o.type === 'xp');
+          if (existingXp) {
+            existingXp.value += xpVal;
+            existingXp.r = Math.min(9.5, existingXp.r + 0.15);
+          } else {
+            s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
+          }
+        } else {
+          s.orbs.push({ x: e.x, y: e.y, type: 'xp', value: xpVal, r: e.kind === 'brute' ? 6.5 : 5 });
+        }
 
         // Красные шары: 0% с обычных мутантов (кроме лаборанта 1%), ТОЛЬКО с Элитных (100%), СЭС-инспектора (2 шт) и Боссов (2-3 шт.)
         if (e.isSesInspector) {
@@ -2879,7 +2894,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // Dense Horde Spawning (paused during emptySearch after Blue Pill)
       if (!s.emptySearch?.active) {
         s.spawnTimer -= dt;
-        const maxEnemiesOnMap = Math.min(360, 52 + s.wave * 26);
+        const maxEnemiesOnMap = Math.min(200, 48 + s.wave * 16);
         if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
           const batch = Math.min(11, 3 + Math.floor(s.wave * 0.95));
           for (let i = 0; i < batch; i += 1) {
@@ -4707,16 +4722,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
             if (p.explosiveChance > 0 && !proj.isHomingRocket && Math.random() < p.explosiveChance) {
               const expR = 48;
-              s.rings.push({
-                x: e.x,
-                y: e.y,
-                r: 8,
-                maxR: expR,
-                color: '#f97316',
-                life: 0.22,
-                maxLife: 0.22,
-              });
-              spawnParticles(e.x, e.y, '#fb923c', 6, 130);
+              if (s.rings.length < 26) {
+                s.rings.push({
+                  x: e.x,
+                  y: e.y,
+                  r: 8,
+                  maxR: expR,
+                  color: '#f97316',
+                  life: 0.22,
+                  maxLife: 0.22,
+                });
+              }
+              spawnParticles(e.x, e.y, '#fb923c', 4, 130);
               for (const near of s.enemies) {
                 if (near.id !== e.id && near.hp > 0 && Math.hypot(near.x - e.x, near.y - e.y) <= expR + near.r) {
                   damageEnemy(near, hitDmg * 0.6, false, '#fb923c');
@@ -4795,15 +4812,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               e.burnTimer = 2.6;
               e.burnDps = (8 + fLvl * 6.5) * p.damageMult;
               if (fLvl >= 2) {
-                s.rings.push({
-                  x: e.x,
-                  y: e.y,
-                  r: 8,
-                  maxR: 34 + fLvl * 5,
-                  color: '#f97316',
-                  life: 0.25,
-                  maxLife: 0.25,
-                });
+                if (s.rings.length < 24) {
+                  s.rings.push({
+                    x: e.x,
+                    y: e.y,
+                    r: 8,
+                    maxR: 34 + fLvl * 5,
+                    color: '#f97316',
+                    life: 0.25,
+                    maxLife: 0.25,
+                  });
+                }
                 for (const other of s.enemies) {
                   if (other.id !== e.id && Math.hypot(other.x - e.x, other.y - e.y) <= 40) {
                     other.burnTimer = Math.max(other.burnTimer, 1.8);
@@ -5388,7 +5407,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       for (let i = s.rings.length - 1; i >= 0; i -= 1) {
         const ring = s.rings[i];
         ring.life -= dt;
-        ring.r = ring.maxR * (1 - ring.life / ring.maxLife);
+        ring.r = Math.max(0.5, ring.maxR * Math.max(0, 1 - ring.life / Math.max(0.01, ring.maxLife)));
         if (ring.life <= 0) s.rings.splice(i, 1);
       }
       for (let i = s.texts.length - 1; i >= 0; i -= 1) {
@@ -5456,6 +5475,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (cp.life <= 0) s.corpses.splice(i, 1);
       }
 
+      // Жёсткие лимиты памяти/производительности на 25–40+ волнах
+      if (s.projectiles.length > 340) s.projectiles.splice(0, s.projectiles.length - 340);
+      if (s.rings.length > 42) s.rings.splice(0, s.rings.length - 42);
+      if (s.bolts.length > 36) s.bolts.splice(0, s.bolts.length - 36);
+      if (s.explosions.length > 24) s.explosions.splice(0, s.explosions.length - 24);
+      if (s.meteors.length > 14) s.meteors.splice(0, s.meteors.length - 14);
+      if (s.gravWells.length > 4) s.gravWells.splice(0, s.gravWells.length - 4);
+      if (s.pools.length > 26) s.pools.splice(0, s.pools.length - 26);
+      if (s.particles.length > 140) s.particles.splice(0, s.particles.length - 140);
+      if (s.texts.length > 32) s.texts.splice(0, s.texts.length - 32);
+      if (s.casings.length > 65) s.casings.splice(0, s.casings.length - 65);
+      if (s.corpses.length > 55) s.corpses.splice(0, s.corpses.length - 55);
+      if (s.splatters.length > 75) s.splatters.splice(0, s.splatters.length - 75);
+
       if (p.hp <= 0) {
         p.hp = 0;
         syncHud();
@@ -5476,12 +5509,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       const camX = Math.max(0, Math.min(WORLD_W - VIEW_W, p.x - VIEW_W / 2)) + shakeX;
       const camY = Math.max(0, Math.min(WORLD_H - VIEW_H, p.y - VIEW_H / 2)) + shakeY;
 
+      const isVisible = (x: number, y: number, pad = 70) =>
+        x >= camX - pad && x <= camX + VIEW_W + pad && y >= camY - pad && y <= camY + VIEW_H + pad;
+
+      // Железобетонный сброс матрицы трансформации и альфы перед каждым кадром!
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       ctx.fillStyle = '#05080b';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-      ctx.save();
-      ctx.translate(-camX, -camY);
+      try {
+        ctx.save();
+        ctx.translate(-camX, -camY);
 
       // Tactical Grid
       ctx.strokeStyle = 'rgba(16, 185, 129, 0.08)';
@@ -5508,32 +5549,36 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Blood/Bio Splatters on Floor
       for (const sp of s.splatters) {
-        ctx.save();
+        if (!isVisible(sp.x, sp.y, sp.r + 10) || !(sp.r > 0.4)) continue;
         ctx.globalAlpha = Math.min(1, sp.life / 2);
         ctx.fillStyle = sp.color;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
 
-      // Gravity Wells (чёрные дыры)
+      // Gravity Wells (чёрные дыры — без дорогих radialGradient каждый кадр!)
       for (const gw of s.gravWells) {
-        const alpha = Math.min(1, gw.life / 0.5);
+        if (!isVisible(gw.x, gw.y, gw.r + 20) || !(gw.r > 1)) continue;
+        const alpha = Math.max(0, Math.min(1, gw.life / 0.5));
         ctx.save();
         ctx.translate(gw.x, gw.y);
         ctx.globalAlpha = alpha;
-        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, gw.r);
-        grad.addColorStop(0, 'rgba(15, 23, 42, 0.96)');
-        grad.addColorStop(0.28, 'rgba(139, 92, 246, 0.45)');
-        grad.addColorStop(0.7, 'rgba(168, 85, 247, 0.16)');
-        grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.2)';
         ctx.beginPath();
         ctx.arc(0, 0, gw.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = 'rgba(88, 28, 135, 0.48)';
+        ctx.beginPath();
+        ctx.arc(0, 0, gw.r * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(6, gw.r * 0.16), 0, Math.PI * 2);
+        ctx.fill();
         ctx.rotate(s.elapsedSec * 3.5);
-        ctx.strokeStyle = 'rgba(216, 180, 254, 0.7)';
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
         ctx.lineWidth = 2;
         ctx.setLineDash([12, 8]);
         ctx.beginPath();
@@ -5544,7 +5589,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Meteor impact warnings & falling meteors
       for (const mt of s.meteors) {
-        const prog = 1 - Math.max(0, mt.timer / mt.maxTimer);
+        if (!isVisible(mt.x, mt.y, mt.r + 120) || !(mt.r > 1)) continue;
+        const prog = 1 - Math.max(0, mt.timer / Math.max(0.01, mt.maxTimer));
         ctx.save();
         ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
         ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
@@ -5558,21 +5604,23 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.beginPath();
         ctx.arc(mt.x, mt.y, Math.max(4, mt.r * (1 - prog)), 0, Math.PI * 2);
         ctx.stroke();
-        // Падающий огненный метеор сверху
+        // Падающий огненный метеор сверху (без тяжёлого shadowBlur)
         const fallY = mt.y - (1 - prog) * 240;
         const fallX = mt.x - (1 - prog) * 65;
-        ctx.fillStyle = '#f97316';
-        ctx.shadowColor = '#facc15';
-        ctx.shadowBlur = 14;
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
         ctx.beginPath();
-        ctx.arc(fallX, fallY, 10 + prog * 6, 0, Math.PI * 2);
+        ctx.arc(fallX, fallY, 15 + prog * 7, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(fallX, fallY, 10 + prog * 5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
       // Acid Pools & Enemy Spore Clouds
       for (const pool of s.pools) {
+        if (!isVisible(pool.x, pool.y, pool.r + 10) || !(pool.r > 0.5)) continue;
         ctx.fillStyle = pool.isEnemy
           ? 'rgba(101, 163, 13, 0.22)'
           : 'rgba(132, 204, 22, 0.25)';
@@ -5702,17 +5750,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Shock Rings
       for (const ring of s.rings) {
+        if (!isVisible(ring.x, ring.y, ring.r + 16) || !(ring.r > 0.4)) continue;
         ctx.strokeStyle = ring.color;
-        ctx.globalAlpha = Math.max(0, ring.life / ring.maxLife);
+        ctx.globalAlpha = Math.max(0, Math.min(1, ring.life / Math.max(0.01, ring.maxLife)));
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
 
       // Orbs (Yellow XP, Red Mutagens, Medkits & Nuke Button)
       for (const orb of s.orbs) {
+        if (!isVisible(orb.x, orb.y, 40)) continue;
         if (orb.type === 'nuke') {
           const pulse = 1 + Math.sin(s.elapsedSec * 9) * 0.12;
           ctx.save();
@@ -5870,40 +5920,39 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.restore();
         } else if (orb.type === 'red') {
           const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
-          ctx.save();
-          ctx.translate(orb.x, orb.y);
-          ctx.scale(pulse, pulse);
-          ctx.fillStyle = '#ef4444';
-          ctx.shadowColor = '#ef4444';
-          ctx.shadowBlur = 16;
+          const rr = orb.r * pulse;
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
           ctx.beginPath();
-          ctx.arc(0, 0, orb.r, 0, Math.PI * 2);
+          ctx.arc(orb.x, orb.y, rr + 5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, rr, 0, Math.PI * 2);
+          ctx.fill();
           ctx.strokeStyle = '#fee2e2';
           ctx.lineWidth = 1.6;
           ctx.stroke();
           ctx.fillStyle = '#fef08a';
           ctx.beginPath();
-          ctx.arc(0, 0, orb.r * 0.36, 0, Math.PI * 2);
+          ctx.arc(orb.x, orb.y, rr * 0.36, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         } else {
-          ctx.save();
-          ctx.translate(orb.x, orb.y);
-          ctx.rotate(Math.PI / 4);
+          // Быстрый ромбик опыта без save/restore и shadowBlur!
+          const hs = orb.r * 0.8;
           ctx.fillStyle = '#facc15';
-          ctx.shadowColor = '#facc15';
-          ctx.shadowBlur = 6;
-          const sz = orb.r * 1.15;
-          ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
-          ctx.shadowBlur = 0;
-          ctx.restore();
+          ctx.beginPath();
+          ctx.moveTo(orb.x, orb.y - hs);
+          ctx.lineTo(orb.x + hs, orb.y);
+          ctx.lineTo(orb.x, orb.y + hs);
+          ctx.lineTo(orb.x - hs, orb.y);
+          ctx.closePath();
+          ctx.fill();
         }
       }
 
       // Shell Casings & Mutant Gore/Cloth Scraps
       for (const c of s.casings) {
+        if (!isVisible(c.x, c.y, 20)) continue;
         ctx.save();
         ctx.translate(c.x, c.y);
         ctx.rotate(c.rot);
@@ -5918,6 +5967,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       // 2D Zombie & Lore Experiment Sprites
       let nukeBubbleCount = 0;
       for (const e of s.enemies) {
+        if (!isVisible(e.x, e.y, e.r + 45)) continue;
         const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
         const nukeActive = Boolean(s.nukeScene?.active || s.tankScene?.active || s.pillScene?.stage === 'freeze');
         const lookSwing =
@@ -6347,35 +6397,27 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         );
       }
 
-      // Projectiles
+      // Projectiles (без тормозящего shadowBlur + с отсечением за экраном)
       for (const proj of s.projectiles) {
+        if (!isVisible(proj.x, proj.y, 40) || !(proj.r > 0.3)) continue;
         if (proj.isTankShell) {
           const ang = Math.atan2(proj.vy, proj.vx);
           ctx.save();
           ctx.translate(proj.x, proj.y);
           ctx.rotate(ang);
-          // Огненный хвост танкового снаряда
-          const tailGrad = ctx.createLinearGradient(-34, 0, 10, 0);
-          tailGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
-          tailGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.85)');
-          tailGrad.addColorStop(1, '#fef08a');
-          ctx.fillStyle = tailGrad;
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.85)';
           ctx.beginPath();
-          ctx.moveTo(-34, -4);
-          ctx.lineTo(8, -5.5);
+          ctx.moveTo(-30, -3.5);
+          ctx.lineTo(8, -5);
           ctx.lineTo(14, 0);
-          ctx.lineTo(8, 5.5);
-          ctx.lineTo(-34, 4);
+          ctx.lineTo(8, 5);
+          ctx.lineTo(-30, 3.5);
           ctx.closePath();
           ctx.fill();
-          // Горящее ядро снаряда
-          ctx.fillStyle = '#ffffff';
-          ctx.shadowColor = '#f97316';
-          ctx.shadowBlur = 14;
+          ctx.fillStyle = '#fef08a';
           ctx.beginPath();
           ctx.arc(6, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
           ctx.restore();
         } else if (proj.isHomingRocket) {
           const ang = Math.atan2(proj.vy, proj.vx);
@@ -6390,18 +6432,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fill();
           ctx.restore();
         } else if (proj.isColdFlame) {
-          ctx.save();
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 10;
           ctx.fillStyle = '#38bdf8';
           ctx.beginPath();
-          ctx.arc(proj.x, proj.y, proj.r + 1, 0, Math.PI * 2);
+          ctx.arc(proj.x, proj.y, proj.r + 1.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#fb923c';
           ctx.beginPath();
           ctx.arc(proj.x, proj.y, Math.max(2, proj.r * 0.58), 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         } else if (proj.isPoison) {
           const ang = Math.atan2(proj.vy, proj.vx);
           ctx.save();
@@ -6423,24 +6461,27 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Огненные взрывы 120-мм снарядов танка
+      // Огненные взрывы (быстрые концентрические круги без создания CanvasGradient на каждый кадр!)
       for (const exp of s.explosions) {
-        const prog = 1 - exp.life / exp.maxLife;
-        const curR = exp.r * (0.28 + prog * 0.72);
-        const alpha = Math.max(0, exp.life / exp.maxLife);
-        ctx.save();
+        if (!isVisible(exp.x, exp.y, exp.r + 20) || !(exp.r > 1)) continue;
+        const prog = 1 - Math.max(0, exp.life / Math.max(0.01, exp.maxLife));
+        const curR = Math.max(2, exp.r * (0.28 + prog * 0.72));
+        const alpha = Math.max(0, Math.min(1, exp.life / Math.max(0.01, exp.maxLife)));
         ctx.globalAlpha = alpha;
-        const grad = ctx.createRadialGradient(exp.x, exp.y, curR * 0.1, exp.x, exp.y, curR);
-        grad.addColorStop(0, 'rgba(254, 249, 195, 0.96)');
-        grad.addColorStop(0.35, 'rgba(249, 115, 22, 0.85)');
-        grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.45)');
-        grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.38)';
         ctx.beginPath();
         ctx.arc(exp.x, exp.y, curR, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+        ctx.beginPath();
+        ctx.arc(exp.x, exp.y, curR * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(254, 249, 195, 0.9)';
+        ctx.beginPath();
+        ctx.arc(exp.x, exp.y, curR * 0.28, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.globalAlpha = 1;
 
       // Drones, Ball Lightnings, Saw Blades, Shadow Clones (with Fusion visuals)
       const swarmDrawLvl = s.fusions.swarm_hive;
@@ -6512,13 +6553,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const ang = s.elapsedSec * 2.2 + (b * Math.PI * 2) / count;
           const bx = p.x + Math.cos(ang) * 78;
           const by = p.y + Math.sin(ang) * 78;
+          ctx.fillStyle = stormDrawLvl > 0 ? 'rgba(250, 204, 21, 0.3)' : 'rgba(168, 85, 247, 0.3)';
+          ctx.beginPath();
+          ctx.arc(bx, by, stormDrawLvl > 0 ? 14 : 11.5, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = stormDrawLvl > 0 ? '#fde047' : '#c084fc';
-          ctx.shadowColor = stormDrawLvl > 0 ? '#facc15' : '#a855f7';
-          ctx.shadowBlur = 14;
           ctx.beginPath();
           ctx.arc(bx, by, stormDrawLvl > 0 ? 9 : 7.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
         }
       }
 
@@ -6962,23 +7004,25 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Particles
       for (const pt of s.particles) {
+        if (!isVisible(pt.x, pt.y, 15) || !(pt.r > 0.2)) continue;
         ctx.fillStyle = pt.color;
         ctx.globalAlpha = Math.min(1, pt.life * 2.2);
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
 
       // Floating Texts
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       for (const txt of s.texts) {
+        if (!isVisible(txt.x, txt.y, 60)) continue;
         ctx.fillStyle = txt.color;
         ctx.globalAlpha = Math.min(1, txt.life * 2);
         ctx.fillText(txt.text, txt.x, txt.y);
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
 
       ctx.restore();
 
@@ -7269,6 +7313,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (flashAlpha > 0) {
         ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.92, flashAlpha).toFixed(3)})`;
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
+      } finally {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
       }
     };
 
