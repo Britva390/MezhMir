@@ -368,6 +368,7 @@ interface Projectile {
   isFire?: boolean;
   isFrost?: boolean;
   isDisc?: boolean;
+  isBaibakShot?: boolean;
 }
 
 interface Orb {
@@ -439,6 +440,9 @@ interface ShellCasing {
   rot: number;
   vrot: number;
   life: number;
+  color?: string;
+  w?: number;
+  h?: number;
 }
 
 interface BloodSplatter {
@@ -484,6 +488,11 @@ interface EngineState {
     maxLife: number;
     attackCd: number;
     pulseCd: number;
+    shootCd: number;
+    dashCd: number;
+    dashTimer: number;
+    dashVx: number;
+    dashVy: number;
     spawnedWaves: number[];
   };
   baibakWarningWaves: number[];
@@ -575,9 +584,14 @@ function createInitialEngine(): EngineState {
       y: WORLD_H / 2,
       aimAngle: 0,
       life: 0,
-      maxLife: 11.5,
+      maxLife: 13.5,
       attackCd: 0,
       pulseCd: 0,
+      shootCd: 0,
+      dashCd: 0,
+      dashTimer: 0,
+      dashVx: 0,
+      dashVy: 0,
       spawnedWaves: [],
     },
     baibakWarningWaves: [],
@@ -985,6 +999,41 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           r: 2 + Math.random() * 2.5,
           color,
           life: 0.25 + Math.random() * 0.3,
+        });
+      }
+    };
+
+    const spawnGoreBurst = (x: number, y: number, intensity = 5) => {
+      const s = engineRef.current;
+      const goreColors = ['#ef4444', '#dc2626', '#991b1b', '#7f1d1d', '#334155'];
+      // Красные брызги крови
+      spawnParticles(x, y, '#ef4444', intensity, 220);
+      spawnParticles(x, y, '#991b1b', Math.max(2, Math.floor(intensity * 0.7)), 170);
+      if (s.splatters.length < 130) {
+        s.splatters.push({
+          x,
+          y,
+          r: 12 + Math.random() * 14,
+          color: 'rgba(185, 28, 28, 0.42)',
+          life: 6.5,
+        });
+      }
+      // Отлетающие ошмётки и лоскуты шмоток мутантов
+      for (let i = 0; i < Math.min(5, intensity); i += 1) {
+        if (s.casings.length > 140) break;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 95 + Math.random() * 155;
+        s.casings.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 22,
+          life: 1.35 + Math.random() * 0.8,
+          color: goreColors[i % goreColors.length],
+          w: 4 + Math.random() * 4,
+          h: 2.5 + Math.random() * 3.5,
         });
       }
     };
@@ -1578,8 +1627,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.baibakAlly.x = bx;
         s.baibakAlly.y = by;
         s.baibakAlly.life = s.baibakAlly.maxLife;
-        s.baibakAlly.attackCd = 0.15;
-        s.baibakAlly.pulseCd = 1.6;
+        s.baibakAlly.attackCd = 0.1;
+        s.baibakAlly.pulseCd = 1.2;
+        s.baibakAlly.shootCd = 0.12;
+        s.baibakAlly.dashCd = 0.3;
+        s.baibakAlly.dashTimer = 0;
+        s.baibakAlly.dashVx = 0;
+        s.baibakAlly.dashVy = 0;
         s.rings.push({
           x: bx,
           y: by,
@@ -2085,22 +2139,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Союзный «БайБак» (до 9-й волны): носится по арене и выкашивает толпы мутантов!
+      // Союзный «БайБак» (до 9-й волны): влетает в самые густые толпы, мощно стреляет и разрывает мутантов в кровавые брызги и ошмётки!
       if (s.baibakAlly.active) {
         const ally = s.baibakAlly;
         ally.life -= dt;
         ally.attackCd -= dt;
         ally.pulseCd -= dt;
+        ally.shootCd -= dt;
+        ally.dashCd -= dt;
 
-        // Выбираем цель (в первую очередь обычных/толпу вокруг игрока)
+        // Ищем самую густую толпу мутантов, чтобы ворваться прямо в центр
         let target: Enemy | null = null;
         let bestScore = -Infinity;
-        for (const cand of s.enemies) {
+        for (let idx = 0; idx < s.enemies.length; idx += 1) {
+          const cand = s.enemies[idx];
           if (cand.hp <= 0) continue;
+          let clusterCount = 0;
+          for (let j = 0; j < s.enemies.length; j += 2) {
+            const other = s.enemies[j];
+            if (other.hp > 0 && Math.hypot(other.x - cand.x, other.y - cand.y) <= 135) {
+              clusterCount += 1;
+            }
+          }
           const distToAlly = Math.hypot(cand.x - ally.x, cand.y - ally.y);
-          const distToPlayer = Math.hypot(cand.x - p.x, cand.y - p.y);
           const priority =
-            (cand.kind === 'boss' ? -150 : 120) - distToAlly * 0.4 - distToPlayer * 0.25;
+            clusterCount * 55 + (cand.kind === 'boss' ? -120 : 120) - distToAlly * 0.25;
           if (priority > bestScore) {
             bestScore = priority;
             target = cand;
@@ -2112,58 +2175,131 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const ady = target.y - ally.y;
           const adist = Math.hypot(adx, ady) || 1;
           ally.aimAngle = Math.atan2(ady, adx);
-          if (adist > 28) {
-            const allySpeed = 320;
+
+          // Стремительный рывок в гущу толпы!
+          if (ally.dashCd <= 0 && adist > 75) {
+            ally.dashCd = 1.35;
+            ally.dashTimer = 0.34;
+            ally.dashVx = (adx / adist) * 620;
+            ally.dashVy = (ady / adist) * 620;
+            s.rings.push({
+              x: ally.x,
+              y: ally.y,
+              r: 14,
+              maxR: 95,
+              color: '#ef4444',
+              life: 0.28,
+              maxLife: 0.28,
+            });
+          }
+
+          if (ally.dashTimer > 0) {
+            ally.dashTimer -= dt;
+            ally.x = Math.max(36, Math.min(WORLD_W - 36, ally.x + ally.dashVx * dt));
+            ally.y = Math.max(36, Math.min(WORLD_H - 36, ally.y + ally.dashVy * dt));
+            // Во время рывка сносит и рвёт всех мутантов на пути с брызгами!
+            for (const e of s.enemies) {
+              if (e.hp <= 0) continue;
+              if (Math.hypot(e.x - ally.x, e.y - ally.y) <= 54 + e.r) {
+                const ramDmg = e.kind === 'boss' ? 55 : 220 + s.wave * 45;
+                damageEnemy(e, ramDmg, true, '#ef4444');
+                spawnGoreBurst(e.x, e.y, 4);
+              }
+            }
+          } else if (adist > 26) {
+            const allySpeed = 380;
             ally.x = Math.max(36, Math.min(WORLD_W - 36, ally.x + (adx / adist) * allySpeed * dt));
             ally.y = Math.max(36, Math.min(WORLD_H - 36, ally.y + (ady / adist) * allySpeed * dt));
           }
         }
 
+        // Мощная стрельба БайБака: веер из 5 пробивающих багрово-золотых выстрелов
+        if (ally.shootCd <= 0 && target) {
+          ally.shootCd = 0.34;
+          const baseAng = ally.aimAngle;
+          const shotDmg = 240 + s.wave * 55;
+          for (const off of [-0.26, -0.13, 0, 0.13, 0.26]) {
+            const ang = baseAng + off;
+            s.projectiles.push({
+              x: ally.x + Math.cos(ang) * 18,
+              y: ally.y + Math.sin(ang) * 18,
+              vx: Math.cos(ang) * 700,
+              vy: Math.sin(ang) * 700,
+              r: 6.2,
+              damage: shotDmg,
+              pierce: 8,
+              ricochetLeft: 0,
+              knockback: 18,
+              hitIds: new Set<number>(),
+              color: off === 0 ? '#facc15' : '#ef4444',
+              life: 1.05,
+              isBaibakShot: true,
+            });
+          }
+          spawnParticles(
+            ally.x + Math.cos(baseAng) * 20,
+            ally.y + Math.sin(baseAng) * 20,
+            '#facc15',
+            5,
+            130
+          );
+        }
+
+        // Разрывные удары когтями вокруг БайБака с брызгами и шмотками
         if (ally.attackCd <= 0 && s.enemies.length > 0) {
-          ally.attackCd = 0.42;
-          const slashR = 92;
+          ally.attackCd = 0.32;
+          const slashR = 110;
           let hitAny = false;
           for (const e of s.enemies) {
             if (e.hp <= 0) continue;
             const d = Math.hypot(e.x - ally.x, e.y - ally.y);
             if (d <= slashR + e.r) {
               hitAny = true;
-              const dmg = e.kind === 'boss' ? 42 : 95 + s.wave * 24;
+              const dmg = e.kind === 'boss' ? 65 : 185 + s.wave * 42;
               damageEnemy(e, dmg, true, '#f87171');
+              spawnGoreBurst(e.x, e.y, 4);
             }
           }
           if (hitAny) {
             s.rings.push({
               x: ally.x,
               y: ally.y,
-              r: 14,
+              r: 16,
               maxR: slashR,
               color: '#ef4444',
               life: 0.25,
               maxLife: 0.25,
             });
-            spawnParticles(ally.x, ally.y, '#dc2626', 6, 120);
+            s.shakeTimer = Math.max(s.shakeTimer, 0.08);
+            s.shakeMag = Math.max(s.shakeMag, 2.5);
           }
         }
 
-        // Мощная волна Проекта «ГРЕХ» раз в 2.3с
+        // Сокрушительный взрыв «ГРЕХ» раз в 1.65с — сносит целые толпы в брызги!
         if (ally.pulseCd <= 0 && s.enemies.length > 0) {
-          ally.pulseCd = 2.3;
-          const pulseR = 195;
+          ally.pulseCd = 1.65;
+          const pulseR = 250;
           s.rings.push({
             x: ally.x,
             y: ally.y,
-            r: 20,
+            r: 22,
             maxR: pulseR,
             color: '#facc15',
-            life: 0.42,
-            maxLife: 0.42,
+            life: 0.44,
+            maxLife: 0.44,
           });
+          s.shakeTimer = Math.max(s.shakeTimer, 0.14);
+          s.shakeMag = Math.max(s.shakeMag, 4.5);
+          let goreCount = 0;
           for (const e of s.enemies) {
             if (e.hp <= 0) continue;
             if (Math.hypot(e.x - ally.x, e.y - ally.y) <= pulseR + e.r) {
-              const pulseDmg = e.kind === 'boss' ? 65 : 150 + s.wave * 32;
+              const pulseDmg = e.kind === 'boss' ? 115 : 360 + s.wave * 75;
               damageEnemy(e, pulseDmg, true, '#facc15');
+              if (goreCount < 14) {
+                goreCount += 1;
+                spawnGoreBurst(e.x, e.y, 5);
+              }
             }
           }
         }
@@ -2253,6 +2389,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
             if (proj.isFrost) {
               e.slowTimer = Math.max(e.slowTimer, 1.4 + s.redPowers.frost * 0.35);
+            }
+
+            if (proj.isBaibakShot) {
+              spawnGoreBurst(e.x, e.y, 4);
             }
 
             if (proj.ricochetLeft > 0) {
@@ -2796,14 +2936,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Shell Casings
+      // Shell Casings & Mutant Gore/Cloth Scraps
       for (const c of s.casings) {
         ctx.save();
         ctx.translate(c.x, c.y);
         ctx.rotate(c.rot);
         ctx.globalAlpha = Math.min(1, c.life * 2);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(-2, -1, 4, 2);
+        ctx.fillStyle = c.color ?? '#fbbf24';
+        const cw = c.w ?? 4;
+        const ch = c.h ?? 2;
+        ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
         ctx.restore();
       }
 
@@ -3041,7 +3183,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.translate(ally.x, ally.y);
         ctx.rotate(ally.aimAngle);
 
-        // Мощные руки с когтями
+        // Мощные руки с когтями + тяжёлый багрово-золотой ствол «ГРЕХ»
         const claw = Math.sin(s.elapsedSec * 16) * 3;
         ctx.fillStyle = '#18181b';
         ctx.fillRect(4, -14, 18 + claw, 6);
@@ -3049,6 +3191,11 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(21 + claw, -13, 6, 4);
         ctx.fillRect(21 - claw, 9, 6, 4);
+        // Ствол в руках БайБака
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(5, -2.5, 22, 5);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(19, -1.5, 9, 3);
 
         // Тёмно-багровый корпус
         ctx.fillStyle = '#7f1d1d';
