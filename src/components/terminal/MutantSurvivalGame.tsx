@@ -424,13 +424,26 @@ interface Turret {
 interface Corpse {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   rot: number;
   vrot: number;
   color: string;
+  skin: string;
   r: number;
   life: number;
+  maxLife: number;
+  landed: boolean;
+}
+
+interface Explosion {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
 }
 
 interface Projectile {
@@ -671,6 +684,7 @@ interface EngineState {
     attackCd: number;
   } | null;
   corpses: Corpse[];
+  explosions: Explosion[];
   tank: {
     state: 'none' | 'parked' | 'driving';
     x: number;
@@ -682,6 +696,7 @@ interface EngineState {
     cannonCd: number;
     mgCd: number;
     recoil: number;
+    muzzleFlash: number;
     trackTimer: number;
     ramCd: number;
   };
@@ -842,6 +857,7 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
     gooseCd: 22,
     goose: null,
     corpses: [],
+    explosions: [],
     tank: {
       state: 'none',
       x: WORLD_W / 2,
@@ -853,6 +869,7 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
       cannonCd: 0,
       mgCd: 0,
       recoil: 0,
+      muzzleFlash: 0,
       trackTimer: 0,
       ramCd: 0,
     },
@@ -1602,7 +1619,13 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
     };
 
-    const damageEnemy = (e: Enemy, rawDmg: number, isCrit = false, labelColor?: string) => {
+    const damageEnemy = (
+      e: Enemy,
+      rawDmg: number,
+      isCrit = false,
+      labelColor?: string,
+      knockOrigin?: { x: number; y: number; force?: number }
+    ) => {
       if (e.hp <= 0) return;
       const s = engineRef.current;
       e.hp -= rawDmg;
@@ -1742,29 +1765,57 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.orbs.push({ x: e.x + 6, y: e.y + 6, type: 'red', value: 1, r: 8.5 });
         }
 
-        // Разлёт тушек (вращающийся труп улетает на 0.35с)
-        if ((isCrit || rawDmg >= 45 || e.kind === 'elite' || e.kind === 'boss') && s.corpses.length < 32) {
-          const flyAng = Math.atan2(e.y - s.player.y, e.x - s.player.x) + (Math.random() - 0.5) * 0.7;
-          const flySpd = 180 + Math.random() * 140;
+        // Отлетающая тушка поверженного мутанта: взлетает дугой вверх, вращается, падает на пол и плавно исчезает
+        if (s.corpses.length < 85) {
+          const ox = knockOrigin?.x ?? s.player.x;
+          const oy = knockOrigin?.y ?? s.player.y;
+          const force = knockOrigin?.force ?? (isCrit || rawDmg >= 60 ? 1.35 : 1.0);
+          const flyAng = Math.atan2(e.y - oy, e.x - ox) + (Math.random() - 0.5) * 0.65;
+          const flySpd = (130 + Math.random() * 135) * force;
+          const cLife = e.kind === 'boss' || e.kind === 'elite' ? 2.0 : 1.45;
+          const bodyColor =
+            e.kind === 'brute'
+              ? '#1e3a8a'
+              : e.kind === 'spine'
+                ? '#581c87'
+                : e.kind === 'frost'
+                  ? '#0c4a6e'
+                  : e.kind === 'acid'
+                    ? '#3f6212'
+                    : e.kind === 'runner'
+                      ? '#9a3412'
+                      : e.kind === 'elite' || e.kind === 'boss'
+                        ? '#7f1d1d'
+                        : '#166534';
+          const skinColor =
+            e.kind === 'brute'
+              ? '#64748b'
+              : e.kind === 'spine'
+                ? '#c084fc'
+                : e.kind === 'frost'
+                  ? '#bae6fd'
+                  : e.kind === 'acid'
+                    ? '#a3e635'
+                    : e.kind === 'runner'
+                      ? '#fb923c'
+                      : e.kind === 'elite' || e.kind === 'boss'
+                        ? '#dc2626'
+                        : '#4ade80';
           s.corpses.push({
             x: e.x,
             y: e.y,
+            z: 2,
             vx: Math.cos(flyAng) * flySpd,
             vy: Math.sin(flyAng) * flySpd,
+            vz: (115 + Math.random() * 95) * Math.min(1.5, force),
             rot: Math.random() * Math.PI * 2,
-            vrot: (Math.random() - 0.5) * 20,
-            color:
-              e.kind === 'brute'
-                ? '#3b82f6'
-                : e.kind === 'spine'
-                  ? '#c084fc'
-                  : e.kind === 'frost'
-                    ? '#38bdf8'
-                    : e.kind === 'elite' || e.kind === 'boss'
-                      ? '#dc2626'
-                      : '#22c55e',
-            r: Math.min(16, e.r * 0.8),
-            life: 0.35,
+            vrot: (Math.random() - 0.5) * 18,
+            color: bodyColor,
+            skin: skinColor,
+            r: Math.min(18, e.r * 0.9),
+            life: cLife,
+            maxLife: cLife,
+            landed: false,
           });
         }
 
@@ -3199,6 +3250,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           cannonCd: 0,
           mgCd: 0,
           recoil: 0,
+          muzzleFlash: 0,
           trackTimer: 0,
           ramCd: 0,
         };
@@ -3295,6 +3347,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (s.tank.state === 'driving') {
         const t = s.tank;
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 16);
+        if (t.muzzleFlash > 0) t.muzzleFlash = Math.max(0, t.muzzleFlash - dt);
         if (t.ramCd > 0) t.ramCd -= dt;
         if (vLen > 0.01) {
           vx /= Math.max(1, vLen);
@@ -3437,17 +3490,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
         if (t.cannonCd <= 0 && s.enemies.length > 0) {
           t.cannonCd = 0.72;
-          t.recoil = 7;
-          s.shakeTimer = Math.max(s.shakeTimer, 0.1);
-          s.shakeMag = Math.max(s.shakeMag, 3);
-          const muzX = t.x + Math.cos(t.turretAngle) * 32;
-          const muzY = t.y + Math.sin(t.turretAngle) * 32;
+          t.recoil = 10;
+          t.muzzleFlash = 0.16;
+          s.shakeTimer = Math.max(s.shakeTimer, 0.14);
+          s.shakeMag = Math.max(s.shakeMag, 4);
+          const muzX = t.x + Math.cos(t.turretAngle) * 38;
+          const muzY = t.y + Math.sin(t.turretAngle) * 38;
           s.projectiles.push({
             x: muzX,
             y: muzY,
-            vx: Math.cos(t.turretAngle) * 560,
-            vy: Math.sin(t.turretAngle) * 560,
-            r: 8.5,
+            vx: Math.cos(t.turretAngle) * 600,
+            vy: Math.sin(t.turretAngle) * 600,
+            r: 9.5,
             damage: 340 + s.wave * 45,
             pierce: 0,
             ricochetLeft: 0,
@@ -3457,8 +3511,18 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             life: 1.4,
             isTankShell: true,
           });
-          spawnParticles(muzX, muzY, '#fef08a', 8, 160);
-          tapeSynth.playClick(160);
+          s.rings.push({
+            x: muzX,
+            y: muzY,
+            r: 4,
+            maxR: 34,
+            color: '#fef08a',
+            life: 0.18,
+            maxLife: 0.18,
+          });
+          spawnParticles(muzX, muzY, '#fef08a', 12, 220);
+          spawnParticles(muzX, muzY, '#94a3b8', 7, 130);
+          tapeSynth.playClick(140);
         }
 
         if (t.mgCd <= 0 && s.enemies.length > 0) {
@@ -4147,26 +4211,61 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.r + e.r) {
             proj.hitIds.add(e.id);
 
-            // Фугасный снаряд танка взрывается по площади!
+            // Фугасный снаряд танка взрывается по площади, подбрасывает трупы и откидывает выживших зомби!
             if (proj.isTankShell) {
-              const blastR = 130;
+              const blastR = 145;
+              s.explosions.push({
+                x: proj.x,
+                y: proj.y,
+                r: blastR,
+                life: 0.44,
+                maxLife: 0.44,
+              });
               s.rings.push({
                 x: proj.x,
                 y: proj.y,
-                r: 16,
+                r: 18,
                 maxR: blastR,
                 color: '#f97316',
-                life: 0.35,
-                maxLife: 0.35,
+                life: 0.42,
+                maxLife: 0.42,
               });
-              spawnGoreBurst(proj.x, proj.y, 6);
-              spawnParticles(proj.x, proj.y, '#fef08a', 12, 220);
+              s.rings.push({
+                x: proj.x,
+                y: proj.y,
+                r: 10,
+                maxR: blastR * 0.72,
+                color: '#fef08a',
+                life: 0.28,
+                maxLife: 0.28,
+              });
+              s.shakeTimer = Math.max(s.shakeTimer, 0.24);
+              s.shakeMag = Math.max(s.shakeMag, 6.5);
+              spawnGoreBurst(proj.x, proj.y, 9);
+              spawnParticles(proj.x, proj.y, '#fef08a', 18, 280);
+              spawnParticles(proj.x, proj.y, '#f97316', 16, 230);
+              spawnParticles(proj.x, proj.y, '#475569', 10, 140);
               for (const target of s.enemies) {
-                if (target.hp > 0 && Math.hypot(target.x - proj.x, target.y - proj.y) <= blastR + target.r) {
-                  damageEnemy(target, proj.damage, true, '#f97316');
-                  if (target.hp <= 0) s.extraStats.tankKills += 1;
+                if (target.hp <= 0) continue;
+                const dBlast = Math.hypot(target.x - proj.x, target.y - proj.y);
+                if (dBlast <= blastR + target.r) {
+                  damageEnemy(target, proj.damage, true, '#f97316', {
+                    x: proj.x,
+                    y: proj.y,
+                    force: 1.9,
+                  });
+                  if (target.hp <= 0) {
+                    s.extraStats.tankKills += 1;
+                  } else if (target.kind !== 'boss') {
+                    // Выжившие мутанты со свистом отлетают от взрывной волны!
+                    const blastAng = Math.atan2(target.y - proj.y, target.x - proj.x);
+                    target.slipTimer = 0.42;
+                    target.slipVx = Math.cos(blastAng) * 340;
+                    target.slipVy = Math.sin(blastAng) * 340;
+                  }
                 }
               }
+              tapeSynth.playCriticalAlarm();
               s.projectiles.splice(i, 1);
               removed = true;
               break;
@@ -4750,13 +4849,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.splatters[i].life -= dt;
         if (s.splatters[i].life <= 0) s.splatters.splice(i, 1);
       }
+      for (let i = s.explosions.length - 1; i >= 0; i -= 1) {
+        s.explosions[i].life -= dt;
+        if (s.explosions[i].life <= 0) s.explosions.splice(i, 1);
+      }
       for (let i = s.corpses.length - 1; i >= 0; i -= 1) {
         const cp = s.corpses[i];
-        cp.x += cp.vx * dt;
-        cp.y += cp.vy * dt;
-        cp.vx *= 0.94;
-        cp.vy *= 0.94;
-        cp.rot += cp.vrot * dt;
+        cp.x = Math.max(16, Math.min(WORLD_W - 16, cp.x + cp.vx * dt));
+        cp.y = Math.max(16, Math.min(WORLD_H - 16, cp.y + cp.vy * dt));
+        if (!cp.landed) {
+          cp.z += cp.vz * dt;
+          cp.vz -= 740 * dt;
+          cp.rot += cp.vrot * dt;
+          if (cp.z <= 0) {
+            cp.z = 0;
+            cp.landed = true;
+            cp.vx *= 0.35;
+            cp.vy *= 0.35;
+            cp.vrot *= 0.25;
+            if (s.splatters.length < 150) {
+              s.splatters.push({
+                x: cp.x,
+                y: cp.y,
+                r: cp.r * 0.9,
+                color: 'rgba(153, 27, 27, 0.35)',
+                life: 4.5,
+              });
+            }
+          }
+        } else {
+          cp.vx *= 0.85;
+          cp.vy *= 0.85;
+          cp.rot += cp.vrot * dt;
+          cp.vrot *= 0.86;
+        }
         cp.life -= dt;
         if (cp.life <= 0) s.corpses.splice(i, 1);
       }
@@ -5593,10 +5719,59 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       // Projectiles
       for (const proj of s.projectiles) {
-        ctx.fillStyle = proj.color;
+        if (proj.isTankShell) {
+          const ang = Math.atan2(proj.vy, proj.vx);
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(ang);
+          // Огненный хвост танкового снаряда
+          const tailGrad = ctx.createLinearGradient(-34, 0, 10, 0);
+          tailGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+          tailGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.85)');
+          tailGrad.addColorStop(1, '#fef08a');
+          ctx.fillStyle = tailGrad;
+          ctx.beginPath();
+          ctx.moveTo(-34, -4);
+          ctx.lineTo(8, -5.5);
+          ctx.lineTo(14, 0);
+          ctx.lineTo(8, 5.5);
+          ctx.lineTo(-34, 4);
+          ctx.closePath();
+          ctx.fill();
+          // Горящее ядро снаряда
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(6, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.restore();
+        } else {
+          ctx.fillStyle = proj.color;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, proj.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Огненные взрывы 120-мм снарядов танка
+      for (const exp of s.explosions) {
+        const prog = 1 - exp.life / exp.maxLife;
+        const curR = exp.r * (0.28 + prog * 0.72);
+        const alpha = Math.max(0, exp.life / exp.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const grad = ctx.createRadialGradient(exp.x, exp.y, curR * 0.1, exp.x, exp.y, curR);
+        grad.addColorStop(0, 'rgba(254, 249, 195, 0.96)');
+        grad.addColorStop(0.35, 'rgba(249, 115, 22, 0.85)');
+        grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.45)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(proj.x, proj.y, proj.r, 0, Math.PI * 2);
+        ctx.arc(exp.x, exp.y, curR, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
 
       // Drones, Ball Lightnings, Saw Blades
@@ -5730,6 +5905,28 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.fillRect(10 - tRecoil, -3.5, 28, 7);
         ctx.fillStyle = showWreck ? '#f97316' : '#10b981';
         ctx.fillRect(34 - tRecoil, -4.5, 6, 9);
+        // Явный конус дульного пламени и вспышки при выстреле 120-мм пушки!
+        if (s.tank.muzzleFlash > 0 && !showWreck) {
+          const mfAlpha = Math.min(1, s.tank.muzzleFlash / 0.12);
+          ctx.save();
+          ctx.globalAlpha = mfAlpha;
+          ctx.fillStyle = '#fef08a';
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          ctx.moveTo(40 - tRecoil, 0);
+          ctx.lineTo(74 - tRecoil, -15);
+          ctx.lineTo(66 - tRecoil, 0);
+          ctx.lineTo(74 - tRecoil, 15);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(44 - tRecoil, 0, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.restore();
+        }
         // Спаренный пулемёт
         ctx.fillStyle = '#475569';
         ctx.fillRect(10, 5, 16, 2.5);
@@ -5899,19 +6096,36 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
       } // end if (s.tank.state !== 'driving')
 
-      // Вращающиеся улетающие тушки поверженных мутантов
+      // Отлетающие, падающие на пол и постепенно исчезающие тушки поверженных мутантов
       for (const cp of s.corpses) {
+        const fade = cp.life < 0.45 ? Math.max(0, cp.life / 0.45) : 1;
+        const heightScale = 1 + Math.min(0.45, cp.z * 0.008);
         ctx.save();
-        ctx.globalAlpha = Math.max(0.2, cp.life / 0.38);
-        ctx.translate(cp.x, cp.y);
+        // Тень на земле (показывает высоту полёта!)
+        ctx.globalAlpha = 0.35 * fade;
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.ellipse(cp.x, cp.y + 4, cp.r * 0.9, cp.r * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Само тело мутанта со смещением вверх по z
+        ctx.globalAlpha = fade;
+        ctx.translate(cp.x, cp.y - cp.z);
         ctx.rotate(cp.rot);
+        ctx.scale(heightScale, heightScale);
+        // Руки в стороны
+        ctx.fillStyle = cp.skin;
+        ctx.fillRect(-cp.r * 0.3, -cp.r * 0.95, cp.r * 0.65, cp.r * 0.3);
+        ctx.fillRect(-cp.r * 0.3, cp.r * 0.65, cp.r * 0.65, cp.r * 0.3);
+        // Торс
         ctx.fillStyle = cp.color;
         ctx.beginPath();
-        ctx.ellipse(0, 0, cp.r * 0.85, cp.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, cp.r * 0.72, cp.r * 0.9, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#991b1b';
+        // Голова
+        ctx.fillStyle = cp.skin;
         ctx.beginPath();
-        ctx.arc(cp.r * 0.45, 0, cp.r * 0.38, 0, Math.PI * 2);
+        ctx.arc(cp.r * 0.48, 0, cp.r * 0.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
