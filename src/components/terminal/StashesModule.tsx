@@ -233,7 +233,7 @@ export function StashesModule({
                 setGlobalKey(e.target.value);
                 if (globalStatus) setGlobalStatus(null);
               }}
-              placeholder="Введите найденный ключ схрона (например, CACHE-01)..."
+              placeholder="Введите найденный цифровой ключ схрона (например, 345123461)..."
               className="font-mono-tech w-full rounded border border-slate-700 bg-[#05080b] py-2.5 pr-3 pl-9 text-xs text-amber-200 placeholder:text-slate-600 focus:border-amber-400 focus:outline-none"
             />
           </div>
