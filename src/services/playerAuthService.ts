@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../config/supabaseConfig';
+import { getSupabaseClient, isSupabaseConfigured, SUPABASE_CONFIG } from '../config/supabaseConfig';
 import { fetchPublicIp, getDeviceFingerprintId } from '../utils/deviceMeta';
 import {
   checkClientRateLimit,
@@ -56,6 +56,8 @@ export interface PlayerProfile {
   hackerAttempts: number;
   lastHackerAt: string | null;
   playerNotes: string;
+  steamId: string | null;
+  steamAvatar: string | null;
 }
 
 export interface RadioFeedItem {
@@ -298,6 +300,8 @@ function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
     hackerAttempts: Number(row.hacker_attempts ?? 0),
     lastHackerAt: row.last_hacker_at ? String(row.last_hacker_at) : null,
     playerNotes: row.player_notes ? String(row.player_notes) : '',
+    steamId: row.steam_id ? String(row.steam_id) : null,
+    steamAvatar: row.steam_avatar ? String(row.steam_avatar) : null,
   };
 }
 
@@ -375,6 +379,8 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
           hackerAttempts: Number(p.hackerAttempts ?? 0),
           lastHackerAt: p.lastHackerAt ?? null,
           playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
+          steamId: p.steamId ?? null,
+          steamAvatar: p.steamAvatar ?? null,
         }));
       }
     }
@@ -408,6 +414,8 @@ function loadLocalPlayers(): LocalStoredPlayer[] {
       hackerAttempts: 0,
       lastHackerAt: null,
       playerNotes: '',
+      steamId: null,
+      steamAvatar: null,
     },
   ];
   saveLocalPlayers(initial);
@@ -499,6 +507,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     hackerAttempts: Number(p.hackerAttempts ?? 0),
     lastHackerAt: p.lastHackerAt ?? null,
     playerNotes: typeof p.playerNotes === 'string' ? p.playerNotes : '',
+    steamId: p.steamId ?? null,
+    steamAvatar: p.steamAvatar ?? null,
   };
 }
 
@@ -506,6 +516,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
 // CLIENT ENVIRONMENT + BAN CHECKS
 // =====================================================================
 
+const V9_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, steam_id, steam_avatar, created_at, last_login_at';
 const V5_PROFILE_SELECT =
   'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, created_at, last_login_at';
 const V3_PROFILE_SELECT =
@@ -518,6 +530,15 @@ const BASIC_PROFILE_SELECT =
 async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
+
+  const v9Res = await sb
+    .from('profiles')
+    .select(V9_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+  if (!v9Res.error && v9Res.data) {
+    return mapDbRowToProfile(v9Res.data as unknown as Record<string, unknown>);
+  }
 
   const v5Res = await sb
     .from('profiles')
@@ -771,6 +792,8 @@ export async function registerPlayer(
       hackerAttempts: 0,
       lastHackerAt: null,
       playerNotes: '',
+      steamId: null,
+      steamAvatar: null,
     };
 
     await touchClientMeta(profile.id, ip, deviceId);
@@ -815,6 +838,8 @@ export async function registerPlayer(
     hackerAttempts: 0,
     lastHackerAt: null,
     playerNotes: '',
+    steamId: null,
+    steamAvatar: null,
   };
   saveLocalPlayers([created, ...players]);
   try {
@@ -1032,6 +1057,19 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
+    const v9 = await sb
+      .from('profiles')
+      .select(V9_PROFILE_SELECT)
+      .order('last_login_at', { ascending: false });
+
+    if (!v9.error && v9.data) {
+      return {
+        players: v9.data.map((r) =>
+          mapDbRowToProfile(r as unknown as Record<string, unknown>)
+        ),
+      };
+    }
+
     const v3 = await sb
       .from('profiles')
       .select(V3_PROFILE_SELECT)
@@ -2856,4 +2894,113 @@ export async function fetchMutantLeaderboard(): Promise<{
     entries: loadLocalMutantScores().sort((a, b) => b.bestScore - a.bestScore),
   };
 }
+
+// =====================================================================
+// STEAM OPENID 2.0 AUTHENTICATION
+// =====================================================================
+
+export function getSteamAuthEndpointUrl(): string {
+  const base = SUPABASE_CONFIG.url.replace(/\/+$/, '');
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  return `${base}/functions/v1/steam-auth?action=login&redirect_to=${encodeURIComponent(
+    redirectTo
+  )}`;
+}
+
+export async function startSteamLogin(): Promise<{ error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { error: 'Вход через Steam доступен только при подключённом Supabase.' };
+  }
+
+  const accessBan = await checkCurrentClientBan();
+  if (accessBan.banned) {
+    return {
+      error: accessBan.reason ?? 'Вход с этого устройства или IP заблокирован.',
+    };
+  }
+
+  window.location.href = getSteamAuthEndpointUrl();
+  return {};
+}
+
+export async function consumeSteamAuthCallbackFromUrl(): Promise<{
+  handled: boolean;
+  error?: string;
+}> {
+  if (typeof window === 'undefined') return { handled: false };
+  const rawHash = window.location.hash;
+  if (!rawHash || (!rawHash.includes('steam_token=') && !rawHash.includes('steam_error='))) {
+    return { handled: false };
+  }
+
+  const params = new URLSearchParams(rawHash.replace(/^#/, ''));
+  const steamToken = params.get('steam_token');
+  const steamId = params.get('steam_id');
+  const steamError = params.get('steam_error');
+
+  // Сразу убираем одноразовый токен/ошибку из адресной строки
+  try {
+    window.history.replaceState(
+      null,
+      document.title,
+      `${window.location.pathname}${window.location.search}`
+    );
+  } catch {
+    // ignore
+  }
+
+  if (steamError) {
+    return { handled: true, error: steamError };
+  }
+
+  if (!steamToken) {
+    return { handled: false };
+  }
+
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { handled: true, error: 'Supabase не настроен для завершения входа через Steam.' };
+  }
+
+  try {
+    const { data, error } = await sb.auth.verifyOtp({
+      token_hash: steamToken,
+      type: 'magiclink',
+    });
+
+    if (error || !data.user) {
+      return {
+        handled: true,
+        error:
+          error?.message ??
+          'Не удалось подтвердить сессию Steam. Попробуйте войти ещё раз.',
+      };
+    }
+
+    const deviceId = getDeviceFingerprintId();
+    const ip = await fetchPublicIp();
+    await touchClientMeta(data.user.id, ip, deviceId);
+
+    const prof = await fetchProfileRowSafe(data.user.id);
+    if (prof) {
+      await logPasswordEvent({
+        userId: prof.id,
+        username: prof.username,
+        eventType: 'login',
+        targetKey: 'STEAM_AUTH',
+        enteredPassword: `SteamID: ${steamId ?? prof.steamId ?? '—'} | IP: ${ip ?? 'скрыт'} | ${deviceId}`,
+        success: true,
+      });
+    }
+
+    return { handled: true };
+  } catch (err) {
+    return {
+      handled: true,
+      error: err instanceof Error ? err.message : 'Ошибка подтверждения входа через Steam.',
+    };
+  }
+}
+
 

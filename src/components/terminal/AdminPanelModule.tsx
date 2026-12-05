@@ -245,10 +245,12 @@ export function AdminPanelModule() {
     return players.filter(
       (p) =>
         p.username.toLowerCase().includes(q) ||
+        (p.steamId ?? '').toLowerCase().includes(q) ||
         (p.lastIp ?? '').toLowerCase().includes(q) ||
         (p.lastDeviceId ?? '').toLowerCase().includes(q) ||
         p.tags.some((t) => t.toLowerCase().includes(q)) ||
-        (q.includes('взлом') && p.hackerFlag)
+        (q.includes('взлом') && p.hackerFlag) ||
+        (q.includes('steam') && Boolean(p.steamId))
     );
   }, [players, search]);
 
@@ -1114,7 +1116,9 @@ export function AdminPanelModule() {
                       <span>Схронов: {sum.stashes}/20</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap justify-between gap-2 font-mono-tech text-[10px] text-slate-500">
-                      <span>IP: {p.lastIp ?? '—'}</span>
+                      <span>
+                        {p.steamId ? `Steam: ${p.steamId}` : `IP: ${p.lastIp ?? '—'}`}
+                      </span>
                       <span>{formatDateTime(p.lastLoginAt)}</span>
                     </div>
                   </button>
@@ -1137,13 +1141,35 @@ export function AdminPanelModule() {
                       ПРОФИЛЬ //{' '}
                       {activePlayer.role === 'admin' ? 'АДМИНИСТРАТОР' : 'ПОЛЬЗОВАТЕЛЬ'}
                     </div>
-                    <h3 className="font-display mt-1 text-2xl font-bold text-white">
-                      {activePlayer.username}
+                    <h3 className="font-display mt-1 flex items-center gap-2.5 text-2xl font-bold text-white">
+                      {activePlayer.steamAvatar && (
+                        <img
+                          src={activePlayer.steamAvatar}
+                          alt=""
+                          className="h-8 w-8 rounded border border-[#66c0f4]/50 object-cover"
+                        />
+                      )}
+                      <span>{activePlayer.username}</span>
                     </h3>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono-tech text-[11px] text-slate-400">
                       <span>Рег: {formatDateTime(activePlayer.createdAt)}</span>
                       <span>Вход: {formatDateTime(activePlayer.lastLoginAt)}</span>
                     </div>
+                    {activePlayer.steamId && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-tech text-[11px]">
+                        <span className="rounded border border-[#66c0f4]/40 bg-[#1b2838]/70 px-2 py-0.5 text-[#66c0f4]">
+                          SteamID64: {activePlayer.steamId}
+                        </span>
+                        <a
+                          href={`https://steamcommunity.com/profiles/${activePlayer.steamId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] text-cyan-300 underline hover:text-cyan-200"
+                        >
+                          Открыть профиль Steam ↗
+                        </a>
+                      </div>
+                    )}
                     <div className="mt-1.5 flex flex-wrap gap-3 font-mono-tech text-[11px]">
                       <span className="inline-flex items-center gap-1 text-slate-300">
                         <Globe className="h-3 w-3 text-emerald-400" />
@@ -2685,6 +2711,7 @@ export function AdminPanelModule() {
                     `stag-players-${new Date().toISOString().slice(0, 10)}.csv`,
                     [
                       'Ник',
+                      'SteamID64',
                       'Роль',
                       'Бан',
                       'Выговоры',
@@ -2698,6 +2725,7 @@ export function AdminPanelModule() {
                       const s = countUnlockedSummary(p.unlockedState);
                       return [
                         p.username,
+                        p.steamId ?? '',
                         p.role,
                         p.isBanned ? 'ДА' : 'НЕТ',
                         String(p.warnings.length),
