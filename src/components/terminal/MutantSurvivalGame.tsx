@@ -351,6 +351,22 @@ interface Enemy {
   phaseMark?: number;
   barkText?: string;
   barkTimer?: number;
+  slipTimer?: number;
+  slipVx?: number;
+  slipVy?: number;
+  smokeTimer?: number;
+}
+
+interface Corpse {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  color: string;
+  r: number;
+  life: number;
 }
 
 interface Projectile {
@@ -377,7 +393,17 @@ interface Projectile {
 interface Orb {
   x: number;
   y: number;
-  type: 'xp' | 'red' | 'medkit' | 'nuke';
+  type:
+    | 'xp'
+    | 'red'
+    | 'medkit'
+    | 'nuke'
+    | 'disco'
+    | 'megaphone'
+    | 'energy'
+    | 'banana'
+    | 'magnet'
+    | 'pizza';
   value: number;
   r: number;
 }
@@ -518,6 +544,43 @@ interface EngineState {
     fleeingMini: { x: number; y: number; aimAngle: number; life: number } | null;
   } | null;
   barkCd: number;
+  comboCount: number;
+  comboTimer: number;
+  discoTimer: number;
+  energyTimer: number;
+  megaMagnetTimer: number;
+  playerHurtBarkCd: number;
+  courierSpawned: boolean;
+  courier: {
+    active: boolean;
+    x: number;
+    y: number;
+    targetX: number;
+    targetY: number;
+    exitX: number;
+    exitY: number;
+    dropped: boolean;
+    aimAngle: number;
+  } | null;
+  fridgeUsed: boolean;
+  fallingFridge: {
+    active: boolean;
+    timer: number;
+    targetX: number;
+    targetY: number;
+    impacted: boolean;
+  } | null;
+  smokeBreakCd: number;
+  gooseCd: number;
+  goose: {
+    active: boolean;
+    x: number;
+    y: number;
+    aimAngle: number;
+    life: number;
+    attackCd: number;
+  } | null;
+  corpses: Corpse[];
   tank: {
     state: 'none' | 'parked' | 'driving';
     x: number;
@@ -648,6 +711,20 @@ function createInitialEngine(): EngineState {
     pillScene: null,
     emptySearch: null,
     barkCd: 1.8,
+    comboCount: 0,
+    comboTimer: 0,
+    discoTimer: 0,
+    energyTimer: 0,
+    megaMagnetTimer: 0,
+    playerHurtBarkCd: 0,
+    courierSpawned: false,
+    courier: null,
+    fridgeUsed: false,
+    fallingFridge: null,
+    smokeBreakCd: 28,
+    gooseCd: 22,
+    goose: null,
+    corpses: [],
     tank: {
       state: 'none',
       x: WORLD_W / 2,
@@ -1223,6 +1300,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
       if (e.hp <= 0) {
         s.kills += 1;
+        s.comboCount += 1;
+        s.comboTimer = 2.4;
         const pts =
           e.kind === 'boss'
             ? e.bossVariant === 'baibak'
@@ -1307,6 +1386,50 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.shakeMag = 6;
         } else if (e.kind === 'elite') {
           s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
+        }
+
+        // Разлёт тушек (вращающийся труп улетает на 0.35с)
+        if ((isCrit || rawDmg >= 45 || e.kind === 'elite' || e.kind === 'boss') && s.corpses.length < 32) {
+          const flyAng = Math.atan2(e.y - s.player.y, e.x - s.player.x) + (Math.random() - 0.5) * 0.7;
+          const flySpd = 180 + Math.random() * 140;
+          s.corpses.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(flyAng) * flySpd,
+            vy: Math.sin(flyAng) * flySpd,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 20,
+            color:
+              e.kind === 'brute'
+                ? '#3b82f6'
+                : e.kind === 'spine'
+                  ? '#c084fc'
+                  : e.kind === 'frost'
+                    ? '#38bdf8'
+                    : e.kind === 'elite' || e.kind === 'boss'
+                      ? '#dc2626'
+                      : '#22c55e',
+            r: Math.min(16, e.r * 0.8),
+            life: 0.35,
+          });
+        }
+
+        // Мемные предметы и приколюхи на карту (Диско-шар, Мегафон, Энергетик, Банан, Магнит)
+        const funItemsCount = s.orbs.filter((o) =>
+          ['disco', 'megaphone', 'energy', 'banana', 'magnet'].includes(o.type)
+        ).length;
+        if (funItemsCount < 4 && Math.random() < (e.kind === 'elite' || e.kind === 'boss' ? 0.14 : 0.022)) {
+          const funPool: Orb['type'][] = ['disco', 'megaphone', 'energy', 'banana', 'magnet'];
+          const pickedFun = funPool[Math.floor(Math.random() * funPool.length)];
+          if (!s.orbs.some((o) => o.type === pickedFun)) {
+            s.orbs.push({
+              x: e.x + (Math.random() - 0.5) * 18,
+              y: e.y + (Math.random() - 0.5) * 18,
+              type: pickedFun,
+              value: 1,
+              r: 10.5,
+            });
+          }
         }
 
         // Выпадение хилок (аптечек S.T.A.G.) с врагов
@@ -1557,6 +1680,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 18);
       if (p.frostTimer > 0) p.frostTimer = Math.max(0, p.frostTimer - dt);
       if (s.shakeTimer > 0) s.shakeTimer -= dt;
+      if (s.playerHurtBarkCd > 0) s.playerHurtBarkCd -= dt;
+      if (s.discoTimer > 0) s.discoTimer = Math.max(0, s.discoTimer - dt);
+      if (s.energyTimer > 0) s.energyTimer = Math.max(0, s.energyTimer - dt);
+      if (s.megaMagnetTimer > 0) s.megaMagnetTimer = Math.max(0, s.megaMagnetTimer - dt);
+      if (s.comboTimer > 0) {
+        s.comboTimer -= dt;
+        if (s.comboTimer <= 0) s.comboCount = 0;
+      }
       if (s.banner) {
         s.banner.life -= dt;
         if (s.banner.life <= 0) s.banner = null;
@@ -2241,6 +2372,271 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
+      // 📞 Звонок в штаб при низком HP (<= 24%, 1 раз за забег) -> с неба падает холодильник «Саратов» на толпу!
+      if (
+        !s.fridgeUsed &&
+        p.hp > 0 &&
+        p.hp <= p.maxHp * 0.24 &&
+        s.tank.state !== 'driving' &&
+        !s.emptySearch?.active &&
+        s.enemies.length > 0
+      ) {
+        s.fridgeUsed = true;
+        let target = s.enemies[0];
+        let bestCluster = -1;
+        for (const cand of s.enemies) {
+          if (Math.hypot(cand.x - p.x, cand.y - p.y) > 360) continue;
+          let cnt = 0;
+          for (const other of s.enemies) {
+            if (Math.hypot(other.x - cand.x, other.y - cand.y) <= 130) cnt += 1;
+          }
+          if (cnt > bestCluster) {
+            bestCluster = cnt;
+            target = cand;
+          }
+        }
+        s.fallingFridge = {
+          active: true,
+          timer: 0,
+          targetX: target.x,
+          targetY: target.y,
+          impacted: false,
+        };
+        s.banner = {
+          title: '📞 ШТАБ, ТУТ ПИЗДЕЦ! — «ДЕРЖИСЬ, СБРАСЫВАЕМ ГРУЗ!»',
+          subtitle: 'С неба на орду летит армейский холодильник «Саратов»...',
+          tone: 'warning',
+          life: 3.2,
+        };
+        s.texts.push({
+          x: p.x,
+          y: p.y - 36,
+          vy: -16,
+          text: '📞 ШТАБ, ТУТ ПИЗДЕЦ!',
+          color: '#facc15',
+          life: 1.6,
+        });
+        tapeSynth.playAlertBeep();
+      }
+
+      if (s.fallingFridge && s.fallingFridge.active) {
+        const ff = s.fallingFridge;
+        ff.timer += dt;
+        if (ff.timer >= 0.9 && !ff.impacted) {
+          ff.impacted = true;
+          const fridgeR = 165;
+          s.shakeTimer = 0.45;
+          s.shakeMag = 8;
+          s.rings.push({
+            x: ff.targetX,
+            y: ff.targetY,
+            r: 18,
+            maxR: fridgeR,
+            color: '#e2e8f0',
+            life: 0.45,
+            maxLife: 0.45,
+          });
+          spawnParticles(ff.targetX, ff.targetY, '#bae6fd', 22, 210);
+          s.texts.push({
+            x: ff.targetX,
+            y: ff.targetY - 28,
+            vy: -18,
+            text: '🧊 *ХРЯСЬ!* ХОЛОДИЛЬНИК!',
+            color: '#e0f2fe',
+            life: 1.8,
+          });
+          for (const e of s.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - ff.targetX, e.y - ff.targetY) <= fridgeR + e.r) {
+              damageEnemy(e, e.kind === 'boss' ? 320 : 850, true, '#38bdf8');
+              spawnGoreBurst(e.x, e.y, 4);
+            }
+          }
+          tapeSynth.playCriticalAlarm();
+        }
+        if (ff.timer >= 2.2) {
+          s.fallingFridge = null;
+        }
+      }
+
+      // 🛵 Доставка еды в Блок «Альфа» на 7-й волне
+      if (
+        s.wave === 7 &&
+        !s.courierSpawned &&
+        WAVE_DURATION_SEC - s.waveTimer >= 4.2 &&
+        !s.emptySearch?.active
+      ) {
+        s.courierSpawned = true;
+        const fromLeft = Math.random() < 0.5;
+        const cx = Math.max(40, p.x - (fromLeft ? 430 : -430));
+        const cy = Math.max(60, Math.min(WORLD_H - 60, p.y + (Math.random() - 0.5) * 140));
+        const exitX = Math.max(30, Math.min(WORLD_W - 30, p.x + (fromLeft ? 480 : -480)));
+        s.courier = {
+          active: true,
+          x: cx,
+          y: cy,
+          targetX: p.x,
+          targetY: p.y,
+          exitX,
+          exitY: cy,
+          dropped: false,
+          aimAngle: Math.atan2(p.y - cy, p.x - cx),
+        };
+        s.banner = {
+          title: '🛵 ДОСТАВКА ЕДЫ В БЛОК «АЛЬФА»!',
+          subtitle: 'Курьер: «ДОСТАВКА! ПОСТОРОНИСЬ, БЛЯ!»',
+          tone: 'baibak',
+          life: 4.0,
+        };
+        tapeSynth.playTabSwitch();
+      }
+
+      if (s.courier && s.courier.active) {
+        const cr = s.courier;
+        if (!cr.dropped) {
+          cr.targetX = p.x;
+          cr.targetY = p.y;
+        }
+        const tx = cr.dropped ? cr.exitX : cr.targetX;
+        const ty = cr.dropped ? cr.exitY : cr.targetY;
+        const dx = tx - cr.x;
+        const dy = ty - cr.y;
+        const d = Math.hypot(dx, dy) || 1;
+        cr.aimAngle = Math.atan2(dy, dx);
+        cr.x += (dx / d) * 370 * dt;
+        cr.y += (dy / d) * 370 * dt;
+
+        // Сбивает мутантов на пути!
+        for (const e of s.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - cr.x, e.y - cr.y) <= e.r + 22) {
+            damageEnemy(e, 140, true, '#facc15');
+            const ka = Math.atan2(e.y - cr.y, e.x - cr.x);
+            e.x += Math.cos(ka) * 42;
+            e.y += Math.sin(ka) * 42;
+          }
+        }
+
+        if (!cr.dropped && d <= 44) {
+          cr.dropped = true;
+          s.orbs.push({ x: p.x + 22, y: p.y + 12, type: 'pizza', value: 1, r: 11 });
+          s.texts.push({
+            x: cr.x,
+            y: cr.y - 28,
+            vy: -18,
+            text: 'ПЯТЬ ЗВЁЗД ПОСТАВЬ, БРАТ! 🍕',
+            color: '#facc15',
+            life: 2.2,
+          });
+          tapeSynth.playClick(980);
+        } else if (cr.dropped && d <= 26) {
+          s.courier = null;
+        }
+      }
+
+      // 🚬 Перекур у мутантов (случайно на волнах >= 4)
+      if (s.wave >= 4 && !s.emptySearch?.active && s.discoTimer <= 0) {
+        s.smokeBreakCd -= dt;
+        if (s.smokeBreakCd <= 0 && s.enemies.length >= 14) {
+          s.smokeBreakCd = 32;
+          let count = 0;
+          const smokeLines = ['Заебался бегать...', 'Огоньку не будет?', 'Перекур, пацаны!'];
+          for (const e of s.enemies) {
+            if (e.kind === 'boss') continue;
+            if (Math.random() < 0.58) {
+              e.smokeTimer = 3.2;
+              if (count < 4) {
+                e.barkText = smokeLines[count % smokeLines.length];
+                e.barkTimer = 2.6;
+              }
+              count += 1;
+            } else if (count === 0) {
+              e.barkText = 'КАКОЙ ПЕРЕРЫВ, РАБОТАЕМ!';
+              e.barkTimer = 2.4;
+            }
+          }
+          s.banner = {
+            title: '🚬 ПЕРЕРЫВ НА ПЕРЕКУР?!',
+            subtitle: 'Мутанты: «Пацаны, 3 секунды перекур!» — но самые отбитые всё равно бегут.',
+            tone: 'warning',
+            life: 3.4,
+          };
+        }
+      }
+
+      // 🦢 Боевой гусь S.T.A.G. с ножом в клюве
+      if (s.wave >= 3 && !s.goose && !s.baibakAlly.active && !s.emptySearch?.active) {
+        s.gooseCd -= dt;
+        if (s.gooseCd <= 0 && s.enemies.length >= 10) {
+          s.gooseCd = 28;
+          s.goose = {
+            active: true,
+            x: Math.max(40, Math.min(WORLD_W - 40, p.x + (Math.random() < 0.5 ? -140 : 140))),
+            y: Math.max(40, Math.min(WORLD_H - 40, p.y)),
+            aimAngle: 0,
+            life: 12.0,
+            attackCd: 0.1,
+          };
+          s.banner = {
+            title: '🦢 БОЕВОЙ ГУСЬ S.T.A.G. ВЫШЕЛ НА ОХОТУ!',
+            subtitle: 'Гусь с ножом в клюве: «ШШШШ, СУКИ!!»',
+            tone: 'baibak',
+            life: 3.8,
+          };
+          s.texts.push({
+            x: s.goose.x,
+            y: s.goose.y - 24,
+            vy: -16,
+            text: 'ШШШШ, СУКИ! 🔪',
+            color: '#f8fafc',
+            life: 1.8,
+          });
+          tapeSynth.playTabSwitch();
+        }
+      }
+
+      if (s.goose && s.goose.active) {
+        const g = s.goose;
+        g.life -= dt;
+        g.attackCd -= dt;
+        let gTarget: Enemy | null = null;
+        let gBest = Infinity;
+        for (const e of s.enemies) {
+          if (e.hp <= 0) continue;
+          const d = Math.hypot(e.x - g.x, e.y - g.y);
+          if (d < gBest) {
+            gBest = d;
+            gTarget = e;
+          }
+        }
+        if (gTarget) {
+          const dx = gTarget.x - g.x;
+          const dy = gTarget.y - g.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          g.aimAngle = Math.atan2(dy, dx);
+          g.x = Math.max(24, Math.min(WORLD_W - 24, g.x + (dx / dist) * 340 * dt));
+          g.y = Math.max(24, Math.min(WORLD_H - 24, g.y + (dy / dist) * 340 * dt));
+          if (g.attackCd <= 0 && dist <= 38 + gTarget.r) {
+            g.attackCd = 0.24;
+            damageEnemy(gTarget, 115 + s.wave * 24, true, '#f8fafc');
+            spawnGoreBurst(gTarget.x, gTarget.y, 3);
+            if (!gTarget.barkTimer && Math.random() < 0.45) {
+              gTarget.barkText = Math.random() < 0.5 ? 'УБЕРИТЕ ЭТУ ТВАРЬ!!' : 'ОН С НОЖОМ, БЛЯ!!';
+              gTarget.barkTimer = 1.6;
+            }
+          }
+        }
+        if (g.life <= 0) {
+          s.texts.push({
+            x: g.x,
+            y: g.y - 22,
+            vy: -16,
+            text: 'ГА-ГА! (УШЁЛ)',
+            color: '#e2e8f0',
+            life: 1.3,
+          });
+          s.goose = null;
+        }
+      }
+
       // Сброс прочного Танка S.T.A.G. на 10-й и 18-й волне
       if (
         (s.wave === 10 || s.wave === 18) &&
@@ -2394,7 +2790,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       } else if (vLen > 0.01) {
         vx /= Math.max(1, vLen);
         vy /= Math.max(1, vLen);
-        const effSpeed = p.speed * (p.frostTimer > 0 ? 0.72 : 1);
+        const energyBoost = s.energyTimer > 0 ? 1.7 : 1;
+        const effSpeed = p.speed * (p.frostTimer > 0 ? 0.72 : 1) * energyBoost;
         p.x = Math.max(p.r + 12, Math.min(WORLD_W - p.r - 12, p.x + vx * effSpeed * dt));
         p.y = Math.max(p.r + 12, Math.min(WORLD_H - p.r - 12, p.y + vy * effSpeed * dt));
       }
@@ -2436,13 +2833,22 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           p.weaponId = drop.weaponId;
           s.weaponDrops.splice(i, 1);
           tapeSynth.playTabSwitch();
+          const gunQuotes: Record<WeaponId, string> = {
+            pm: 'Классика, бля!',
+            bizon: 'Пошла жара из Бизона!',
+            ak74: 'Вот это серьёзный аргумент!',
+            m4a1: 'Тактика подъехала!',
+            saiga: 'Здрасьте, дробь приехала!',
+            vss: 'Тихо, бля, работаю!',
+            pkm: 'Ща будет пулемётное мясо!',
+          };
           s.texts.push({
             x: p.x,
             y: p.y - 28,
             vy: -24,
-            text: `ОРУЖИЕ: ${WEAPONS[drop.weaponId].name}!`,
+            text: `${WEAPONS[drop.weaponId].name}: ${gunQuotes[drop.weaponId]}`,
             color: WEAPONS[drop.weaponId].color,
-            life: 1.6,
+            life: 1.8,
           });
           syncHud();
         }
@@ -2526,7 +2932,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         const weap = WEAPONS[p.weaponId];
         s.fireCd -= dt;
         if (s.fireCd <= 0 && s.enemies.length > 0) {
-          s.fireCd = weap.cooldown / p.fireRateMult;
+          const energyRoF = s.energyTimer > 0 ? 1.8 : 1;
+          s.fireCd = weap.cooldown / (p.fireRateMult * energyRoF);
           p.muzzleFlash = 0.055;
           p.recoil = 3.5;
 
@@ -3050,13 +3457,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         if (ally.life <= 0) {
           ally.active = false;
           spawnParticles(ally.x, ally.y, '#dc2626', 18, 150);
+          // 🎁 Подарок от БайБака перед уходом: кидает аптечку рядом с игроком
+          s.orbs.push({
+            x: Math.max(40, Math.min(WORLD_W - 40, p.x + 28)),
+            y: Math.max(40, Math.min(WORLD_H - 40, p.y + 14)),
+            type: 'medkit',
+            value: 30,
+            r: 9.5,
+          });
           s.texts.push({
             x: ally.x,
             y: ally.y - 26,
             vy: -18,
-            text: 'БАЙБАК ИСЧЕЗ В ТЕНИ...',
-            color: '#f87171',
-            life: 1.8,
+            text: 'НЕ СДОХНИ ДО 9-Й, САМ ПРИКОНЧУ! ✚',
+            color: '#facc15',
+            life: 2.2,
           });
         }
       }
@@ -3210,10 +3625,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           continue;
         }
         if (e.hitFlash > 0) e.hitFlash -= dt;
-        if (e.slowTimer > 0) e.slowTimer -= dt;
+        if (e.slowTimer > 0) {
+          e.slowTimer -= dt;
+          if (!e.barkTimer && Math.random() < dt * 0.35) {
+            e.barkText = 'Бля, как холодно...';
+            e.barkTimer = 1.5;
+          }
+        }
         if (e.burnTimer > 0) {
           e.burnTimer -= dt;
           e.hp -= e.burnDps * dt;
+          if (!e.barkTimer && Math.random() < dt * 0.55) {
+            e.barkText = Math.random() < 0.5 ? 'ГОРЮ БЛЯТЬ!!' : 'ЖОПА ГОРИТ, ПОТУШИТЕ!';
+            e.barkTimer = 1.5;
+          }
           if (e.hp <= 0) {
             damageEnemy(e, 1);
             s.enemies.splice(i, 1);
@@ -3221,10 +3646,45 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
+        // Банановая кожура: если мутант наступил — со свистом поскальзывается!
+        for (let bi = s.orbs.length - 1; bi >= 0; bi -= 1) {
+          const bOrb = s.orbs[bi];
+          if (bOrb.type !== 'banana') continue;
+          if (Math.hypot(e.x - bOrb.x, e.y - bOrb.y) <= e.r + 12) {
+            s.orbs.splice(bi, 1);
+            const slipAng = Math.atan2(e.y - p.y, e.x - p.x) + (Math.random() - 0.5) * 0.8;
+            e.slipTimer = 0.85;
+            e.slipVx = Math.cos(slipAng) * 320;
+            e.slipVy = Math.sin(slipAng) * 320;
+            e.barkText = 'БЛЯЯЯЯЯ!! 🍌';
+            e.barkTimer = 1.6;
+            damageEnemy(e, e.kind === 'boss' ? 85 : 140, true, '#facc15');
+            tapeSynth.playClick(980);
+            break;
+          }
+        }
+
         const dx = p.x - e.x;
         const dy = p.y - e.y;
         const dist = Math.hypot(dx, dy) || 1;
         const slowFactor = e.slowTimer > 0 ? 0.5 : 1;
+
+        if (e.slipTimer && e.slipTimer > 0) {
+          e.slipTimer -= dt;
+          e.x = Math.max(e.r + 12, Math.min(WORLD_W - e.r - 12, e.x + (e.slipVx ?? 0) * dt));
+          e.y = Math.max(e.r + 12, Math.min(WORLD_H - e.r - 12, e.y + (e.slipVy ?? 0) * dt));
+          continue;
+        }
+
+        if (s.discoTimer > 0 && e.bossVariant !== 'baibak') {
+          // Мутанты танцуют под светомузыку и не атакуют!
+          continue;
+        }
+
+        if (e.smokeTimer && e.smokeTimer > 0) {
+          e.smokeTimer -= dt;
+          continue;
+        }
 
         if (e.dashTimer > 0) {
           e.dashTimer -= dt;
@@ -3405,6 +3865,17 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (e.kind === 'frost') {
             p.frostTimer = Math.max(p.frostTimer, 1.35);
           }
+          if (s.playerHurtBarkCd <= 0) {
+            s.playerHurtBarkCd = 3.5;
+            s.texts.push({
+              x: p.x,
+              y: p.y - 26,
+              vy: -18,
+              text: Math.random() < 0.5 ? 'Сука, больно же!' : 'Ай, бля!',
+              color: '#fca5a5',
+              life: 1.0,
+            });
+          }
           s.shakeTimer = 0.14;
           s.shakeMag = 4;
           spawnParticles(p.x, p.y, e.kind === 'frost' ? '#7dd3fc' : '#ef4444', 9, 130);
@@ -3412,15 +3883,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Orbs, Medkits & Nuke Button
+      // Orbs, Medkits, Nuke & Memes Pickups
       for (let i = s.orbs.length - 1; i >= 0; i -= 1) {
         const orb = s.orbs[i];
+        if (orb.type === 'banana') continue; // Банановую кожуру подбирают враги, не игрок!
+
         const dx = p.x - orb.x;
         const dy = p.y - orb.y;
         const d = Math.hypot(dx, dy);
 
-        const pullR =
-          orb.type === 'nuke'
+        const megaPull =
+          s.megaMagnetTimer > 0 && (orb.type === 'xp' || orb.type === 'medkit');
+        const pullR = megaPull
+          ? 2400
+          : orb.type === 'nuke' || orb.type === 'pizza'
             ? 55
             : orb.type === 'medkit'
               ? p.magnetRadius * 0.75
@@ -3428,7 +3904,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 ? p.magnetRadius * 1.2
                 : p.magnetRadius;
         if (d < pullR && d > 1) {
-          const pullSpeed = 320 + (1 - d / pullR) * 180;
+          const pullSpeed = megaPull ? 760 : 320 + (1 - d / pullR) * 180;
           orb.x += (dx / d) * pullSpeed * dt;
           orb.y += (dy / d) * pullSpeed * dt;
         }
@@ -3452,6 +3928,115 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             });
             spawnParticles(p.x, p.y, '#4ade80', 14, 120);
             tapeSynth.playClick(920);
+            continue;
+          }
+          if (orb.type === 'pizza') {
+            p.hp = p.maxHp;
+            s.energyTimer = Math.max(s.energyTimer, 6.0);
+            s.texts.push({
+              x: p.x,
+              y: p.y - 32,
+              vy: -18,
+              text: '🍕 ПИЦЦА! ФУЛЛ HP + БУСТ!',
+              color: '#facc15',
+              life: 1.8,
+            });
+            spawnParticles(p.x, p.y, '#facc15', 18, 150);
+            tapeSynth.playTabSwitch();
+            continue;
+          }
+          if (orb.type === 'disco') {
+            s.discoTimer = 4.5;
+            const discoLines = ['ЕБАТЬ КАЧАЕТ!', 'ЗАЖИГАЙ, БЛЯ!', 'А ЧЁ, НОРМ ТРЕК!'];
+            let dc = 0;
+            for (const e of s.enemies) {
+              if (dc < 8 && Math.hypot(e.x - p.x, e.y - p.y) < 420) {
+                e.barkText = discoLines[dc % discoLines.length];
+                e.barkTimer = 3.2;
+                dc += 1;
+              }
+            }
+            s.banner = {
+              title: '🪩 ДИСКО-ШАР ВКЛЮЧЁН // ТАНЦУЮТ ВСЕ!',
+              subtitle: 'Мутанты ловят ритм на 4.5 секунды — расстреливайте танцпол!',
+              tone: 'baibak',
+              life: 4.5,
+            };
+            tapeSynth.playTabSwitch();
+            continue;
+          }
+          if (orb.type === 'megaphone') {
+            s.rings.push({
+              x: p.x,
+              y: p.y,
+              r: 20,
+              maxR: 620,
+              color: '#38bdf8',
+              life: 0.5,
+              maxLife: 0.5,
+            });
+            s.shakeTimer = 0.25;
+            s.shakeMag = 5;
+            s.texts.push({
+              x: p.x,
+              y: p.y - 34,
+              vy: -16,
+              text: '📢 А НУ СЪЕБАЛИСЬ ОТСЮДА!!',
+              color: '#38bdf8',
+              life: 2.0,
+            });
+            const megaReplies = ['Да не ори ты!', 'Сам пошёл!', 'Оглох бля!'];
+            let mc = 0;
+            for (const e of s.enemies) {
+              const ed = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+              if (ed <= 560) {
+                const push = e.kind === 'boss' ? 90 : 280;
+                e.x = Math.max(e.r + 12, Math.min(WORLD_W - e.r - 12, e.x + ((e.x - p.x) / ed) * push));
+                e.y = Math.max(e.r + 12, Math.min(WORLD_H - e.r - 12, e.y + ((e.y - p.y) / ed) * push));
+                if (mc < 6) {
+                  e.barkText = megaReplies[mc % megaReplies.length];
+                  e.barkTimer = 1.8;
+                  mc += 1;
+                }
+              }
+            }
+            tapeSynth.playCriticalAlarm();
+            continue;
+          }
+          if (orb.type === 'energy') {
+            s.energyTimer = 8.0;
+            s.texts.push({
+              x: p.x,
+              y: p.y - 30,
+              vy: -18,
+              text: '🍺 Я СКОРОСТЬ!! (x1.7)',
+              color: '#fb923c',
+              life: 1.7,
+            });
+            spawnParticles(p.x, p.y, '#fb923c', 16, 150);
+            tapeSynth.playTabSwitch();
+            continue;
+          }
+          if (orb.type === 'magnet') {
+            s.megaMagnetTimer = 1.8;
+            s.rings.push({
+              x: p.x,
+              y: p.y,
+              r: 360,
+              maxR: 12,
+              color: '#ef4444',
+              life: 0.45,
+              maxLife: 0.45,
+            });
+            s.texts.push({
+              x: p.x,
+              y: p.y - 30,
+              vy: -18,
+              text: '🧲 ГИГА-МАГНИТ!',
+              color: '#f87171',
+              life: 1.5,
+            });
+            tapeSynth.playClick(1180);
             continue;
           }
           if (orb.type === 'nuke') {
@@ -3522,6 +4107,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       for (let i = s.splatters.length - 1; i >= 0; i -= 1) {
         s.splatters[i].life -= dt;
         if (s.splatters[i].life <= 0) s.splatters.splice(i, 1);
+      }
+      for (let i = s.corpses.length - 1; i >= 0; i -= 1) {
+        const cp = s.corpses[i];
+        cp.x += cp.vx * dt;
+        cp.y += cp.vy * dt;
+        cp.vx *= 0.94;
+        cp.vy *= 0.94;
+        cp.rot += cp.vrot * dt;
+        cp.life -= dt;
+        if (cp.life <= 0) s.corpses.splice(i, 1);
       }
 
       if (p.hp <= 0) {
@@ -3703,6 +4298,110 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillRect(-2, -4.5, 4, 9);
           ctx.fillRect(-4.5, -2, 9, 4);
           ctx.restore();
+        } else if (orb.type === 'disco') {
+          const bob = Math.sin(s.elapsedSec * 7 + orb.x) * 2;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#e879f9';
+          ctx.shadowColor = '#f0abfc';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f0abfc';
+          ctx.fillText('🪩 ДИСКО', 0, -14);
+          ctx.restore();
+        } else if (orb.type === 'megaphone') {
+          const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(-7, -3);
+          ctx.lineTo(8, -8);
+          ctx.lineTo(8, 8);
+          ctx.lineTo(-7, 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText('📢 РУПОР', 0, -14);
+          ctx.restore();
+        } else if (orb.type === 'energy') {
+          const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(-5, -8, 10, 16);
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(-5, -8, 10, 16);
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fdba74';
+          ctx.fillText('🍺 ЯГА', 0, -14);
+          ctx.restore();
+        } else if (orb.type === 'banana') {
+          ctx.save();
+          ctx.translate(orb.x, orb.y);
+          ctx.beginPath();
+          ctx.arc(0, 2, 8, Math.PI * 0.15, Math.PI * 0.85);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#facc15';
+          ctx.stroke();
+          ctx.font = 'bold 8.5px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText('🍌', 0, -9);
+          ctx.restore();
+        } else if (orb.type === 'magnet') {
+          const bob = Math.sin(s.elapsedSec * 6 + orb.x) * 2;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, Math.PI, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(-9, 0, 4, 5);
+          ctx.fillRect(5, 0, 4, 5);
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillText('🧲 МАГНИТ', 0, -13);
+          ctx.restore();
+        } else if (orb.type === 'pizza') {
+          const bob = Math.sin(s.elapsedSec * 6) * 2;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(9, 8);
+          ctx.lineTo(-9, 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(-1, 1, 2, 0, Math.PI * 2);
+          ctx.arc(3, 4, 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = 'bold 9.5px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('🍕 ПИЦЦА', 0, -15);
+          ctx.restore();
         } else if (orb.type === 'red') {
           const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.14;
           ctx.save();
@@ -3841,7 +4540,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
         ctx.save();
         ctx.translate(e.x, e.y);
-        ctx.rotate(angToPlayer + walkWobble);
+        if (e.slipTimer && e.slipTimer > 0) {
+          ctx.rotate(s.elapsedSec * 18 + e.id);
+        } else if (s.discoTimer > 0 && e.bossVariant !== 'baibak') {
+          ctx.rotate(angToPlayer + Math.sin(s.elapsedSec * 14 + e.id) * 0.55);
+          ctx.translate(0, Math.abs(Math.sin(s.elapsedSec * 14 + e.id)) * -4);
+        } else {
+          ctx.rotate(angToPlayer + walkWobble);
+        }
 
         ctx.fillStyle = skin;
         ctx.fillRect(3 * sc, -10.5 * sc + armReach * 0.4, (13 + armReach) * sc, 4 * sc);
@@ -3926,6 +4632,20 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.r + 2, 0, Math.PI * 2);
           ctx.stroke();
+        }
+
+        if (e.smokeTimer && e.smokeTimer > 0) {
+          ctx.save();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(e.x + 5, e.y - 4, 7, 2.2);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(e.x + 11, e.y - 4, 2.5, 2.2);
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.55)';
+          const smokeLift = ((s.elapsedSec * 16 + e.id) % 12);
+          ctx.beginPath();
+          ctx.arc(e.x + 13, e.y - 6 - smokeLift, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
 
         if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute')) {
@@ -4451,6 +5171,118 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
       } // end if (s.tank.state !== 'driving')
 
+      // Вращающиеся улетающие тушки поверженных мутантов
+      for (const cp of s.corpses) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.2, cp.life / 0.38);
+        ctx.translate(cp.x, cp.y);
+        ctx.rotate(cp.rot);
+        ctx.fillStyle = cp.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, cp.r * 0.85, cp.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.arc(cp.r * 0.45, 0, cp.r * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Боевой гусь S.T.A.G. с ножом в клюве
+      if (s.goose && s.goose.active) {
+        const g = s.goose;
+        const wing = Math.sin(s.elapsedSec * 22) * 3;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(g.aimAngle);
+        // Белое тело и крылья
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11, 7.5 + wing * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // Голова, клюв и НОЖ
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(10, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(14, -2.5, 5, 5);
+        // Лезвие ножа в клюве
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(18, -1.5, 11, 2.5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(16, -2.5, 3, 4.5);
+        ctx.restore();
+        ctx.font = 'bold 9.5px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('🦢 ГУСЬ С НОЖОМ', g.x, g.y - 17);
+      }
+
+      // Курьер доставки еды (7-я волна)
+      if (s.courier && s.courier.active) {
+        const cr = s.courier;
+        ctx.save();
+        ctx.translate(cr.x, cr.y);
+        ctx.rotate(cr.aimAngle);
+        // Жёлтый терморюкзак
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-14, -9, 10, 18);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-14, -9, 10, 18);
+        // Скутер/тело курьера
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 11, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(6, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('🛵 ДОСТАВКА', cr.x, cr.y - 20);
+      }
+
+      // Падающий с неба холодильник «Саратов»
+      if (s.fallingFridge && s.fallingFridge.active) {
+        const ff = s.fallingFridge;
+        const dropProgress = Math.min(1, ff.timer / 0.9);
+        // Тень на земле
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.12 + dropProgress * 0.25).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ff.targetX, ff.targetY, 165 * Math.min(1, 0.35 + dropProgress * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Сам холодильник летит сверху вниз
+        const fy = ff.impacted ? ff.targetY : ff.targetY - (1 - dropProgress) * 460;
+        ctx.translate(ff.targetX, fy);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-20, -28, 40, 56);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(-20, -28, 40, 56);
+        ctx.beginPath();
+        ctx.moveTo(-20, -4);
+        ctx.lineTo(20, -4);
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 7.5px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('САРАТОВ', 0, -13);
+        ctx.restore();
+      }
+
       // Пульт с красной ядерной кнопкой и анимацией нажатия стаговцем
       if (s.nukeScene?.active && s.nukeScene.timer < 2.65) {
         const nt = s.nukeScene.timer;
@@ -4537,6 +5369,50 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.ellipse(VIEW_W / 2 - 14, 24, 5.5, 2.5, 0.12, 0, Math.PI * 2);
         ctx.ellipse(VIEW_W / 2 + 14, 24, 5.5, 2.5, -0.12, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // Светомузыка + диско-шар при активном Disco
+      if (s.discoTimer > 0) {
+        const hue = Math.floor((s.elapsedSec * 240) % 360);
+        ctx.fillStyle = `hsla(${hue}, 90%, 55%, 0.14)`;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+        // Диско-шар сверху по центру
+        ctx.save();
+        ctx.translate(VIEW_W / 2, 34);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.lineTo(0, -14);
+        ctx.stroke();
+        ctx.fillStyle = `hsl(${hue}, 90%, 72%)`;
+        ctx.shadowColor = `hsl(${hue}, 90%, 65%)`;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      }
+
+      // Комбо-счётчик «МЯСОРУБКА xN!» справа вверху на канвасе
+      if (s.comboCount >= 3 && s.comboTimer > 0) {
+        const pulse = 1 + Math.sin(s.elapsedSec * 18) * 0.06;
+        ctx.save();
+        ctx.translate(VIEW_W - 115, 36);
+        ctx.scale(pulse, pulse);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(-82, -16, 164, 28);
+        ctx.strokeStyle = s.comboCount >= 15 ? '#facc15' : '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-82, -16, 164, 28);
+        ctx.font = 'bold 13px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = s.comboCount >= 15 ? '#fde047' : '#fca5a5';
+        ctx.fillText(`🔥 МЯСОРУБКА x${s.comboCount}!`, 0, -1);
         ctx.restore();
       }
 
