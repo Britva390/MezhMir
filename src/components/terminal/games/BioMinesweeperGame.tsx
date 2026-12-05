@@ -3,10 +3,11 @@ import { Biohazard, Flag, ShieldCheck, Timer } from 'lucide-react';
 import { tapeSynth } from '../../../utils/tapeSynth';
 import { HackGameProps } from './types';
 
-const ROWS = 7;
-const COLS = 7;
-const MINES_COUNT = 8;
-const TIME_LIMIT_SEC = 110;
+const ROWS = 6;
+const COLS = 6;
+const MINES_COUNT = 5;
+const INITIAL_SHIELDS = 2;
+const TIME_LIMIT_SEC = 140;
 
 interface CellState {
   r: number;
@@ -106,10 +107,10 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
   const [grid, setGrid] = useState<CellState[][]>(() => createEmptyGrid());
   const [initialized, setInitialized] = useState(false);
   const [flagMode, setFlagMode] = useState(false);
-  const [bioFilterShield, setBioFilterShield] = useState(1);
+  const [bioFilterShield, setBioFilterShield] = useState(INITIAL_SHIELDS);
   const [timeLeft, setTimeLeft] = useState(TIME_LIMIT_SEC);
   const [finished, setFinished] = useState<'win' | 'fail' | null>(null);
-  const [shieldWarn, setShieldWarn] = useState(false);
+  const [shieldWarn, setShieldWarn] = useState<string | null>(null);
 
   const revealedSafeCount = grid.flat().filter((c) => c.revealed && !c.hasMine).length;
   const totalSafeCount = ROWS * COLS - MINES_COUNT;
@@ -132,6 +133,47 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
     return () => window.clearInterval(t);
   }, [finished, onFail]);
 
+  const checkWin = (nextGrid: CellState[][]) => {
+    const nextSafe = nextGrid.flat().filter((item) => item.revealed && !item.hasMine).length;
+    if (nextSafe >= totalSafeCount) {
+      setFinished('win');
+      tapeSynth.playTabSwitch();
+      window.setTimeout(onWin, 550);
+    }
+  };
+
+  const triggerMineHit = (workingGrid: CellState[][], r: number, c: number) => {
+    if (bioFilterShield > 0) {
+      const remaining = bioFilterShield - 1;
+      tapeSynth.playAlertBeep();
+      setBioFilterShield(remaining);
+      setShieldWarn(
+        remaining > 0
+          ? `Обнаружена капсула BIO-Z! Биофильтр сдержал утечку и пометил клетку (остался ${remaining} запасной фильтр).`
+          : 'Обнаружена капсула BIO-Z! Последний биофильтр израсходован — следующая ошибка вызовет тревогу!'
+      );
+      setGrid(
+        workingGrid.map((row, ri) =>
+          ri === r
+            ? row.map((item, ci) =>
+                ci === c ? { ...item, flagged: true } : item
+              )
+            : row
+        )
+      );
+      return;
+    }
+
+    tapeSynth.playCriticalAlarm();
+    setFinished('fail');
+    setGrid(
+      workingGrid.map((row) =>
+        row.map((item) => (item.hasMine ? { ...item, revealed: true } : item))
+      )
+    );
+    onFail('БИО-СКАНЕР: разгерметизация капсулы BIO-Z! Сработала тревога S.T.A.G.');
+  };
+
   const toggleFlag = (r: number, c: number) => {
     if (finished || !initialized) return;
     const cell = grid[r][c];
@@ -151,7 +193,7 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
   const handleCellClick = (r: number, c: number) => {
     if (finished) return;
 
-    if (flagMode) {
+    if (flagMode && initialized) {
       toggleFlag(r, c);
       return;
     }
@@ -160,50 +202,56 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
     if (!initialized) {
       workingGrid = populateMines(grid, r, c);
       setInitialized(true);
+      if (flagMode) setFlagMode(false);
     }
 
     const cell = workingGrid[r][c];
+
+    // Chording: клик по открытой цифре открывает соседей, если флагов вокруг достаточно
+    if (cell.revealed && cell.adjacent > 0) {
+      const neighbors: CellState[] = [];
+      let adjacentFlags = 0;
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+            const nb = workingGrid[nr][nc];
+            if (nb.flagged) adjacentFlags += 1;
+            else if (!nb.revealed) neighbors.push(nb);
+          }
+        }
+      }
+
+      if (adjacentFlags === cell.adjacent && neighbors.length > 0) {
+        const hitMine = neighbors.find((n) => n.hasMine);
+        if (hitMine) {
+          triggerMineHit(workingGrid, hitMine.r, hitMine.c);
+          return;
+        }
+        let nextGrid = workingGrid;
+        for (const nb of neighbors) {
+          nextGrid = floodReveal(nextGrid, nb.r, nb.c);
+        }
+        tapeSynth.playClick(920);
+        setGrid(nextGrid);
+        checkWin(nextGrid);
+      }
+      return;
+    }
+
     if (cell.revealed || cell.flagged) return;
 
     if (cell.hasMine) {
-      if (bioFilterShield > 0) {
-        // Первый контакт гасится резервным биофильтром и ставит метку на капсулу
-        tapeSynth.playAlertBeep();
-        setBioFilterShield(0);
-        setShieldWarn(true);
-        setGrid(
-          workingGrid.map((row, ri) =>
-            ri === r
-              ? row.map((item, ci) =>
-                  ci === c ? { ...item, flagged: true } : item
-                )
-              : row
-          )
-        );
-        return;
-      }
-
-      tapeSynth.playCriticalAlarm();
-      setFinished('fail');
-      setGrid(
-        workingGrid.map((row) =>
-          row.map((item) => (item.hasMine ? { ...item, revealed: true } : item))
-        )
-      );
-      onFail('БИО-СКАНЕР: разгерметизация капсулы BIO-Z! Сработала тревога S.T.A.G.');
+      triggerMineHit(workingGrid, r, c);
       return;
     }
 
     tapeSynth.playClick(880);
     const nextGrid = floodReveal(workingGrid, r, c);
     setGrid(nextGrid);
-
-    const nextSafe = nextGrid.flat().filter((item) => item.revealed && !item.hasMine).length;
-    if (nextSafe >= totalSafeCount) {
-      setFinished('win');
-      tapeSynth.playTabSwitch();
-      window.setTimeout(onWin, 550);
-    }
+    checkWin(nextGrid);
   };
 
   return (
@@ -211,7 +259,7 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/30 bg-black/55 px-3.5 py-2.5 font-mono-tech text-xs">
         <div className="flex items-center gap-2 text-emerald-300">
           <Biohazard className="h-4 w-4" />
-          <span className="font-bold uppercase">MOD-03 // Био-сканер карантина 7×7</span>
+          <span className="font-bold uppercase">MOD-03 // Био-сканер карантина 6×6</span>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-[11px] text-slate-300">
@@ -257,18 +305,18 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
 
         <div className="inline-flex items-center gap-1.5 rounded border border-cyan-500/30 bg-cyan-950/20 px-2.5 py-1 font-mono-tech text-[10px] text-cyan-200">
           <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" />
-          <span>Биофильтр (защита 1 ошибки): {bioFilterShield}/1</span>
+          <span>Биофильтры (защита ошибок): {bioFilterShield}/{INITIAL_SHIELDS}</span>
         </div>
       </div>
 
       {shieldWarn && !finished && (
         <div className="rounded border border-amber-500/45 bg-amber-950/30 px-3 py-2 font-mono-tech text-[11px] text-amber-200">
-          ВНИМАНИЕ: Обнаружена капсула BIO-Z! Резервный биофильтр погасил утечку и отметил сектор. Следующая ошибка вызовет тревогу!
+          {shieldWarn}
         </div>
       )}
 
       <div className="mx-auto max-w-sm rounded border border-slate-800 bg-[#05080b] p-3">
-        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+        <div className="grid grid-cols-6 gap-1.5">
           {grid.map((row, r) =>
             row.map((cell, c) => (
               <button
@@ -280,7 +328,7 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
                   e.preventDefault();
                   toggleFlag(r, c);
                 }}
-                className={`font-mono-tech flex aspect-square cursor-pointer items-center justify-center rounded border text-xs font-bold transition-all sm:text-sm ${
+                className={`font-mono-tech flex aspect-square cursor-pointer items-center justify-center rounded border text-sm font-bold transition-all sm:text-base ${
                   cell.revealed
                     ? cell.hasMine
                       ? 'border-red-500 bg-red-600/30 text-red-200'
@@ -308,7 +356,7 @@ export function BioMinesweeperGame({ onWin, onFail }: HackGameProps) {
       </div>
 
       <p className="text-center font-mono-tech text-[10px] text-slate-500">
-        Правый клик (или кнопка «Метка BIO-Z») ставит флажок на опасной капсуле.
+        Цифра показывает, сколько из 8 соседних клеток содержат капсулу BIO-Z. Правый клик ставит метку; повторный клик по цифре с расставленными метками открывает безопасных соседей.
       </p>
     </div>
   );
