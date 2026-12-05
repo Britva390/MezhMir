@@ -349,6 +349,8 @@ interface Enemy {
   dashVx: number;
   dashVy: number;
   phaseMark?: number;
+  barkText?: string;
+  barkTimer?: number;
 }
 
 interface Projectile {
@@ -369,6 +371,7 @@ interface Projectile {
   isFrost?: boolean;
   isDisc?: boolean;
   isBaibakShot?: boolean;
+  isTankShell?: boolean;
 }
 
 interface Orb {
@@ -497,6 +500,34 @@ interface EngineState {
   };
   baibakWarningWaves: number[];
   nukeSpawnedWaves: number[];
+  tankSpawnedWaves: number[];
+  barkCd: number;
+  tank: {
+    state: 'none' | 'parked' | 'driving';
+    x: number;
+    y: number;
+    bodyAngle: number;
+    turretAngle: number;
+    hp: number;
+    maxHp: number;
+    cannonCd: number;
+    mgCd: number;
+    recoil: number;
+    trackTimer: number;
+    ramCd: number;
+  };
+  tankScene: {
+    active: boolean;
+    timer: number;
+    maxTimer: number;
+    phraseSaid: boolean;
+    detonated: boolean;
+    flashAlpha: number;
+    tankX: number;
+    tankY: number;
+    flameCd: number;
+    sweepAngle: number;
+  } | null;
   nukeScene: {
     active: boolean;
     timer: number;
@@ -596,6 +627,23 @@ function createInitialEngine(): EngineState {
     },
     baibakWarningWaves: [],
     nukeSpawnedWaves: [],
+    tankSpawnedWaves: [],
+    barkCd: 1.8,
+    tank: {
+      state: 'none',
+      x: WORLD_W / 2,
+      y: WORLD_H / 2,
+      bodyAngle: 0,
+      turretAngle: 0,
+      hp: 900,
+      maxHp: 900,
+      cannonCd: 0,
+      mgCd: 0,
+      recoil: 0,
+      trackTimer: 0,
+      ramCd: 0,
+    },
+    tankScene: null,
     nukeScene: null,
     banner: null,
     statLvls: {
@@ -676,6 +724,7 @@ interface HudSnapshot {
   statLvls: Record<StatUpgradeId, number>;
   bossHp: { name: string; hp: number; maxHp: number; isBaibak?: boolean } | null;
   baibakAlly: { active: boolean; timeLeft: number } | null;
+  tankHud: { state: 'parked' | 'driving'; hp: number; maxHp: number } | null;
   banner: { title: string; subtitle: string; tone: 'baibak' | 'boss' | 'warning' } | null;
 }
 
@@ -710,6 +759,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       statLvls: { ...s.statLvls },
       bossHp: null,
       baibakAlly: null,
+      tankHud: null,
       banner: null,
     };
   });
@@ -802,6 +852,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       baibakAlly: s.baibakAlly.active
         ? { active: true, timeLeft: Math.max(0, Math.ceil(s.baibakAlly.life)) }
         : null,
+      tankHud:
+        s.tank.state !== 'none'
+          ? {
+              state: s.tank.state,
+              hp: Math.max(0, Math.ceil(s.tank.hp)),
+              maxHp: s.tank.maxHp,
+            }
+          : null,
       banner: s.banner
         ? {
             title: s.banner.title,
@@ -1348,6 +1406,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       });
     };
 
+    const triggerTankBreakout = () => {
+      const s = engineRef.current;
+      const p = s.player;
+      const tx = s.tank.x;
+      const ty = s.tank.y;
+      s.tank.state = 'none';
+      s.tank.hp = 0;
+      p.x = Math.max(36, Math.min(WORLD_W - 36, tx - 44));
+      p.y = Math.max(36, Math.min(WORLD_H - 36, ty + 18));
+      p.invulnTimer = 2.2;
+      p.frostTimer = 0;
+      s.tankScene = {
+        active: true,
+        timer: 0,
+        maxTimer: 3.7,
+        phraseSaid: false,
+        detonated: false,
+        flashAlpha: 0,
+        tankX: tx,
+        tankY: ty,
+        flameCd: 0,
+        sweepAngle: p.aimAngle,
+      };
+      s.banner = {
+        title: '🔥 ТАНК ПРОБИТ! // ВСЁ ОСТАНАВЛИВАЕТСЯ...',
+        subtitle: 'Броня не выдержала — оперативник S.T.A.G. вылезает из люка!',
+        tone: 'warning',
+        life: 3.8,
+      };
+      s.shakeTimer = 0.25;
+      s.shakeMag = 5;
+      tapeSynth.playAlertBeep();
+    };
+
     const stepSimulation = (dt: number) => {
       const s = engineRef.current;
       const p = s.player;
@@ -1500,6 +1592,163 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
         if (ns.timer >= ns.maxTimer) {
           s.nukeScene = null;
+        }
+        return;
+      }
+
+      // Кинематографическая сцена ПОЛОМКИ ТАНКА: все останавливаются -> выход из танка -> «АЛ БИ БЕК!» -> огнемёт -> взрыв танка сносит всех мутантов!
+      if (s.tankScene && s.tankScene.active) {
+        const ts = s.tankScene;
+        ts.timer += dt;
+        ts.sweepAngle += dt * 7.5;
+        if (ts.flashAlpha > 0) {
+          ts.flashAlpha = Math.max(0, ts.flashAlpha - dt * 1.35);
+        }
+
+        if (ts.timer >= 0.85 && !ts.phraseSaid) {
+          ts.phraseSaid = true;
+          s.banner = {
+            title: '🔥 S.T.A.G.: «АЛ БИ БЕК!» // ОГНЕМЁТНАЯ ЗАЧИСТКА!',
+            subtitle: 'Оперативник выпрыгнул из горящего танка и поливает орду огнём!',
+            tone: 'warning',
+            life: 2.8,
+          };
+          s.texts.push({
+            x: p.x,
+            y: p.y - 36,
+            vy: -10,
+            text: 'АЛ БИ БЕК! 🔥',
+            color: '#facc15',
+            life: 1.7,
+          });
+          tapeSynth.playTabSwitch();
+        }
+
+        // Фаза 2 (0.85 - 2.55с): Огнемёт во все стороны сжигает мутантов вокруг!
+        if (ts.timer >= 0.85 && ts.timer < 2.55) {
+          ts.flameCd -= dt;
+          p.aimAngle = ts.sweepAngle;
+          if (ts.flameCd <= 0) {
+            ts.flameCd = 0.065;
+            for (let k = 0; k < 3; k += 1) {
+              const fang = ts.sweepAngle + (Math.random() - 0.5) * 0.65;
+              const fspd = 190 + Math.random() * 140;
+              s.particles.push({
+                x: p.x + Math.cos(fang) * 16,
+                y: p.y + Math.sin(fang) * 16,
+                vx: Math.cos(fang) * fspd,
+                vy: Math.sin(fang) * fspd,
+                r: 4 + Math.random() * 4.5,
+                color: k === 0 ? '#fef08a' : k === 1 ? '#f97316' : '#ef4444',
+                life: 0.35 + Math.random() * 0.25,
+              });
+            }
+            for (const e of s.enemies) {
+              if (e.hp <= 0) continue;
+              const distToE = Math.hypot(e.x - p.x, e.y - p.y);
+              if (distToE <= 360) {
+                e.burnTimer = 3.0;
+                e.burnDps = Math.max(e.burnDps, 45);
+                e.hitFlash = 0.08;
+                if (distToE <= 220) {
+                  e.hp -= 28;
+                }
+              }
+            }
+          }
+        }
+
+        // Фаза 3 (2.55с): Детонация танка убирает ВСЕХ мутантов на арене!
+        if (ts.timer >= 2.55 && !ts.detonated) {
+          ts.detonated = true;
+          ts.flashAlpha = 0.95;
+          s.shakeTimer = 0.65;
+          s.shakeMag = 10;
+          tapeSynth.playCriticalAlarm();
+
+          s.rings.push({
+            x: ts.tankX,
+            y: ts.tankY,
+            r: 24,
+            maxR: 980,
+            color: '#f97316',
+            life: 0.85,
+            maxLife: 0.85,
+          });
+          s.rings.push({
+            x: ts.tankX,
+            y: ts.tankY,
+            r: 12,
+            maxR: 620,
+            color: '#fef08a',
+            life: 0.6,
+            maxLife: 0.6,
+          });
+          s.texts.push({
+            x: ts.tankX,
+            y: ts.tankY - 34,
+            vy: -22,
+            text: '💥 БА-БАААХ!!',
+            color: '#f97316',
+            life: 1.5,
+          });
+
+          s.projectiles = s.projectiles.filter((pr) => !pr.isEnemy);
+          s.pools = s.pools.filter((pl) => !pl.isEnemy);
+
+          for (const e of s.enemies) {
+            s.kills += 1;
+            const pts =
+              e.kind === 'boss'
+                ? e.bossVariant === 'baibak'
+                  ? 1800
+                  : 950
+                : e.kind === 'elite'
+                  ? 220
+                  : e.kind === 'brute'
+                    ? 85
+                    : 45;
+            s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
+            if (e.kind === 'boss') {
+              s.orbs.push({ x: e.x - 16, y: e.y, type: 'red', value: 1, r: 9 });
+              s.orbs.push({ x: e.x + 16, y: e.y, type: 'red', value: 1, r: 9 });
+              s.orbs.push({ x: e.x, y: e.y + 12, type: 'medkit', value: 24, r: 9.5 });
+            } else if (e.kind === 'elite') {
+              s.orbs.push({ x: e.x, y: e.y, type: 'red', value: 1, r: 8.5 });
+            }
+            spawnParticles(e.x, e.y, '#f97316', e.kind === 'boss' ? 28 : 5, 190);
+          }
+          s.enemies = [];
+          s.banner = {
+            title: '💥 ТАНК ВЗОРВАЛСЯ // ОРДА ПОЛНОСТЬЮ УНИЧТОЖЕНА!',
+            subtitle: 'Вы вернулись в пеший бой — продолжаем зачистку сектора!',
+            tone: 'baibak',
+            life: 4.0,
+          };
+        }
+
+        for (let i = s.rings.length - 1; i >= 0; i -= 1) {
+          const ring = s.rings[i];
+          ring.life -= dt;
+          ring.r = ring.maxR * (1 - ring.life / ring.maxLife);
+          if (ring.life <= 0) s.rings.splice(i, 1);
+        }
+        for (let i = s.texts.length - 1; i >= 0; i -= 1) {
+          const txt = s.texts[i];
+          txt.y += txt.vy * dt;
+          txt.life -= dt;
+          if (txt.life <= 0) s.texts.splice(i, 1);
+        }
+        for (let i = s.particles.length - 1; i >= 0; i -= 1) {
+          const pt = s.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) s.particles.splice(i, 1);
+        }
+
+        if (ts.timer >= ts.maxTimer) {
+          s.tankScene = null;
         }
         return;
       }
@@ -1709,7 +1958,107 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
       }
 
-      // Player Movement (slowed by О-19 «Обмороженный» frost)
+      // Сброс прочного Танка S.T.A.G. на 10-й и 18-й волне
+      if (
+        (s.wave === 10 || s.wave === 18) &&
+        !s.tankSpawnedWaves.includes(s.wave) &&
+        s.tank.state === 'none' &&
+        !s.tankScene
+      ) {
+        s.tankSpawnedWaves.push(s.wave);
+        const ang = Math.random() * Math.PI * 2;
+        const tx = Math.max(85, Math.min(WORLD_W - 85, p.x + Math.cos(ang) * 165));
+        const ty = Math.max(85, Math.min(WORLD_H - 85, p.y + Math.sin(ang) * 165));
+        s.tank = {
+          state: 'parked',
+          x: tx,
+          y: ty,
+          bodyAngle: 0,
+          turretAngle: 0,
+          hp: 900,
+          maxHp: 900,
+          cannonCd: 0,
+          mgCd: 0,
+          recoil: 0,
+          trackTimer: 0,
+          ramCd: 0,
+        };
+        s.rings.push({
+          x: tx,
+          y: ty,
+          r: 18,
+          maxR: 150,
+          color: '#10b981',
+          life: 0.5,
+          maxLife: 0.5,
+        });
+        s.banner = {
+          title: `🛡️ ПОДКРЕПЛЕНИЕ S.T.A.G. // СБРОШЕН ТАНК (ВОЛНА ${s.wave})`,
+          subtitle: 'Подойдите к танку, чтобы сесть внутрь — давите орду и разносите из пушки!',
+          tone: 'baibak',
+          life: 5.0,
+        };
+        s.texts.push({
+          x: p.x,
+          y: p.y - 46,
+          vy: -16,
+          text: '🛡️ СБРОШЕН ТАНК!',
+          color: '#34d399',
+          life: 2.2,
+        });
+        tapeSynth.playTabSwitch();
+      }
+
+      // Живые реплики и подколы мутантов («МОООЗГИИИИИ!», матерные выкрики)
+      for (const e of s.enemies) {
+        if (e.barkTimer && e.barkTimer > 0) {
+          e.barkTimer -= dt;
+          if (e.barkTimer <= 0) e.barkText = undefined;
+        }
+      }
+      s.barkCd -= dt;
+      if (s.barkCd <= 0 && s.enemies.length > 0) {
+        s.barkCd = 1.35 + Math.random() * 1.1;
+        const activeBarks = s.enemies.filter((e) => (e.barkTimer ?? 0) > 0).length;
+        if (activeBarks < 3) {
+          const nearby = s.enemies.filter(
+            (e) =>
+              e.hp > 0 &&
+              !(e.barkTimer && e.barkTimer > 0) &&
+              Math.hypot(e.x - p.x, e.y - p.y) <= 430
+          );
+          if (nearby.length > 0) {
+            const speaker = nearby[Math.floor(Math.random() * nearby.length)];
+            const pool =
+              speaker.kind === 'brute'
+                ? ['ЛЕЖАТЬ, РАБОТАЕТ ОМОН!', 'ШТРАФ ВЫПИСАТЬ, БЛЯ?!', 'ПРЕДЪЯВИ ПРОПУСК!']
+                : speaker.kind === 'acid'
+                  ? ['ПЛЮНУ В РОЖУ, СУКА!', 'ЛОВИ КИСЛОТУ!', 'ЩА РАСТВОРЮ НАХУЙ!']
+                  : speaker.kind === 'spine'
+                    ? ['ИГОЛКУ В ЗАД, БЛЯ?!', 'КОЛЮЧИЙ ПРИВЕТ!', 'ХРЕН УВЕРНЁШЬСЯ!']
+                    : speaker.kind === 'frost'
+                      ? ['ХОЛОДНО, СУКА?!', 'ЗАМЁРЗНИ НАХУЙ!', 'ЛЬДУ НЕ ХОЧЕШЬ?!']
+                      : speaker.kind === 'elite'
+                        ? ['Я ТЕБЯ РАЗДАВЛЮ, БЛЯ!', 'ПЗДЦ ТЕБЕ, СТАГОВЕЦ!', 'МЯЯЯЯСО!!']
+                        : speaker.kind === 'boss'
+                          ? ['СДОХНИ УЖЕ, УБЛЮДОК!', 'ЭТО МОЙ СЕКТОР!', 'Я ТЕБЯ СОЖРУ!']
+                          : [
+                              'МОООЗГИИИИИ!',
+                              'ИДИ СЮДА, СУКА!',
+                              'ЩА СОЖРЁМ, БЛЯ!',
+                              'ЕБАТЬ ТЫ ВКУСНЫЙ!',
+                              'БЕГИ-БЕГИ, СТАГОВЕЦ!',
+                              'ДАЙ КУСНУТЬ, БЛЯТЬ!',
+                              'МЯЯЯЯСО!!',
+                              'ГДЕ МОИ МОЗГИ?!',
+                            ];
+            speaker.barkText = pool[Math.floor(Math.random() * pool.length)];
+            speaker.barkTimer = 2.0;
+          }
+        }
+      }
+
+      // Player / Tank Movement
       let vx = 0;
       let vy = 0;
       const keys = keysRef.current;
@@ -1724,12 +2073,67 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
 
       const vLen = Math.hypot(vx, vy);
-      if (vLen > 0.01) {
+      if (s.tank.state === 'driving') {
+        const t = s.tank;
+        if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 16);
+        if (t.ramCd > 0) t.ramCd -= dt;
+        if (vLen > 0.01) {
+          vx /= Math.max(1, vLen);
+          vy /= Math.max(1, vLen);
+          const tankSpeed = 195;
+          t.x = Math.max(36, Math.min(WORLD_W - 36, t.x + vx * tankSpeed * dt));
+          t.y = Math.max(36, Math.min(WORLD_H - 36, t.y + vy * tankSpeed * dt));
+          t.bodyAngle = Math.atan2(vy, vx);
+          t.trackTimer -= dt;
+          if (t.trackTimer <= 0) {
+            t.trackTimer = 0.08;
+            const perp = t.bodyAngle + Math.PI / 2;
+            if (s.splatters.length < 150) {
+              s.splatters.push({
+                x: t.x + Math.cos(perp) * 14,
+                y: t.y + Math.sin(perp) * 14,
+                r: 4.5,
+                color: 'rgba(30, 41, 59, 0.5)',
+                life: 4.0,
+              });
+              s.splatters.push({
+                x: t.x - Math.cos(perp) * 14,
+                y: t.y - Math.sin(perp) * 14,
+                r: 4.5,
+                color: 'rgba(30, 41, 59, 0.5)',
+                life: 4.0,
+              });
+            }
+          }
+        }
+        p.x = t.x;
+        p.y = t.y;
+      } else if (vLen > 0.01) {
         vx /= Math.max(1, vLen);
         vy /= Math.max(1, vLen);
         const effSpeed = p.speed * (p.frostTimer > 0 ? 0.72 : 1);
         p.x = Math.max(p.r + 12, Math.min(WORLD_W - p.r - 12, p.x + vx * effSpeed * dt));
         p.y = Math.max(p.r + 12, Math.min(WORLD_H - p.r - 12, p.y + vy * effSpeed * dt));
+      }
+
+      // Посадка в припаркованный танк
+      if (s.tank.state === 'parked' && Math.hypot(s.tank.x - p.x, s.tank.y - p.y) <= 46) {
+        s.tank.state = 'driving';
+        p.x = s.tank.x;
+        p.y = s.tank.y;
+        p.frostTimer = 0;
+        s.shakeTimer = 0.16;
+        s.shakeMag = 3;
+        s.texts.push({
+          x: p.x,
+          y: p.y - 40,
+          vy: -20,
+          text: '🛡️ В ТАНКЕ! РАЗВАЛИВАЕМ!',
+          color: '#34d399',
+          life: 1.8,
+        });
+        tapeSynth.playTabSwitch();
+        syncHud();
       }
 
       if (p.regen > 0 && p.hp < p.maxHp) {
@@ -1783,69 +2187,122 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         p.aimAngle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
       }
 
-      // Main Weapon Auto-Fire (based on equipped gun!)
-      const weap = WEAPONS[p.weaponId];
-      s.fireCd -= dt;
-      if (s.fireCd <= 0 && s.enemies.length > 0) {
-        s.fireCd = weap.cooldown / p.fireRateMult;
-        p.muzzleFlash = 0.055;
-        p.recoil = 3.5;
+      // Main Weapon / Tank Weapons Auto-Fire
+      if (s.tank.state === 'driving') {
+        const t = s.tank;
+        t.turretAngle = p.aimAngle;
+        t.cannonCd -= dt;
+        t.mgCd -= dt;
 
-        // Shell casing ejection animation
-        if (s.casings.length < 70) {
-          const ejectAng = p.aimAngle + Math.PI / 2 + (Math.random() - 0.5) * 0.4;
-          const ejectSpd = 60 + Math.random() * 50;
-          s.casings.push({
-            x: p.x + Math.cos(p.aimAngle) * 8,
-            y: p.y + Math.sin(p.aimAngle) * 8,
-            vx: Math.cos(ejectAng) * ejectSpd,
-            vy: Math.sin(ejectAng) * ejectSpd,
-            rot: Math.random() * Math.PI,
-            vrot: (Math.random() - 0.5) * 18,
-            life: 0.45,
-          });
-        }
-
-        const totalShots = weap.pellets + (p.multishot - 1);
-        const totalSpread = weap.pellets > 1 ? weap.spread : 0.14 * Math.max(0, totalShots - 1);
-        const fireLvl = s.redPowers.fire;
-        const frostLvl = s.redPowers.frost;
-
-        for (let i = 0; i < totalShots; i += 1) {
-          const baseOffset =
-            totalShots === 1
-              ? 0
-              : -totalSpread / 2 + (i / Math.max(1, totalShots - 1)) * totalSpread;
-          const jitter = (Math.random() - 0.5) * weap.spread * 0.5;
-          const ang = p.aimAngle + baseOffset + jitter;
-          const isCrit = Math.random() < p.critChance + weap.critBonus;
-          const dmg = weap.baseDmg * p.damageMult * (isCrit ? 2.2 : 1);
-
+        if (t.cannonCd <= 0 && s.enemies.length > 0) {
+          t.cannonCd = 0.72;
+          t.recoil = 7;
+          s.shakeTimer = Math.max(s.shakeTimer, 0.1);
+          s.shakeMag = Math.max(s.shakeMag, 3);
+          const muzX = t.x + Math.cos(t.turretAngle) * 32;
+          const muzY = t.y + Math.sin(t.turretAngle) * 32;
           s.projectiles.push({
-            x: p.x + Math.cos(ang) * 18,
-            y: p.y + Math.sin(ang) * 18,
-            vx: Math.cos(ang) * weap.bulletSpeed,
-            vy: Math.sin(ang) * weap.bulletSpeed,
-            r: weap.id === 'vss' ? 5 : weap.id === 'saiga' ? 3.5 : 4.2,
-            damage: dmg,
-            pierce: p.pierce + weap.pierceBonus,
+            x: muzX,
+            y: muzY,
+            vx: Math.cos(t.turretAngle) * 560,
+            vy: Math.sin(t.turretAngle) * 560,
+            r: 8.5,
+            damage: 340 + s.wave * 45,
+            pierce: 0,
             ricochetLeft: 0,
-            knockback: weap.knockback,
+            knockback: 22,
             hitIds: new Set<number>(),
-            color:
-              fireLvl > 0
-                ? '#fb923c'
-                : frostLvl > 0
-                  ? '#38bdf8'
-                  : isCrit
-                    ? '#facc15'
-                    : weap.color,
-            life: weap.id === 'saiga' ? 0.58 : 1.35,
-            isFire: fireLvl > 0,
-            isFrost: frostLvl > 0,
+            color: '#f97316',
+            life: 1.4,
+            isTankShell: true,
+          });
+          spawnParticles(muzX, muzY, '#fef08a', 8, 160);
+          tapeSynth.playClick(160);
+        }
+
+        if (t.mgCd <= 0 && s.enemies.length > 0) {
+          t.mgCd = 0.13;
+          const spread = (Math.random() - 0.5) * 0.08;
+          const ang = t.turretAngle + spread;
+          s.projectiles.push({
+            x: t.x + Math.cos(ang) * 26,
+            y: t.y + Math.sin(ang) * 26,
+            vx: Math.cos(ang) * 690,
+            vy: Math.sin(ang) * 690,
+            r: 3.5,
+            damage: (32 + s.wave * 4) * p.damageMult,
+            pierce: 1,
+            ricochetLeft: 0,
+            knockback: 8,
+            hitIds: new Set<number>(),
+            color: '#facc15',
+            life: 0.9,
           });
         }
-        tapeSynth.playClick(weap.id === 'saiga' ? 340 : weap.id === 'pkm' ? 520 : 680);
+      } else {
+        const weap = WEAPONS[p.weaponId];
+        s.fireCd -= dt;
+        if (s.fireCd <= 0 && s.enemies.length > 0) {
+          s.fireCd = weap.cooldown / p.fireRateMult;
+          p.muzzleFlash = 0.055;
+          p.recoil = 3.5;
+
+          // Shell casing ejection animation
+          if (s.casings.length < 70) {
+            const ejectAng = p.aimAngle + Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+            const ejectSpd = 60 + Math.random() * 50;
+            s.casings.push({
+              x: p.x + Math.cos(p.aimAngle) * 8,
+              y: p.y + Math.sin(p.aimAngle) * 8,
+              vx: Math.cos(ejectAng) * ejectSpd,
+              vy: Math.sin(ejectAng) * ejectSpd,
+              rot: Math.random() * Math.PI,
+              vrot: (Math.random() - 0.5) * 18,
+              life: 0.45,
+            });
+          }
+
+          const totalShots = weap.pellets + (p.multishot - 1);
+          const totalSpread = weap.pellets > 1 ? weap.spread : 0.14 * Math.max(0, totalShots - 1);
+          const fireLvl = s.redPowers.fire;
+          const frostLvl = s.redPowers.frost;
+
+          for (let i = 0; i < totalShots; i += 1) {
+            const baseOffset =
+              totalShots === 1
+                ? 0
+                : -totalSpread / 2 + (i / Math.max(1, totalShots - 1)) * totalSpread;
+            const jitter = (Math.random() - 0.5) * weap.spread * 0.5;
+            const ang = p.aimAngle + baseOffset + jitter;
+            const isCrit = Math.random() < p.critChance + weap.critBonus;
+            const dmg = weap.baseDmg * p.damageMult * (isCrit ? 2.2 : 1);
+
+            s.projectiles.push({
+              x: p.x + Math.cos(ang) * 18,
+              y: p.y + Math.sin(ang) * 18,
+              vx: Math.cos(ang) * weap.bulletSpeed,
+              vy: Math.sin(ang) * weap.bulletSpeed,
+              r: weap.id === 'vss' ? 5 : weap.id === 'saiga' ? 3.5 : 4.2,
+              damage: dmg,
+              pierce: p.pierce + weap.pierceBonus,
+              ricochetLeft: 0,
+              knockback: weap.knockback,
+              hitIds: new Set<number>(),
+              color:
+                fireLvl > 0
+                  ? '#fb923c'
+                  : frostLvl > 0
+                    ? '#38bdf8'
+                    : isCrit
+                      ? '#facc15'
+                      : weap.color,
+              life: weap.id === 'saiga' ? 0.58 : 1.35,
+              isFire: fireLvl > 0,
+              isFrost: frostLvl > 0,
+            });
+          }
+          tapeSynth.playClick(weap.id === 'saiga' ? 340 : weap.id === 'pkm' ? 520 : 680);
+        }
       }
 
       // === RED POWER 3: МОЛОТ ТОРА ===
@@ -2126,7 +2583,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           continue;
         }
         if (pool.isEnemy) {
-          if (Math.hypot(p.x - pool.x, p.y - pool.y) <= pool.r + p.r - 2) {
+          if (
+            s.tank.state !== 'driving' &&
+            Math.hypot(p.x - pool.x, p.y - pool.y) <= pool.r + p.r - 2
+          ) {
             p.hp -= pool.dps * (1 - p.armor) * dt;
           }
         } else {
@@ -2337,8 +2797,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
 
         if (proj.isEnemy) {
-          if (Math.hypot(proj.x - p.x, proj.y - p.y) <= proj.r + p.r) {
-            if (p.invulnTimer <= 0) {
+          const hitRadius = s.tank.state === 'driving' ? 30 : p.r;
+          if (Math.hypot(proj.x - p.x, proj.y - p.y) <= proj.r + hitRadius) {
+            if (s.tank.state === 'driving') {
+              s.tank.hp -= proj.damage * 0.65;
+              s.shakeTimer = 0.08;
+              s.shakeMag = 2;
+              spawnParticles(proj.x, proj.y, '#facc15', 5, 95);
+              if (s.tank.hp <= 0) {
+                s.projectiles.splice(i, 1);
+                triggerTankBreakout();
+                return;
+              }
+            } else if (p.invulnTimer <= 0) {
               p.hp -= proj.damage * (1 - p.armor);
               p.invulnTimer = 0.3;
               s.shakeTimer = 0.12;
@@ -2355,6 +2826,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (e.hp <= 0 || proj.hitIds.has(e.id)) continue;
           if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.r + e.r) {
             proj.hitIds.add(e.id);
+
+            // Фугасный снаряд танка взрывается по площади!
+            if (proj.isTankShell) {
+              const blastR = 130;
+              s.rings.push({
+                x: proj.x,
+                y: proj.y,
+                r: 16,
+                maxR: blastR,
+                color: '#f97316',
+                life: 0.35,
+                maxLife: 0.35,
+              });
+              spawnGoreBurst(proj.x, proj.y, 6);
+              spawnParticles(proj.x, proj.y, '#fef08a', 12, 220);
+              for (const target of s.enemies) {
+                if (target.hp > 0 && Math.hypot(target.x - proj.x, target.y - proj.y) <= blastR + target.r) {
+                  damageEnemy(target, proj.damage, true, '#f97316');
+                }
+              }
+              s.projectiles.splice(i, 1);
+              removed = true;
+              break;
+            }
+
             damageEnemy(e, proj.damage, proj.color === '#facc15');
 
             if (proj.knockback > 0 && e.kind !== 'boss') {
@@ -2598,7 +3094,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
-        if (dist <= e.r + p.r - 2 && p.invulnTimer <= 0) {
+        if (s.tank.state === 'driving') {
+          if (dist <= e.r + 30) {
+            // Танк давит мутантов гусеницами!
+            if (s.tank.ramCd <= 0 || e.kind !== 'boss') {
+              const ramDmg = e.kind === 'boss' ? 140 : 280 + s.wave * 35;
+              damageEnemy(e, ramDmg, true, '#f97316');
+              spawnGoreBurst(e.x, e.y, 4);
+              const kbAng = Math.atan2(e.y - p.y, e.x - p.x);
+              e.x += Math.cos(kbAng) * 26;
+              e.y += Math.sin(kbAng) * 26;
+            }
+            if (s.tank.ramCd <= 0) {
+              s.tank.ramCd = 0.28;
+              s.tank.hp -= e.damage * (e.kind === 'boss' ? 1.15 : 0.45);
+              s.shakeTimer = Math.max(s.shakeTimer, 0.08);
+              s.shakeMag = Math.max(s.shakeMag, 2.5);
+              if (s.tank.hp <= 0) {
+                triggerTankBreakout();
+                return;
+              }
+            }
+          }
+        } else if (dist <= e.r + p.r - 2 && p.invulnTimer <= 0) {
           p.hp -= e.damage * (1 - p.armor);
           p.invulnTimer = 0.34;
           if (e.kind === 'frost') {
@@ -3188,6 +3706,28 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.fillStyle = isAlert ? '#fca5a5' : '#fef08a';
           ctx.fillText(label, e.x, e.y - e.r - 17);
           ctx.restore();
+        } else if (
+          !s.nukeScene?.active &&
+          !s.tankScene?.active &&
+          e.barkTimer &&
+          e.barkTimer > 0 &&
+          e.barkText
+        ) {
+          ctx.save();
+          ctx.font = 'bold 9.5px monospace';
+          const tw = ctx.measureText(e.barkText).width;
+          const bx = e.x - tw / 2 - 4;
+          const by = e.y - e.r - 25;
+          ctx.fillStyle = 'rgba(8, 12, 18, 0.8)';
+          ctx.fillRect(bx, by, tw + 8, 13);
+          ctx.strokeStyle =
+            e.kind === 'boss' || e.kind === 'elite' ? '#ef4444' : 'rgba(248, 113, 113, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, by, tw + 8, 13);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fecaca';
+          ctx.fillText(e.barkText, e.x, e.y - e.r - 15.5);
+          ctx.restore();
         }
       }
 
@@ -3349,7 +3889,87 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // 2D Human S.T.A.G. Operative with Equipped Weapon Sprite + Muzzle Flash + Laser
+      // 2D Танк S.T.A.G. (припаркованный, управляемый или дымящийся перед детонацией)
+      const showWreck = Boolean(s.tankScene && !s.tankScene.detonated);
+      if (s.tank.state !== 'none' || showWreck) {
+        const tx = showWreck && s.tankScene ? s.tankScene.tankX : s.tank.x;
+        const ty = showWreck && s.tankScene ? s.tankScene.tankY : s.tank.y;
+        const bAng = s.tank.bodyAngle;
+        const tAng = s.tank.turretAngle;
+        const tRecoil = s.tank.recoil;
+
+        if (s.tank.state === 'parked') {
+          const pulse = 1 + Math.sin(s.elapsedSec * 7) * 0.1;
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(tx, ty, 38 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(bAng);
+
+        // Гусеницы
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-26, -21, 52, 9);
+        ctx.fillRect(-26, 12, 52, 9);
+        ctx.fillStyle = '#334155';
+        for (let g = -22; g <= 20; g += 7) {
+          ctx.fillRect(g, -20, 3, 7);
+          ctx.fillRect(g, 13, 3, 7);
+        }
+
+        // Бронекорпус
+        ctx.fillStyle = showWreck ? '#7c2d12' : '#065f46';
+        ctx.fillRect(-22, -14, 44, 28);
+        ctx.strokeStyle = showWreck ? '#f97316' : '#34d399';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-22, -14, 44, 28);
+        ctx.restore();
+
+        // Вращающаяся башня + 120-мм пушка с откатом
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(tAng);
+        // Ствол
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(10 - tRecoil, -3.5, 28, 7);
+        ctx.fillStyle = showWreck ? '#f97316' : '#10b981';
+        ctx.fillRect(34 - tRecoil, -4.5, 6, 9);
+        // Спаренный пулемёт
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(10, 5, 16, 2.5);
+        // Башня
+        ctx.fillStyle = showWreck ? '#9a3412' : '#047857';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#a7f3d0';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+
+        if (s.tank.state === 'parked') {
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#6ee7b7';
+          ctx.fillText('🛡️ ТАНК S.T.A.G. (ПОДОЙДИТЕ)', tx, ty - 34);
+        } else if (s.tank.state === 'driving') {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(tx - 26, ty - 32, 52, 5);
+          ctx.fillStyle = '#34d399';
+          ctx.fillRect(tx - 26, ty - 32, 52 * Math.max(0, s.tank.hp / s.tank.maxHp), 5);
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#a7f3d0';
+          ctx.fillText('🛡️ S.T.A.G. TANK', tx, ty - 37);
+        }
+      }
+
+      // 2D Human S.T.A.G. Operative with Equipped Weapon / Flamethrower Sprite (hidden while inside tank)
+      if (s.tank.state !== 'driving') {
       const isMoving =
         keysRef.current.has('KeyW') ||
         keysRef.current.has('KeyA') ||
@@ -3463,6 +4083,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       ctx.textAlign = 'center';
       ctx.fillStyle = p.frostTimer > 0 ? '#7dd3fc' : '#6ee7b7';
       ctx.fillText('S.T.A.G.', p.x, p.y - 20);
+
+      // Сцена «АЛ БИ БЕК!» с огнемётом при выходе из сломанного танка
+      if (s.tankScene?.active && s.tankScene.timer >= 0.85 && s.tankScene.timer < 2.55) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.aimAngle);
+        // Корпус огнемёта и конус огня
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(8, -3, 18, 6);
+        const fGrad = ctx.createRadialGradient(26, 0, 4, 95, 0, 88);
+        fGrad.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
+        fGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.72)');
+        fGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.moveTo(24, 0);
+        ctx.lineTo(135, -36);
+        ctx.lineTo(135, 36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      } // end if (s.tank.state !== 'driving')
 
       // Пульт с красной ядерной кнопкой и анимацией нажатия стаговцем
       if (s.nukeScene?.active && s.nukeScene.timer < 2.65) {
@@ -3601,9 +4244,39 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         ctx.restore();
       }
 
-      // Ослепительная ядерная вспышка при нажатии кнопки
-      if (s.nukeScene && s.nukeScene.flashAlpha > 0) {
-        ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.92, s.nukeScene.flashAlpha).toFixed(3)})`;
+      // Экранный указатель на припаркованный Танк S.T.A.G.
+      if (s.tank.state === 'parked') {
+        const sx = s.tank.x - camX;
+        const sy = s.tank.y - camY;
+        if (sx < 16 || sx > VIEW_W - 16 || sy < 16 || sy > VIEW_H - 16) {
+          const ang = Math.atan2(s.tank.y - p.y, s.tank.x - p.x);
+          const ax = Math.max(28, Math.min(VIEW_W - 28, VIEW_W / 2 + Math.cos(ang) * 405));
+          const ay = Math.max(28, Math.min(VIEW_H - 28, VIEW_H / 2 + Math.sin(ang) * 230));
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ecfdf5';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#022c22';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🛡️', 0, 0.5);
+          ctx.restore();
+        }
+      }
+
+      // Ослепительная вспышка при нажатии Ядерной кнопки или взрыве Танка
+      const flashAlpha = Math.max(
+        s.nukeScene?.flashAlpha ?? 0,
+        s.tankScene?.flashAlpha ?? 0
+      );
+      if (flashAlpha > 0) {
+        ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.92, flashAlpha).toFixed(3)})`;
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       }
     };
@@ -3835,6 +4508,29 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         >
           <div className="text-xs font-bold tracking-wider uppercase">{hud.banner.title}</div>
           <div className="mt-0.5 text-[11px] opacity-90">{hud.banner.subtitle}</div>
+        </div>
+      )}
+
+      {hud.tankHud && (
+        <div className="rounded border border-emerald-500/60 bg-emerald-950/35 px-4 py-2">
+          <div className="mb-1 flex items-center justify-between font-mono-tech text-xs font-bold text-emerald-300 uppercase">
+            <span>
+              {hud.tankHud.state === 'parked'
+                ? '🛡️ ТАНК S.T.A.G. СБРОШЕН НА КАРТУ — ПОДОЙДИТЕ, ЧТОБЫ СЕСТЬ!'
+                : '🛡️ БРОНЯ ТАНКА S.T.A.G. (ДАВИТЕ ОРДУ И СТРЕЛЯЙТЕ ИЗ ПУШКИ!)'}
+            </span>
+            <span>
+              {hud.tankHud.hp} / {hud.tankHud.maxHp}
+            </span>
+          </div>
+          {hud.tankHud.state === 'driving' && (
+            <div className="h-2.5 overflow-hidden rounded bg-black">
+              <div
+                className="h-full bg-emerald-400 transition-all duration-150"
+                style={{ width: `${Math.round((hud.tankHud.hp / hud.tankHud.maxHp) * 100)}%` }}
+              />
+            </div>
+          )}
         </div>
       )}
 
