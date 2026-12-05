@@ -19,6 +19,8 @@ import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
   fetchMutantLeaderboard,
   getMyLocalMutantBest,
+  isAdminRole,
+  isSuperAdminProfile,
   MutantLeaderboardEntry,
 } from '../../services/playerAuthService';
 import { MutantSurvivalGame } from './MutantSurvivalGame';
@@ -98,7 +100,7 @@ export function AchievementsLeaderboardModule({
 
   const rankedLeaderboard = useMemo(() => {
     return [...rows]
-      .filter((r) => r.role !== 'admin')
+      .filter((r) => !isAdminRole(r.role))
       .sort((a, b) => {
         if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
         if (b.bestWave !== a.bestWave) return b.bestWave - a.bestWave;
@@ -222,7 +224,13 @@ export function AchievementsLeaderboardModule({
             Место в рейтинге
           </div>
           <div className="mt-1 font-display text-2xl font-bold text-white">
-            {myRank ? `#${myRank}` : profile?.role === 'admin' ? 'АДМИН' : '—'}
+            {myRank
+              ? `#${myRank}`
+              : isSuperAdminProfile(profile)
+                ? 'СУПЕРАДМИН'
+                : isAdminRole(profile?.role)
+                  ? 'АДМИН'
+                  : '—'}
           </div>
         </div>
       </div>

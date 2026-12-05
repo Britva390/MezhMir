@@ -16,7 +16,7 @@ create extension if not exists pgcrypto with schema extensions;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text not null,
-  role text not null default 'player' check (role in ('player', 'admin')),
+  role text not null default 'player' check (role in ('player', 'admin', 'superadmin')),
   unlocked_state jsonb not null default '{}'::jsonb,
   is_banned boolean not null default false,
   ban_reason text,
@@ -66,6 +66,21 @@ create index if not exists unlock_events_user_id_idx
   on public.unlock_events (user_id, created_at desc);
 
 -- 3. Безопасная проверка роли администратора без рекурсии RLS
+create or replace function public.is_superadmin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+      and (role = 'superadmin' or steam_id = '76561198095080472')
+  );
+$$;
+
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -77,7 +92,7 @@ as $$
     select 1
     from public.profiles
     where id = auth.uid()
-      and role = 'admin'
+      and (role in ('admin', 'superadmin') or steam_id = '76561198095080472')
   );
 $$;
 

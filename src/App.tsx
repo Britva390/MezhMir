@@ -8,6 +8,7 @@ import { AccessBootOverlay } from './components/terminal/AccessBootOverlay';
 import { CallsignSetupModal } from './components/terminal/CallsignSetupModal';
 import { TERMINAL_CONFIG } from './config/terminalConfig';
 import { PlayerAuthProvider, usePlayerAuth } from './context/PlayerAuthContext';
+import { isAdminRole } from './services/playerAuthService';
 import { initPdaTheme } from './utils/pdaTheme';
 
 const DesktopOS = lazy(() =>
@@ -22,7 +23,7 @@ function TerminalAppInner() {
   const isTerminalOpen =
     Boolean(profile) &&
     (!TERMINAL_CONFIG.requirePasswords ||
-      profile?.role === 'admin' ||
+      isAdminRole(profile?.role) ||
       Boolean(profile?.unlockedState.terminal));
 
   // Если игрок/админ только что вошёл в аккаунт (было !profile -> стало profile) и терминал уже открыт — запускаем анимацию загрузки S.T.A.G.
@@ -44,7 +45,7 @@ function TerminalAppInner() {
     );
   }
 
-  if (accessBan.banned && profile?.role !== 'admin') {
+  if (accessBan.banned && !isAdminRole(profile?.role)) {
     return (
       <BannedScreen
         ban={accessBan}
@@ -58,7 +59,7 @@ function TerminalAppInner() {
     return <AuthScreen />;
   }
 
-  if (siteSettings.maintenanceMode && profile.role !== 'admin') {
+  if (siteSettings.maintenanceMode && !isAdminRole(profile.role)) {
     return (
       <MaintenanceScreen
         message={siteSettings.maintenanceMessage}
@@ -69,7 +70,7 @@ function TerminalAppInner() {
   }
 
   const needsCallsignSetup =
-    Boolean(profile?.steamId) && !profile?.callsignSet && profile?.role !== 'admin';
+    Boolean(profile?.steamId) && !profile?.callsignSet && !isAdminRole(profile?.role);
 
   if (!isTerminalOpen) {
     return (

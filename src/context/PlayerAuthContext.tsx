@@ -14,6 +14,8 @@ import {
   fetchMyFailCount,
   fetchSiteSettings,
   getCurrentSessionProfile,
+  isAdminRole,
+  isSuperAdminProfile,
   loginPlayer,
   logoutPlayer,
   logPasswordEvent,
@@ -80,6 +82,7 @@ interface PlayerAuthContextValue {
   adminPreviewAsPlayer: boolean;
   setAdminPreviewAsPlayer: (val: boolean) => void;
   effectiveIsAdmin: boolean;
+  effectiveIsSuperAdmin: boolean;
   loading: boolean;
   steamAuthError: string | null;
   clearSteamAuthError: () => void;
@@ -145,7 +148,8 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const lastBurstFlagAtRef = useRef<number>(0);
   const lastDecaySyncAtRef = useRef<number>(0);
 
-  const effectiveIsAdmin = profile?.role === 'admin' && !adminPreviewAsPlayer;
+  const effectiveIsSuperAdmin = isSuperAdminProfile(profile) && !adminPreviewAsPlayer;
+  const effectiveIsAdmin = isAdminRole(profile?.role) && !adminPreviewAsPlayer;
 
   const dismissSuspicionToast = useCallback(() => {
     setSuspicionToast(null);
@@ -326,6 +330,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const flagCmdHackerFail = useCallback(
     async (reason: string, suppressToastAndBeep = false) => {
       if (!profile) return;
+      if (isSuperAdminProfile(profile)) return;
       const nowIso = new Date().toISOString();
       const curTrace = getStagTraceInfo(
         profile.hackerFlag,
@@ -712,6 +717,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         adminPreviewAsPlayer,
         setAdminPreviewAsPlayer,
         effectiveIsAdmin,
+        effectiveIsSuperAdmin,
         loading,
         steamAuthError,
         clearSteamAuthError,

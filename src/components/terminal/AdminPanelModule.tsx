@@ -31,6 +31,7 @@ import {
   Tag,
   Clock,
   EyeOff,
+  Crown,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -71,6 +72,8 @@ import {
   fetchSiteSettings,
   fetchVaultPasswordsAdmin,
   isAccountBanActive,
+  isAdminRole,
+  isSuperAdminProfile,
   OneTimeKeyEntry,
   PersistedUnlockState,
   PlayerProfile,
@@ -261,6 +264,11 @@ export function AdminPanelModule() {
   const activePlayer =
     players.find((p) => p.id === selectedPlayerId) ?? filteredPlayers[0] ?? null;
 
+  const viewerIsSuperAdmin = isSuperAdminProfile(currentAdmin);
+  const targetIsSuperAdmin = isSuperAdminProfile(activePlayer);
+  const targetProtectedFromViewer =
+    targetIsSuperAdmin && (!viewerIsSuperAdmin || activePlayer?.id !== currentAdmin?.id);
+
   useEffect(() => {
     if (!activePlayer) return;
     setRenameInput(activePlayer.username);
@@ -306,6 +314,10 @@ export function AdminPanelModule() {
   };
 
   const handleFullTripleBan = async (target: PlayerProfile) => {
+    if (isSuperAdminProfile(target)) {
+      setErrorMsg('Иммунитет Суперадмина: блокировка владельца запрещена.');
+      return;
+    }
     setSavingId(target.id);
     setErrorMsg('');
     const reason =
@@ -329,6 +341,14 @@ export function AdminPanelModule() {
   };
 
   const handleToggleRole = async (target: PlayerProfile) => {
+    if (!viewerIsSuperAdmin) {
+      setErrorMsg('Только Суперадмин может назначать и снимать администраторов.');
+      return;
+    }
+    if (isSuperAdminProfile(target)) {
+      setErrorMsg('Иммунитет Суперадмина: нельзя изменить роль владельца.');
+      return;
+    }
     const nextRole = target.role === 'admin' ? 'player' : 'admin';
     if (
       !window.confirm(
@@ -618,7 +638,7 @@ export function AdminPanelModule() {
 
   const radarPlayers = useMemo(() => {
     return players
-      .filter((p) => p.role !== 'admin')
+      .filter((p) => !isAdminRole(p.role))
       .map((p) => {
         const fails = events.filter((e) => e.userId === p.id && !e.success).length;
         return { player: p, fails };
@@ -633,7 +653,7 @@ export function AdminPanelModule() {
   }, [players, events]);
 
   const serverStats = useMemo(() => {
-    const nonAdmins = players.filter((p) => p.role !== 'admin');
+    const nonAdmins = players.filter((p) => !isAdminRole(p.role));
     const total = Math.max(1, nonAdmins.length);
     return {
       totalPlayers: nonAdmins.length,
@@ -1119,15 +1139,22 @@ export function AdminPanelModule() {
                             БАН
                           </span>
                         )}
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono-tech text-[10px] uppercase ${
-                            p.role === 'admin'
-                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                              : 'border-slate-700 bg-black/50 text-slate-300'
-                          }`}
-                        >
-                          {p.role === 'admin' ? 'АДМИН' : 'ИГРОК'}
-                        </span>
+                        {isSuperAdminProfile(p) ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-yellow-400/70 bg-gradient-to-r from-yellow-500/25 to-amber-500/20 px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-yellow-200 uppercase">
+                            <Crown className="h-3 w-3 text-yellow-300" />
+                            <span>СУПЕРАДМИН</span>
+                          </span>
+                        ) : (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 font-mono-tech text-[10px] uppercase ${
+                              p.role === 'admin'
+                                ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                                : 'border-slate-700 bg-black/50 text-slate-300'
+                            }`}
+                          >
+                            {p.role === 'admin' ? 'АДМИН' : 'ИГРОК'}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-mono-tech text-[10px] text-slate-400">
@@ -1158,9 +1185,21 @@ export function AdminPanelModule() {
               <div className="space-y-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
                   <div>
-                    <div className="font-mono-tech text-[10px] text-emerald-400 uppercase">
-                      ПРОФИЛЬ //{' '}
-                      {activePlayer.role === 'admin' ? 'АДМИНИСТРАТОР' : 'ПОЛЬЗОВАТЕЛЬ'}
+                    <div className="font-mono-tech flex flex-wrap items-center gap-2 text-[10px] uppercase">
+                      <span className={targetIsSuperAdmin ? 'font-bold text-yellow-300' : 'text-emerald-400'}>
+                        ПРОФИЛЬ //{' '}
+                        {targetIsSuperAdmin
+                          ? 'СУПЕРАДМИН (ВЛАДЕЛЕЦ)'
+                          : activePlayer.role === 'admin'
+                            ? 'АДМИНИСТРАТОР'
+                            : 'ПОЛЬЗОВАТЕЛЬ'}
+                      </span>
+                      {targetIsSuperAdmin && (
+                        <span className="inline-flex items-center gap-1 rounded border border-yellow-400/60 bg-yellow-500/15 px-1.5 py-0.5 text-[9px] font-bold text-yellow-200">
+                          <ShieldCheck className="h-2.5 w-2.5" />
+                          <span>АБСОЛЮТНЫЙ ИММУНИТЕТ</span>
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-display mt-1 flex items-center gap-2.5 text-2xl font-bold text-white">
                       {activePlayer.steamAvatar && (
@@ -1208,48 +1247,63 @@ export function AdminPanelModule() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() =>
-                        applyPlayerState(
-                          activePlayer,
-                          createFullUnlockState(
-                            ISLAND_FACTIONS.map((f) => f.id),
-                            ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => m.id)),
-                            ISLAND_STASHES.map((s) => s.id)
-                          )
-                        )
-                      }
-                      disabled={savingId === activePlayer.id}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>Открыть всё</span>
-                    </button>
-
-                    {activePlayer.id !== currentAdmin?.id && (
+                  {!targetProtectedFromViewer && (
+                    <div className="flex flex-wrap gap-2">
                       <button
-                        onClick={() => void handleToggleRole(activePlayer)}
+                        onClick={() =>
+                          applyPlayerState(
+                            activePlayer,
+                            createFullUnlockState(
+                              ISLAND_FACTIONS.map((f) => f.id),
+                              ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => m.id)),
+                              ISLAND_STASHES.map((s) => s.id)
+                            )
+                          )
+                        }
                         disabled={savingId === activePlayer.id}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
                       >
-                        <UserCog className="h-3.5 w-3.5" />
-                        <span>
-                          {activePlayer.role === 'admin' ? 'Снять Админа' : 'Сделать Админом'}
-                        </span>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Открыть всё</span>
                       </button>
-                    )}
 
-                    <button
-                      onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
-                      disabled={savingId === activePlayer.id}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Сбросить пароли</span>
-                    </button>
-                  </div>
+                      {viewerIsSuperAdmin && !targetIsSuperAdmin && activePlayer.id !== currentAdmin?.id && (
+                        <button
+                          onClick={() => void handleToggleRole(activePlayer)}
+                          disabled={savingId === activePlayer.id}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                        >
+                          <UserCog className="h-3.5 w-3.5" />
+                          <span>
+                            {activePlayer.role === 'admin' ? 'Снять Админа' : 'Сделать Админом'}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
+                        disabled={savingId === activePlayer.id}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Сбросить пароли</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {targetProtectedFromViewer && (
+                  <div className="rounded border border-yellow-500/50 bg-yellow-950/20 p-4 font-mono-tech text-xs text-yellow-200">
+                    <div className="flex items-center gap-2 font-bold text-yellow-300 uppercase">
+                      <Crown className="h-4 w-4" />
+                      <span>Профиль владельца под защитой абсолютного иммунитета</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-yellow-100/80">
+                      Другие администраторы не могут блокировать Суперадмина, выдавать ему выговоры,
+                      менять пароль, сбрасывать доступы, вешать метку взломщика или удалять его аккаунт.
+                    </p>
+                  </div>
+                )}
 
                 {/* LINKED ALTS / MULTIS */}
                 {linkedAlts.length > 0 && (
@@ -1283,13 +1337,15 @@ export function AdminPanelModule() {
                 )}
 
                 {/* ACCOUNT CREDENTIALS & DELETION (RENAME / RESET PASS / DELETE) */}
+                {!targetProtectedFromViewer && (
+                <>
                 <div className="rounded border border-slate-800 bg-black/40 p-4">
                   <div className="font-mono-tech mb-3 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300 uppercase">
                     <span className="flex items-center gap-1.5">
                       <UserCog className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Логин, пароль и удаление аккаунта</span>
                     </span>
-                    {activePlayer.id !== currentAdmin?.id && (
+                    {activePlayer.id !== currentAdmin?.id && !targetIsSuperAdmin && (
                       <button
                         type="button"
                         disabled={savingId === activePlayer.id}
@@ -1646,9 +1702,11 @@ export function AdminPanelModule() {
                     </div>
                   )}
                 </div>
+                </>
+                )}
 
                 {/* BANS SECTION */}
-                {activePlayer.role !== 'admin' && (
+                {!isAdminRole(activePlayer.role) && !targetIsSuperAdmin && (
                   <div className="rounded border border-red-500/35 bg-red-950/15 p-4">
                     <div className="font-mono-tech mb-2.5 flex items-center gap-1.5 text-[11px] font-bold text-red-300 uppercase">
                       <Ban className="h-3.5 w-3.5" />

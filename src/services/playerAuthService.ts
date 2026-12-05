@@ -23,7 +23,26 @@ export interface PersistedUnlockState {
   unlockedStashes: Record<string, boolean>;
 }
 
-export type PlayerRole = 'player' | 'admin';
+export const SUPERADMIN_STEAM_ID = '76561198095080472';
+
+export type PlayerRole = 'player' | 'admin' | 'superadmin';
+
+export function isAdminRole(role?: string | null): boolean {
+  return role === 'admin' || role === 'superadmin';
+}
+
+export function isSuperAdminProfile(
+  profile?: { role?: string | null; steamId?: string | null } | null
+): boolean {
+  if (!profile) return false;
+  return profile.role === 'superadmin' || profile.steamId === SUPERADMIN_STEAM_ID;
+}
+
+function normalizeRole(rawRole: unknown, steamId?: string | null): PlayerRole {
+  if (steamId === SUPERADMIN_STEAM_ID || rawRole === 'superadmin') return 'superadmin';
+  if (rawRole === 'admin') return 'admin';
+  return 'player';
+}
 
 export type WarningSeverity = 'notice' | 'reprimand' | 'severe';
 
@@ -282,28 +301,31 @@ function normalizeWarnings(raw: unknown): PlayerWarning[] {
 }
 
 function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
+  const steamId = row.steam_id ? String(row.steam_id) : null;
+  const role = normalizeRole(row.role, steamId);
+  const superAdmin = role === 'superadmin';
   return {
     id: String(row.id),
     username: String(row.username ?? 'Игрок'),
-    role: row.role === 'admin' ? 'admin' : 'player',
+    role,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     lastLoginAt: String(row.last_login_at ?? new Date().toISOString()),
     unlockedState: normalizeUnlockState(row.unlocked_state),
-    isBanned: Boolean(row.is_banned),
-    banReason: row.ban_reason ? String(row.ban_reason) : null,
-    bannedAt: row.banned_at ? String(row.banned_at) : null,
-    banUntil: row.ban_until ? String(row.ban_until) : null,
+    isBanned: superAdmin ? false : Boolean(row.is_banned),
+    banReason: superAdmin ? null : row.ban_reason ? String(row.ban_reason) : null,
+    bannedAt: superAdmin ? null : row.banned_at ? String(row.banned_at) : null,
+    banUntil: superAdmin ? null : row.ban_until ? String(row.ban_until) : null,
     lastIp: row.last_ip ? String(row.last_ip) : null,
     lastDeviceId: row.last_device_id ? String(row.last_device_id) : null,
-    warnings: normalizeWarnings(row.warnings),
+    warnings: superAdmin ? [] : normalizeWarnings(row.warnings),
     adminNote: row.admin_note ? String(row.admin_note) : null,
     personalMessage: row.personal_message ? String(row.personal_message) : null,
     tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
-    hackerFlag: Boolean(row.hacker_flag),
-    hackerAttempts: Number(row.hacker_attempts ?? 0),
-    lastHackerAt: row.last_hacker_at ? String(row.last_hacker_at) : null,
+    hackerFlag: superAdmin ? false : Boolean(row.hacker_flag),
+    hackerAttempts: superAdmin ? 0 : Number(row.hacker_attempts ?? 0),
+    lastHackerAt: superAdmin ? null : row.last_hacker_at ? String(row.last_hacker_at) : null,
     playerNotes: row.player_notes ? String(row.player_notes) : '',
-    steamId: row.steam_id ? String(row.steam_id) : null,
+    steamId,
     steamName: row.steam_name ? String(row.steam_name) : null,
     steamAvatar: row.steam_avatar ? String(row.steam_avatar) : null,
     callsignSet: row.callsign_set === undefined ? true : Boolean(row.callsign_set),
@@ -682,7 +704,7 @@ export async function getCurrentSessionProfile(): Promise<{
     // Обновляем IP и устройство в фоне
     void fetchPublicIp().then((ip) => touchClientMeta(prof.id, ip, deviceId));
 
-    if (prof.role !== 'admin' && isAccountBanActive(prof)) {
+    if (!isAdminRole(prof.role) && isAccountBanActive(prof)) {
       const untilTxt = prof.banUntil
         ? ` (до ${new Date(prof.banUntil).toLocaleString('ru-RU')})`
         : '';
@@ -696,7 +718,7 @@ export async function getCurrentSessionProfile(): Promise<{
       };
     }
 
-    if (prof.role === 'admin') {
+    if (isAdminRole(prof.role)) {
       return { profile: prof, accessBan: { banned: false } };
     }
 
@@ -711,7 +733,7 @@ export async function getCurrentSessionProfile(): Promise<{
     const found = loadLocalPlayers().find((p) => p.id === uid);
     if (!found) return { profile: null, accessBan };
     const prof = toPublicProfile(found);
-    if (prof.role !== 'admin' && isAccountBanActive(prof)) {
+    if (!isAdminRole(prof.role) && isAccountBanActive(prof)) {
       return {
         profile: prof,
         accessBan: {
@@ -721,7 +743,7 @@ export async function getCurrentSessionProfile(): Promise<{
         },
       };
     }
-    return { profile: prof, accessBan: prof.role === 'admin' ? { banned: false } : accessBan };
+    return { profile: prof, accessBan: isAdminRole(prof.role) ? { banned: false } : accessBan };
   } catch {
     return { profile: null, accessBan };
   }
@@ -845,8 +867,8 @@ export async function loginPlayer(
       return { error: 'Профиль игрока не найден в базе данных.' };
     }
 
-    // Админ всегда может войти, даже если тестирует бан
-    if (prof.role !== 'admin') {
+    // Админ и Суперадмин всегда могут войти, даже если тестируют бан
+    if (!isAdminRole(prof.role)) {
       if (isAccountBanActive(prof)) {
         const untilTxt = prof.banUntil
           ? ` (до ${new Date(prof.banUntil).toLocaleString('ru-RU')})`
@@ -890,7 +912,7 @@ export async function loginPlayer(
   }
 
   const found = players[idx];
-  if (found.role !== 'admin') {
+  if (!isAdminRole(found.role)) {
     if (isAccountBanActive(found)) {
       return {
         profile: toPublicProfile(found),
@@ -1705,7 +1727,7 @@ export async function adminWipeAllUnlocks(
   const players = loadLocalPlayers();
   let affected = 0;
   const updated = players.map((p) => {
-    if (p.role === 'admin') return p;
+    if (isAdminRole(p.role)) return p;
     affected += 1;
     if (mode === 'stashes') {
       return {
@@ -1933,7 +1955,7 @@ export async function fetchLeaderboard(): Promise<{
       entries: rows.map((r: Record<string, unknown>) => ({
         id: String(r.id),
         username: String(r.username ?? 'Игрок'),
-        role: r.role === 'admin' ? 'admin' : 'player',
+        role: normalizeRole(r.role, null),
         unlockedState: normalizeUnlockState(r.unlocked_state),
         hackerFlag: Boolean(r.hacker_flag),
         tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
@@ -2840,7 +2862,7 @@ export async function fetchMutantLeaderboard(): Promise<{
         entries: rows.map((r: Record<string, unknown>) => ({
           userId: String(r.user_id),
           username: String(r.username ?? 'Боец'),
-          role: r.role === 'admin' ? 'admin' : 'player',
+          role: normalizeRole(r.role, null),
           bestScore: Number(r.best_score ?? 0),
           bestWave: Number(r.best_wave ?? 0),
           bestKills: Number(r.best_kills ?? 0),
