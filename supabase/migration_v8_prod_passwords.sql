@@ -1,0 +1,53 @@
+-- ============================================================
+-- Боевые цифровые пароли (без букв, только 9-значные числа)
+-- Вставьте в Supabase -> SQL Editor -> New query -> Run
+-- ============================================================
+
+insert into public.vault_passwords (scope, target_id, passwords) values
+  ('section', 'terminal', array['788075273']),
+  ('section', 'audio', array['375361341']),
+  ('section', 'patients', array['214179124']),
+  ('section', 'photos', array['349660702']),
+  ('section', 'staff', array['827782263']),
+  ('section', 'special', array['376002318']),
+  ('section', 'docs', array['722978793']),
+  ('section', 'island', array['287594857']),
+  ('section', 'stashes', array['236049281']),
+  ('faction', 'faction-01', array['588861382']),
+  ('faction', 'faction-02', array['285506940']),
+  ('faction', 'faction-03', array['828701074']),
+  ('faction', 'faction-04', array['867115442']),
+  ('member', 'f1-m1', array['126067759']),
+  ('member', 'f1-m2', array['577529158']),
+  ('member', 'f1-m3', array['973314789']),
+  ('member', 'f2-m1', array['561654718']),
+  ('member', 'f2-m2', array['392212929']),
+  ('member', 'f2-m3', array['626702720']),
+  ('member', 'f3-m1', array['208447461']),
+  ('member', 'f3-m2', array['856519644']),
+  ('member', 'f3-m3', array['654251017']),
+  ('member', 'f4-m1', array['264528311']),
+  ('member', 'f4-m2', array['367760392']),
+  ('member', 'f4-m3', array['236034635']),
+  ('stash', 'stash-01', array['926974402']),
+  ('stash', 'stash-02', array['660524785']),
+  ('stash', 'stash-03', array['224201074']),
+  ('stash', 'stash-04', array['137457082']),
+  ('stash', 'stash-05', array['246357625']),
+  ('stash', 'stash-06', array['585724174']),
+  ('stash', 'stash-07', array['251625446']),
+  ('stash', 'stash-08', array['261890730']),
+  ('stash', 'stash-09', array['470437707']),
+  ('stash', 'stash-10', array['210031774']),
+  ('stash', 'stash-11', array['985613472']),
+  ('stash', 'stash-12', array['199990879']),
+  ('stash', 'stash-13', array['727462253']),
+  ('stash', 'stash-14', array['225713568']),
+  ('stash', 'stash-15', array['939517345']),
+  ('stash', 'stash-16', array['616744957']),
+  ('stash', 'stash-17', array['683379579']),
+  ('stash', 'stash-18', array['935351225']),
+  ('stash', 'stash-19', array['199252917']),
+  ('stash', 'stash-20', array['927381461'])
+on conflict (scope, target_id) do update
+  set passwords = excluded.passwords;
