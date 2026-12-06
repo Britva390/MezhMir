@@ -94,6 +94,8 @@ interface Enemy {
   smokeTimer?: number;
   isSesInspector?: boolean;
   sesLife?: number;
+  isApex?: boolean;
+  apexArmor?: number;
 }
 
 interface MapProp {
@@ -492,6 +494,7 @@ interface EngineState {
   nextDropId: number;
   bossSpawnedForWave: number;
   elitesSpawnedForWave: number;
+  escalationBannerShown: boolean;
   enemies: Enemy[];
   projectiles: Projectile[];
   orbs: Orb[];
@@ -713,6 +716,7 @@ function createInitialEngine(opClass: OperativeClass = 'assault'): EngineState {
     nextDropId: 1,
     bossSpawnedForWave: 0,
     elitesSpawnedForWave: 0,
+    escalationBannerShown: false,
     enemies: [],
     projectiles: [],
     orbs: [],
@@ -1631,7 +1635,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
     ) => {
       if (e.hp <= 0) return;
       const s = engineRef.current;
-      e.hp -= rawDmg;
+      const effDmg = e.apexArmor ? rawDmg * (1 - e.apexArmor) : rawDmg;
+      e.hp -= effDmg;
       e.hitFlash = 0.08;
 
       if (!lowFxRef.current && s.wave < 24 && s.enemies.length < 150 && s.texts.length < 28) {
@@ -1639,7 +1644,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           x: e.x + (Math.random() - 0.5) * 12,
           y: e.y - e.r - 4,
           vy: -32,
-          text: `${Math.round(rawDmg)}${isCrit ? '!' : ''}`,
+          text: `${Math.round(effDmg)}${isCrit ? '!' : ''}`,
           color: labelColor ?? (isCrit ? '#facc15' : '#e2e8f0'),
           life: 0.45,
         });
@@ -1671,19 +1676,19 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           tapeSynth.playCriticalAlarm();
         }
         const pts =
-          e.kind === 'boss'
+          (e.kind === 'boss'
             ? e.bossVariant === 'baibak'
               ? 1800
               : 950
             : e.kind === 'elite'
-              ? 220
+              ? 260
               : e.kind === 'brute'
-                ? 85
+                ? 95
                 : e.kind === 'spine' || e.kind === 'frost'
-                  ? 75
+                  ? 80
                   : e.kind === 'acid'
-                    ? 60
-                    : 30;
+                    ? 65
+                    : 30) * (e.isApex ? 2.4 : 1);
         s.score += pts * (1 + Math.floor(s.wave / 4) * 0.25);
 
         // Вампиризм (усиливается Сверхмутацией «Кровавый барон»)
@@ -1810,6 +1815,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           s.shakeTimer = 0.35;
           s.shakeMag = 6;
         } else if (e.kind === 'elite') {
+          s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
+        } else if (e.isApex && Math.random() < 0.22) {
           s.orbs.push({ x: e.x + 8, y: e.y + 4, type: 'red', value: 1, r: 8.5 });
         } else if (s.opClass === 'chemist' && Math.random() < 0.015) {
           s.orbs.push({ x: e.x + 6, y: e.y + 6, type: 'red', value: 1, r: 8.5 });
@@ -1959,21 +1966,27 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
       }
     };
 
-    const spawnMutant = (kind: MutantKind) => {
+    const spawnMutant = (kind: MutantKind, forceApex = false) => {
       const s = engineRef.current;
       const angle = Math.random() * Math.PI * 2;
       const dist = 395 + Math.random() * 140;
       const sx = Math.max(30, Math.min(WORLD_W - 30, s.player.x + Math.cos(angle) * dist));
       const sy = Math.max(30, Math.min(WORLD_H - 30, s.player.y + Math.sin(angle) * dist));
 
-      // Существенное усложнение: зомби быстрее и жирнее с каждой волной
-      const waveScale = 1 + (s.wave - 1) * 0.42;
-      const speedScale = 1 + Math.min(1.65, (s.wave - 1) * 0.085);
+      // Нелинейная эскалация силы после 8-й волны и 12-го уровня игрока: меньше толпы — в разы сильнее враги!
+      const waveOver = Math.max(0, s.wave - 8);
+      const lvlOver = Math.max(0, s.player.level - 11);
+      const waveScale =
+        (1 + (s.wave - 1) * 0.44) *
+        Math.pow(1.16, waveOver) *
+        (1 + lvlOver * 0.14);
+      const speedScale = 1 + Math.min(1.85, (s.wave - 1) * 0.085 + lvlOver * 0.024);
+      const dmgBonus = waveOver * 2.2 + lvlOver * 1.35;
 
       let r = 13;
       let hp = 26 * waveScale;
       let speed = 78 * speedScale;
-      let damage = 8 + s.wave * 1.65;
+      let damage = 8 + s.wave * 1.65 + dmgBonus;
       let tag: string | undefined;
       let bossVariant: BossVariant | undefined;
 
@@ -1981,58 +1994,58 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         r = 11.5;
         hp = 19 * waveScale;
         speed = 128 * speedScale;
-        damage = 9 + s.wave * 1.8;
+        damage = 9 + s.wave * 1.8 + dmgBonus;
       } else if (kind === 'brute') {
         r = 21;
-        hp = 110 * waveScale;
-        speed = 56 * speedScale;
-        damage = 16 + s.wave * 2.4;
+        hp = 115 * waveScale;
+        speed = 58 * speedScale;
+        damage = 16 + s.wave * 2.4 + dmgBonus * 1.2;
         tag = 'М-03 POLICE';
       } else if (kind === 'acid') {
         r = 14;
-        hp = 36 * waveScale;
-        speed = 74 * speedScale;
-        damage = 12 + s.wave * 2.0;
+        hp = 38 * waveScale;
+        speed = 76 * speedScale;
+        damage = 12 + s.wave * 2.0 + dmgBonus;
       } else if (kind === 'spine') {
         r = 15;
-        hp = 48 * waveScale;
-        speed = 82 * speedScale;
-        damage = 13 + s.wave * 2.1;
+        hp = 52 * waveScale;
+        speed = 84 * speedScale;
+        damage = 13 + s.wave * 2.1 + dmgBonus;
         tag = 'М-02';
       } else if (kind === 'frost') {
         r = 14.5;
-        hp = 54 * waveScale;
-        speed = 86 * speedScale;
-        damage = 12 + s.wave * 1.9;
+        hp = 58 * waveScale;
+        speed = 88 * speedScale;
+        damage = 12 + s.wave * 1.9 + dmgBonus;
         tag = 'О-19';
       } else if (kind === 'elite') {
         r = 19;
-        hp = 165 * waveScale;
-        speed = 92 * speedScale;
-        damage = 18 + s.wave * 2.4;
+        hp = 185 * waveScale;
+        speed = 94 * speedScale;
+        damage = 18 + s.wave * 2.5 + dmgBonus * 1.25;
         tag = 'О-13 «ГОЛЕМ»';
       } else if (kind === 'boss') {
         if (s.wave === 9) {
           bossVariant = 'baibak';
           tag = 'BIO-SIN01 «БАЙБАК» // ЛЕНЬ';
           r = 38;
-          hp = 1150 * waveScale;
+          hp = 1250 * waveScale;
           speed = 88 * speedScale;
-          damage = 34 + s.wave * 3.0;
+          damage = 34 + s.wave * 3.0 + dmgBonus;
         } else if (s.wave === 3) {
           bossVariant = 'hypertroph';
           tag = 'П-0945 «ГИПЕРТРОФ» (И-06)';
           r = 33;
           hp = 680 * waveScale;
           speed = 76 * speedScale;
-          damage = 26 + s.wave * 2.8;
+          damage = 26 + s.wave * 2.8 + dmgBonus;
         } else if (s.wave === 6) {
           bossVariant = 'symbiont';
           tag = 'О-15 «СИМБИОНТ» (С-88)';
           r = 34;
           hp = 820 * waveScale;
           speed = 72 * speedScale;
-          damage = 28 + s.wave * 3.0;
+          damage = 28 + s.wave * 3.0 + dmgBonus;
         } else {
           bossVariant = s.wave % 9 === 0 ? 'baibak' : 'chronometer';
           tag =
@@ -2040,10 +2053,30 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               ? 'BIO-SIN01 «БАЙБАК» II'
               : 'О-17 «ХРОНОМЕТР» (С-101)';
           r = 36;
-          hp = 980 * waveScale;
-          speed = 82 * speedScale;
-          damage = 32 + s.wave * 3.2;
+          hp = 1080 * waveScale;
+          speed = 84 * speedScale;
+          damage = 32 + s.wave * 3.2 + dmgBonus * 1.3;
         }
+      }
+
+      // На 10+ волне или с 12-го уровня игрока часть мутантов выходит как бронированные АПЕКС-охотники (меньше толпа, но жёстче в разы)
+      const highThreat = s.wave >= 10 || s.player.level >= 12;
+      const apexChance =
+        kind === 'boss' || kind === 'walker'
+          ? 0
+          : kind === 'elite'
+            ? (s.wave >= 12 || s.player.level >= 14 ? 0.55 : 0.25)
+            : 0.26 + Math.min(0.28, waveOver * 0.03 + lvlOver * 0.02);
+      const isApex =
+        kind !== 'boss' && (forceApex || (highThreat && Math.random() < apexChance));
+      let apexArmor: number | undefined;
+      if (isApex) {
+        r = Math.min(27, r * 1.24);
+        hp *= 3.35;
+        speed *= 1.15;
+        damage *= 1.42;
+        apexArmor = 0.22;
+        tag = tag ? `☣️ АПЕКС ${tag}` : '☣️ АПЕКС-ХИЩНИК';
       }
 
       s.enemies.push({
@@ -2058,12 +2091,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         kind,
         tag,
         bossVariant,
+        isApex,
+        apexArmor,
         burnTimer: 0,
         burnDps: 0,
         slowTimer: 0,
         hitFlash: 0,
-        shootCd: 1.5 + Math.random() * 0.8,
-        dashCd: 3.2,
+        shootCd: 1.3 + Math.random() * 0.7,
+        dashCd: isApex || kind === 'elite' ? 2.4 + Math.random() * 1.4 : 3.2,
         dashTimer: 0,
         dashVx: 0,
         dashVy: 0,
@@ -2763,10 +2798,31 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         };
       }
 
-      const targetElites = s.wave >= 2 ? (s.wave >= 6 ? 2 : 1) : 0;
-      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * 0.085) {
+      // Протокол эскалации при 12+ уровне или 10+ волне: толпа сжимается, но выходят Апексы и усиленная элита
+      const highThreat = s.wave >= 10 || p.level >= 12;
+      if (highThreat && !s.escalationBannerShown) {
+        s.escalationBannerShown = true;
+        s.banner = {
+          title: '☣️ ПРОТОКОЛ ЭСКАЛАЦИИ // ОРДА СЖАТА — МУТАНТЫ В РАЗЫ СИЛЬНЕЕ!',
+          subtitle:
+            'Слабых стай больше нет: на охоту выходят бронированные Апекс-мутанты и усиленная элита О-13!',
+          tone: 'boss',
+          life: 5.5,
+        };
+        tapeSynth.playCriticalAlarm();
+      }
+
+      const targetElites =
+        s.wave >= 2
+          ? highThreat
+            ? 4 + Math.floor(s.wave / 5)
+            : s.wave >= 6
+              ? 2
+              : 1
+          : 0;
+      if (s.elitesSpawnedForWave < targetElites && Math.random() < dt * (highThreat ? 0.22 : 0.085)) {
         s.elitesSpawnedForWave += 1;
-        spawnMutant('elite');
+        spawnMutant('elite', highThreat && Math.random() < 0.45);
       }
 
       // Гарантированный резервный сброс Ядерной кнопки на 3 и 6 волне (если ещё не выпала с мобов)
@@ -2891,23 +2947,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
       }
 
-      // Dense Horde Spawning (paused during emptySearch after Blue Pill)
+      // Compact Quality-Over-Quantity Spawning (paused during emptySearch after Blue Pill)
       if (!s.emptySearch?.active) {
         s.spawnTimer -= dt;
-        const maxEnemiesOnMap = Math.min(200, 48 + s.wave * 16);
+        const maxEnemiesOnMap = highThreat
+          ? Math.min(72, 46 + Math.floor(s.wave * 1.2))
+          : Math.min(95, 38 + s.wave * 7);
         if (s.spawnTimer <= 0 && s.enemies.length < maxEnemiesOnMap) {
-          const batch = Math.min(11, 3 + Math.floor(s.wave * 0.95));
+          const batch = highThreat
+            ? Math.min(4, 2 + Math.floor(s.wave / 8))
+            : Math.min(7, 3 + Math.floor(s.wave * 0.6));
           for (let i = 0; i < batch; i += 1) {
             const roll = Math.random();
             let kind: MutantKind = 'walker';
-            if (s.wave >= 5 && roll < 0.12) kind = 'frost';
-            else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
-            else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
-            else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
-            else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
+            if (highThreat) {
+              // После 10 волны / 12 уровня почти нет слабых walker — спавнятся тяжёлые, стрелки и элита
+              if (roll < 0.16) kind = 'elite';
+              else if (roll < 0.38) kind = 'brute';
+              else if (roll < 0.56) kind = 'spine';
+              else if (roll < 0.74) kind = 'acid';
+              else if (roll < 0.88) kind = 'frost';
+              else if (roll < 0.96) kind = 'runner';
+              else kind = 'walker';
+            } else {
+              if (s.wave >= 5 && roll < 0.12) kind = 'frost';
+              else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
+              else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
+              else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
+              else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
+            }
             spawnMutant(kind);
           }
-          s.spawnTimer = Math.max(0.11, 0.48 - s.wave * 0.04);
+          s.spawnTimer = highThreat
+            ? Math.max(0.32, 0.56 - s.wave * 0.014)
+            : Math.max(0.2, 0.52 - s.wave * 0.035);
         }
       }
 
@@ -4743,7 +4816,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
 
             if (proj.knockback > 0 && e.kind !== 'boss') {
               const spd = Math.hypot(proj.vx, proj.vy) || 1;
-              const kbScale = e.kind === 'brute' || e.kind === 'elite' ? 0.45 : 1;
+              const kbScale = e.isApex ? 0.15 : e.kind === 'brute' || e.kind === 'elite' ? 0.4 : 1;
               e.x += (proj.vx / spd) * proj.knockback * kbScale;
               e.y += (proj.vy / spd) * proj.knockback * kbScale;
             }
@@ -4962,50 +5035,89 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           e.y += (dy / dist) * e.speed * slowFactor * dt;
         }
 
-        // О-12 «Носитель» (кислотный плевок)
-        if (e.kind === 'acid' && dist < 350) {
+        // О-12 «Носитель» (кислотный плевок — на 11+ волне / 13+ уровне Апексы бьют веером)
+        if (e.kind === 'acid' && dist < 380) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
-            e.shootCd = Math.max(2.0, 2.8 - s.wave * 0.05);
-            s.projectiles.push({
-              x: e.x,
-              y: e.y,
-              vx: (dx / dist) * 215,
-              vy: (dy / dist) * 215,
-              r: 4.8,
-              damage: e.damage * 0.68,
-              pierce: 0,
-              ricochetLeft: 0,
-              knockback: 0,
-              hitIds: new Set(),
-              color: '#84cc16',
-              life: 1.9,
-              isEnemy: true,
-            });
+            const hardAcid = s.wave >= 11 || p.level >= 13;
+            e.shootCd = hardAcid ? Math.max(1.55, 2.35 - s.wave * 0.04) : Math.max(2.0, 2.8 - s.wave * 0.05);
+            const baseAng = Math.atan2(dy, dx);
+            const shots = e.isApex && hardAcid ? 3 : 1;
+            const projSpd = hardAcid ? 245 : 215;
+            for (let si = 0; si < shots; si += 1) {
+              const ang = baseAng + (si - (shots - 1) / 2) * 0.22;
+              s.projectiles.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(ang) * projSpd,
+                vy: Math.sin(ang) * projSpd,
+                r: e.isApex ? 5.6 : 4.8,
+                damage: e.damage * 0.68,
+                pierce: 0,
+                ricochetLeft: 0,
+                knockback: 0,
+                hitIds: new Set(),
+                color: '#84cc16',
+                life: 2.0,
+                isEnemy: true,
+              });
+            }
           }
         }
 
-        // М-02 «Спинорост» (ослабленный одиночный костяной плевок)
-        if (e.kind === 'spine' && dist < 330) {
+        // М-02 «Спинорост» (на 11+ волне / 13+ уровне — веер из 2–3 костяных шипов!)
+        if (e.kind === 'spine' && dist < 370) {
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
-            e.shootCd = 4.4;
-            const ang = Math.atan2(dy, dx);
-            s.projectiles.push({
-              x: e.x,
-              y: e.y,
-              vx: Math.cos(ang) * 205,
-              vy: Math.sin(ang) * 205,
-              r: 4.2,
-              damage: e.damage * 0.54,
-              pierce: 0,
-              ricochetLeft: 0,
-              knockback: 0,
-              hitIds: new Set(),
-              color: '#d8b4fe',
-              life: 1.75,
-              isEnemy: true,
-            });
+            const hardSpine = s.wave >= 11 || p.level >= 13;
+            e.shootCd = hardSpine ? (e.isApex ? 2.4 : 2.95) : 4.4;
+            const baseAng = Math.atan2(dy, dx);
+            const shots = hardSpine ? (e.isApex ? 3 : 2) : 1;
+            const projSpd = hardSpine ? 240 : 205;
+            for (let si = 0; si < shots; si += 1) {
+              const ang = baseAng + (si - (shots - 1) / 2) * 0.24;
+              s.projectiles.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(ang) * projSpd,
+                vy: Math.sin(ang) * projSpd,
+                r: e.isApex ? 5 : 4.2,
+                damage: e.damage * 0.56,
+                pierce: 0,
+                ricochetLeft: 0,
+                knockback: 0,
+                hitIds: new Set(),
+                color: '#d8b4fe',
+                life: 1.85,
+                isEnemy: true,
+              });
+            }
+          }
+        }
+
+        // Хищный рывок для Апексов и усиленной элиты О-13 (не даёт игроку стоять столбом)
+        if (
+          e.kind !== 'boss' &&
+          (e.isApex || (e.kind === 'elite' && (s.wave >= 10 || p.level >= 12)))
+        ) {
+          e.dashCd -= dt;
+          if (e.dashCd <= 0 && dist < 370 && dist > e.r + 36) {
+            e.dashCd = e.isApex ? 3.8 : 4.6;
+            e.dashTimer = 0.26;
+            const dashSpd = e.isApex ? 320 : 285;
+            e.dashVx = (dx / dist) * dashSpd;
+            e.dashVy = (dy / dist) * dashSpd;
+            if (s.rings.length < 36) {
+              s.rings.push({
+                x: e.x,
+                y: e.y,
+                r: e.r,
+                maxR: e.r + 24,
+                color: '#f59e0b',
+                life: 0.24,
+                maxLife: 0.24,
+              });
+            }
           }
         }
 
@@ -5994,14 +6106,16 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           : Math.sin(s.elapsedSec * (e.kind === 'runner' ? 12 : 6) + e.id) * 2.2;
         const sc = e.r / 13;
 
-        if (e.kind === 'elite' || e.kind === 'boss') {
+        if (e.kind === 'elite' || e.kind === 'boss' || e.isApex) {
           ctx.strokeStyle =
             e.bossVariant === 'baibak'
               ? '#dc2626'
-              : e.kind === 'boss'
-                ? '#facc15'
-                : '#ef4444';
-          ctx.lineWidth = e.bossVariant === 'baibak' ? 3 : 2.2;
+              : e.isApex
+                ? '#f59e0b'
+                : e.kind === 'boss'
+                  ? '#facc15'
+                  : '#ef4444';
+          ctx.lineWidth = e.bossVariant === 'baibak' ? 3 : e.isApex ? 2.4 : 2.2;
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
           ctx.stroke();
@@ -6194,7 +6308,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           popRestore();
         }
 
-        if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute')) {
+        if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute' || e.isApex)) {
           ctx.font = 'bold 9px monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle =
@@ -6202,13 +6316,15 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               ? '#facc15'
               : e.kind === 'boss'
                 ? '#fca5a5'
-                : e.kind === 'elite'
-                  ? '#f87171'
-                  : '#93c5fd';
+                : e.isApex
+                  ? '#fbbf24'
+                  : e.kind === 'elite'
+                    ? '#f87171'
+                    : '#93c5fd';
           ctx.fillText(e.tag, e.x, e.y - e.r - 14);
         }
 
-        if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss')) {
+        if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss' || e.isApex)) {
           const bw = e.r * 2;
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw, 4);
