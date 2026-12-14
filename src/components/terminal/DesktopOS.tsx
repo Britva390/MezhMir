@@ -121,6 +121,7 @@ function makeAllUnlockedState(): PersistedUnlockState {
     patients: true,
     special: true,
     docs: true,
+    registry: true,
     island: true,
     stashes: true,
     factions: Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true])),
@@ -286,6 +287,7 @@ export function DesktopOS() {
       patients: applyCollapse('patients', base.patients),
       special: applyCollapse('special', base.special),
       docs: applyCollapse('docs', base.docs),
+      registry: applyCollapse('registry', base.registry),
       island: applyCollapse('island', base.island),
       stashes: applyCollapse('stashes', base.stashes),
       factions: filteredFactions,
@@ -295,7 +297,7 @@ export function DesktopOS() {
   }, [isAdmin, profile?.unlockedState, tempCollapsed]);
 
   const updateUnlock = (
-    key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'island' | 'stashes',
+    key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'registry' | 'island' | 'stashes',
     val: boolean
   ) => {
     if (val) {
@@ -435,7 +437,8 @@ export function DesktopOS() {
     {
       id: 'registry',
       label: 'Сводный реестр',
-      badge: 'ДАМП-09',
+      badge: unlocks.registry ? 'ДАМП-09' : 'LOCK',
+      locked: !unlocks.registry,
       icon: FolderLock,
     },
     {
@@ -879,6 +882,12 @@ export function DesktopOS() {
                 </span>
               </div>
               <div className="flex justify-between">
+                <span>Сводный реестр:</span>
+                <span className={unlocks.registry ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.registry ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span>Карта / ГРП:</span>
                 <span className={unlocks.island ? 'text-emerald-400' : 'text-red-400'}>
                   {unlocks.island ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
@@ -1189,7 +1198,12 @@ export function DesktopOS() {
             )}
 
             {activeTab === 'registry' && (
-              <ArchiveRegistryModule onOpenPerson={openPersonById} />
+              <ArchiveRegistryModule
+                isUnlocked={unlocks.registry}
+                onUnlock={() => updateUnlock('registry', true)}
+                onLock={() => updateUnlock('registry', false)}
+                onOpenPerson={openPersonById}
+              />
             )}
 
             {activeTab === 'island' && (

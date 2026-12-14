@@ -100,6 +100,7 @@ const SECTION_LABELS: {
   { key: 'audio', label: 'Аудиозаписи' },
   { key: 'photos', label: 'Фотоархив' },
   { key: 'docs', label: 'Документы' },
+  { key: 'registry', label: 'Сводный реестр' },
   { key: 'island', label: 'Карта и группировки' },
   { key: 'stashes', label: 'Схроны (вкладка)' },
 ];
@@ -222,10 +223,21 @@ export function AdminPanelModule() {
       setBannedIps(bRes.ips);
       setBannedDevices(bRes.devices);
       setSecurityStatus(secRes);
-      setVaultRows(vRes.rows);
+      const rowsList = [...vRes.rows];
+      const hasRegistryRow = rowsList.some(
+        (r) => r.scope === 'section' && r.targetId === 'registry'
+      );
+      if (!hasRegistryRow) {
+        rowsList.push({
+          scope: 'section',
+          targetId: 'registry',
+          passwords: ['491836502'],
+        });
+      }
+      setVaultRows(rowsList);
       setVaultError(vRes.error ?? '');
       const draftMap: Record<string, string> = {};
-      for (const r of vRes.rows) {
+      for (const r of rowsList) {
         draftMap[`${r.scope}:${r.targetId}`] = r.passwords.join(', ');
       }
       setVaultEdits(draftMap);

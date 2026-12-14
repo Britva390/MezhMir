@@ -34,9 +34,14 @@ import {
   SERUMS_DATA,
   STAG_RECONSTRUCTION,
 } from '../../config/archiveRegistryData';
+import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { SectionLockGate } from './SectionLockGate';
 
 interface ArchiveRegistryModuleProps {
+  isUnlocked: boolean;
+  onUnlock: () => void;
+  onLock: () => void;
   onOpenPerson: (personId: string) => void;
   initialSection?: RegistrySectionId;
 }
@@ -72,6 +77,9 @@ const TIER_COLOR_MAP: Record<
 };
 
 export function ArchiveRegistryModule({
+  isUnlocked,
+  onUnlock,
+  onLock,
   onOpenPerson,
   initialSection = 'overview',
 }: ArchiveRegistryModuleProps) {
@@ -80,6 +88,21 @@ export function ArchiveRegistryModule({
   const [expGroup, setExpGroup] = useState<ExperimentGroupId | 'all'>('all');
   const [sealedNoticeOpen, setSealedNoticeOpen] = useState(false);
   const [expandedSerum, setExpandedSerum] = useState<string>('omega-c');
+
+  if (!isUnlocked) {
+    return (
+      <SectionLockGate
+        title="Сводный реестр дампа комплекса"
+        subtitle="Восстановленные протоколы экспериментов, сывороток, объектов и хронология инцидента на Оленьем острове."
+        badge="ДАМП-09 // СВОДНЫЙ РЕЕСТР"
+        sectionKey="registry"
+        targetKey="REGISTRY"
+        expectedPasswords={TERMINAL_CONFIG.passwords.registry}
+        hintCode={TERMINAL_CONFIG.passwords.registry[0] ?? '—'}
+        onUnlock={onUnlock}
+      />
+    );
+  }
 
   const filteredExperiments =
     expGroup === 'all'
@@ -105,13 +128,23 @@ export function ArchiveRegistryModule({
             </p>
           </div>
 
-          <button
-            onClick={() => onOpenPerson('person-1332')}
-            className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-500/45 bg-red-500/15 px-3.5 py-2 font-mono-tech text-xs font-semibold text-red-200 uppercase transition-colors hover:bg-red-500/25"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>К объекту 1332</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onLock}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-300 hover:border-red-500/50 hover:text-red-300"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Закрыть реестр</span>
+            </button>
+            <button
+              onClick={() => onOpenPerson('person-1332')}
+              className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-500/45 bg-red-500/15 px-3.5 py-2 font-mono-tech text-xs font-semibold text-red-200 uppercase transition-colors hover:bg-red-500/25"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>К объекту 1332</span>
+            </button>
+          </div>
         </div>
 
         {/* Section Tabs Grid */}
