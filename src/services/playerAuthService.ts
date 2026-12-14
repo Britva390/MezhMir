@@ -2606,7 +2606,7 @@ export function recordHackCascadeStats(delta: {
 
 export async function unlockSectionViaHack(
   userId: string,
-  sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry' | 'quantum',
+  sectionId: 'terminal' | 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry' | 'quantum',
   currentState: PersistedUnlockState
 ): Promise<{
   ok: boolean;

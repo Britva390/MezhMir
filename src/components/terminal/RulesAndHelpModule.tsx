@@ -91,8 +91,9 @@ export function RulesAndHelpModule() {
             </div>
             <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
               <li>
-                <strong className="text-red-300">+25% за неверный пароль</strong> — любой
-                неудачный ввод ключа на экране входа, в разделах, группировках или схронах.
+                <strong className="text-red-300">+25% за неверный пароль или сбой CMD</strong> —
+                любой неудачный ввод ключа или ошибка в мини-игре каскадного CMD-взлома на экране
+                входа в терминал.
               </li>
               <li>
                 <strong className="text-red-300">+25% за быструю выгрузку файлов</strong> — если
