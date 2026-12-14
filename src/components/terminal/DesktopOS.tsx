@@ -816,7 +816,7 @@ export function DesktopOS() {
                   className="flex w-full cursor-pointer items-center gap-2 rounded border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-left font-mono-tech text-[11px] text-red-300 transition-colors hover:bg-red-500/20"
                 >
                   <Lock className="h-3 w-3 shrink-0" />
-                  <span className="truncate">ЗАШИФРОВАНО [CMD / ПАРОЛЬ]</span>
+                  <span className="truncate">ЗАШИФРОВАНО [ПАРОЛЬ]</span>
                 </button>
               ) : (
                 <div className="space-y-1">
