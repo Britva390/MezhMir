@@ -101,6 +101,7 @@ const SECTION_LABELS: {
   { key: 'photos', label: 'Фотоархив' },
   { key: 'docs', label: 'Документы' },
   { key: 'registry', label: 'Сводный реестр' },
+  { key: 'quantum', label: 'Квантовые опыты' },
   { key: 'island', label: 'Карта и группировки' },
   { key: 'stashes', label: 'Схроны (вкладка)' },
 ];
@@ -232,6 +233,16 @@ export function AdminPanelModule() {
           scope: 'section',
           targetId: 'registry',
           passwords: ['491836502'],
+        });
+      }
+      const hasQuantumRow = rowsList.some(
+        (r) => r.scope === 'section' && r.targetId === 'quantum'
+      );
+      if (!hasQuantumRow) {
+        rowsList.push({
+          scope: 'section',
+          targetId: 'quantum',
+          passwords: ['648291305'],
         });
       }
       setVaultRows(rowsList);

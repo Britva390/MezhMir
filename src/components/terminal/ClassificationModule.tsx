@@ -10,15 +10,21 @@ import {
   Users,
   Cpu,
   Radio,
+  Lock,
 } from 'lucide-react';
 import {
   ALLOWED_MINIMAL_BIO_CODES,
   shouldHideSpoilers,
 } from '../../config/visibilityRules';
+import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { SectionLockGate } from './SectionLockGate';
 
 interface ClassificationModuleProps {
   onOpenPerson: (personId: string) => void;
+  isQuantumUnlocked: boolean;
+  onUnlockQuantum: () => void;
+  onLockQuantum: () => void;
 }
 
 interface InfectedClass {
@@ -266,7 +272,12 @@ const QUANTUM_EXPERIMENTS: QuantumExperiment[] = [
   },
 ];
 
-export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps) {
+export function ClassificationModule({
+  onOpenPerson,
+  isQuantumUnlocked,
+  onUnlockQuantum,
+  onLockQuantum,
+}: ClassificationModuleProps) {
   const { effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [subTab, setSubTab] = useState<'infected' | 'quantum' | 'stag'>('infected');
   const [dangerFilter, setDangerFilter] = useState<string>('ALL');
@@ -325,8 +336,14 @@ export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps
                   : 'border-slate-700 bg-black/50 text-slate-300 hover:border-slate-500'
               }`}
             >
-              <Atom className="h-3.5 w-3.5" />
-              <span>Квантовые опыты ({QUANTUM_EXPERIMENTS.length})</span>
+              {isQuantumUnlocked ? (
+                <Atom className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 text-amber-400" />
+              )}
+              <span>
+                Квантовые опыты ({isQuantumUnlocked ? QUANTUM_EXPERIMENTS.length : 'LOCK'})
+              </span>
             </button>
             <button
               onClick={() => setSubTab('stag')}
@@ -449,7 +466,20 @@ export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps
       )}
 
       {/* TAB 2: S.T.A.G. QUANTUM EXPERIMENTS */}
-      {subTab === 'quantum' && (
+      {subTab === 'quantum' && !isQuantumUnlocked && (
+        <SectionLockGate
+          title="Квантовые опыты S.T.A.G."
+          subtitle="Закрытые отчёты Квантового отдела по телепортации материи, буферам MZP/MSB, нано-дронам NRDs и аномалиям QFP."
+          badge="QIT-06 // КВАНТОВЫЙ ОТДЕЛ"
+          sectionKey="quantum"
+          targetKey="QUANTUM"
+          expectedPasswords={TERMINAL_CONFIG.passwords.quantum}
+          hintCode={TERMINAL_CONFIG.passwords.quantum[0] ?? '—'}
+          onUnlock={onUnlockQuantum}
+        />
+      )}
+
+      {subTab === 'quantum' && isQuantumUnlocked && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-cyan-500/30 bg-[#070d12] p-4">
             <div className="flex items-start gap-3">
@@ -463,6 +493,14 @@ export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps
                 Блока «Альфа».
               </div>
             </div>
+            <button
+              type="button"
+              onClick={onLockQuantum}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+            >
+              <Lock className="h-3 w-3" />
+              <span>Закрыть раздел</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[#0a0f14] px-4 py-3">

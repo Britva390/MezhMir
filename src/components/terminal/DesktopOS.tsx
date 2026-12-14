@@ -122,6 +122,7 @@ function makeAllUnlockedState(): PersistedUnlockState {
     special: true,
     docs: true,
     registry: true,
+    quantum: true,
     island: true,
     stashes: true,
     factions: Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true])),
@@ -288,6 +289,7 @@ export function DesktopOS() {
       special: applyCollapse('special', base.special),
       docs: applyCollapse('docs', base.docs),
       registry: applyCollapse('registry', base.registry),
+      quantum: applyCollapse('quantum', base.quantum),
       island: applyCollapse('island', base.island),
       stashes: applyCollapse('stashes', base.stashes),
       factions: filteredFactions,
@@ -297,7 +299,7 @@ export function DesktopOS() {
   }, [isAdmin, profile?.unlockedState, tempCollapsed]);
 
   const updateUnlock = (
-    key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'registry' | 'island' | 'stashes',
+    key: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'docs' | 'registry' | 'quantum' | 'island' | 'stashes',
     val: boolean
   ) => {
     if (val) {
@@ -888,6 +890,12 @@ export function DesktopOS() {
                 </span>
               </div>
               <div className="flex justify-between">
+                <span>Квантовые опыты:</span>
+                <span className={unlocks.quantum ? 'text-emerald-400' : 'text-red-400'}>
+                  {unlocks.quantum ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span>Карта / ГРП:</span>
                 <span className={unlocks.island ? 'text-emerald-400' : 'text-red-400'}>
                   {unlocks.island ? 'ОТКРЫТ' : 'ЗАКРЫТ'}
@@ -1194,7 +1202,12 @@ export function DesktopOS() {
             }
           >
             {activeTab === 'classification' && (
-              <ClassificationModule onOpenPerson={openPersonById} />
+              <ClassificationModule
+                onOpenPerson={openPersonById}
+                isQuantumUnlocked={unlocks.quantum}
+                onUnlockQuantum={() => updateUnlock('quantum', true)}
+                onLockQuantum={() => updateUnlock('quantum', false)}
+              />
             )}
 
             {activeTab === 'registry' && (
