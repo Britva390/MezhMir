@@ -156,7 +156,7 @@ export function GlobalSearchModal({
       }
     }
 
-    if (!hiddenTabs.includes('registry')) {
+    if (!hiddenTabs.includes('registry') && unlocks.registry) {
       for (const exp of DUMP_EXPERIMENTS) {
         const hay = `${exp.code} ${exp.title} ${exp.goal} ${exp.result}`.toLowerCase();
         if (hay.includes(q)) {

@@ -393,6 +393,7 @@ export function computePlayerScore(ctx: AchievementContext): {
     st.audio,
     st.photos,
     st.docs,
+    st.registry,
     st.island,
     st.stashes,
   ].filter(Boolean).length;

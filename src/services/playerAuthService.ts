@@ -16,6 +16,7 @@ export interface PersistedUnlockState {
   special: boolean;
   docs: boolean;
   docsVia?: 'password' | 'cmd';
+  registry: boolean;
   island: boolean;
   stashes: boolean;
   factions: Record<string, boolean>;
@@ -231,6 +232,7 @@ export function createFullUnlockState(
     patients: true,
     special: true,
     docs: true,
+    registry: true,
     island: true,
     stashes: true,
     factions,
@@ -248,6 +250,7 @@ export function createEmptyUnlockState(): PersistedUnlockState {
     patients: false,
     special: false,
     docs: false,
+    registry: false,
     island: false,
     stashes: false,
     factions: {},
@@ -267,6 +270,7 @@ export function normalizeUnlockState(raw: unknown): PersistedUnlockState {
     special: Boolean(obj.special),
     docs: Boolean(obj.docs),
     docsVia: obj.docsVia === 'cmd' || obj.docsVia === 'password' ? obj.docsVia : undefined,
+    registry: Boolean(obj.registry),
     island: Boolean(obj.island),
     stashes: Boolean(obj.stashes),
     factions: obj.factions && typeof obj.factions === 'object' ? { ...obj.factions } : {},
@@ -2598,7 +2602,7 @@ export function recordHackCascadeStats(delta: {
 
 export async function unlockSectionViaHack(
   userId: string,
-  sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes',
+  sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry',
   currentState: PersistedUnlockState
 ): Promise<{
   ok: boolean;
