@@ -14,7 +14,7 @@ interface SectionLockGateProps {
   title: string;
   subtitle: string;
   badge: string;
-  sectionKey: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'island' | 'stashes' | 'registry';
+  sectionKey: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'island' | 'stashes' | 'registry' | 'quantum';
   targetKey?: string;
   expectedPasswords: string[];
   hintCode: string;

@@ -113,7 +113,7 @@ interface PlayerAuthContextValue {
   }) => void;
   flagCmdHackerFail: (reason: string) => Promise<void>;
   unlockSectionByHack: (
-    sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry',
+    sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry' | 'quantum',
     opts?: { perfect?: boolean; isGhost?: boolean }
   ) => Promise<{ reducedSteps: number; newTracePercent: number }>;
   rewardStagTraceMasking: (
@@ -631,7 +631,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const unlockSectionByHack = useCallback(
     async (
-      sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry',
+      sectionId: 'docs' | 'staff' | 'patients' | 'special' | 'audio' | 'photos' | 'island' | 'stashes' | 'registry' | 'quantum',
       opts?: { perfect?: boolean; isGhost?: boolean }
     ) => {
       if (!profile) return { reducedSteps: 0, newTracePercent: 0 };

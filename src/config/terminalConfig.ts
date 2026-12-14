@@ -17,6 +17,7 @@ export const TERMINAL_CONFIG = {
     dossierStaff: [] as string[],
     docsAdmin: [] as string[],
     registry: [] as string[],
+    quantum: [] as string[],
     docsUsbCode: '4412',
     docsDirectorName: 'Леонид Петрович Громов',
   },
