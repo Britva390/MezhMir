@@ -76,18 +76,18 @@ export function SectionLockGate({
   // Ивент-ловушка для сектора «Квантовые опыты» (QIT-06)
   const [trapStage, setTrapStage] = useState<TrapStage>('none');
   const [trapGames, setTrapGames] = useState<HackGameId[]>([]);
-  const [alarmCountdown, setAlarmCountdown] = useState(3);
+  const [alarmCountdown, setAlarmCountdown] = useState(10);
 
   const isQuantumTrap =
     sectionKey === 'quantum' && Boolean(siteSettings?.quantumTrapEnabled ?? true);
 
-  // Анимация перехвата: 0.9с «пароль принят» -> 3.0с тревога S.T.A.G. -> автозапуск взлома
+  // Анимация перехвата: 0.95с «пароль принят» -> 10с тревога S.T.A.G. -> автозапуск взлома
   useEffect(() => {
     if (trapStage !== 'breach_accept') return;
     tapeSynth.playAlertBeep();
     const timer = window.setTimeout(() => {
       tapeSynth.playCriticalAlarm();
-      setAlarmCountdown(3);
+      setAlarmCountdown(10);
       setTrapStage('breach_alarm');
     }, 950);
     return () => window.clearTimeout(timer);
