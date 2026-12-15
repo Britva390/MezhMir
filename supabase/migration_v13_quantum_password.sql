@@ -4,6 +4,6 @@
 -- ============================================================
 
 insert into public.vault_passwords (scope, target_id, passwords) values
-  ('section', 'quantum', array['648291305'])
+  ('section', 'quantum', array['4153'])
 on conflict (scope, target_id) do update
   set passwords = excluded.passwords;

@@ -242,7 +242,7 @@ export function AdminPanelModule() {
         rowsList.push({
           scope: 'section',
           targetId: 'quantum',
-          passwords: ['648291305'],
+          passwords: ['4153'],
         });
       }
       setVaultRows(rowsList);
