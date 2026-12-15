@@ -14,8 +14,13 @@ import {
   Biohazard,
   Radio,
   X,
+  Atom,
 } from 'lucide-react';
-import { ISLAND_MAP_IMAGE } from '../../config/islandFactionsData';
+import {
+  ISLAND_MAP_IMAGE,
+  ISLAND_POINTS,
+  IslandPointOfInterest,
+} from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
   adminCreateMapMarker,
@@ -71,6 +76,8 @@ export function IslandMapView({
   // Dynamic RP markers
   const [markers, setMarkers] = useState<DynamicMapMarker[]>([]);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [showPoiLayer, setShowPoiLayer] = useState(true);
+  const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   const [placingMode, setPlacingMode] = useState(false);
   const [draftCoord, setDraftCoord] = useState<{ x: number; y: number } | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
@@ -373,6 +380,8 @@ export function IslandMapView({
 
   const selectedMarker =
     markers.find((m) => m.id === selectedMarkerId) ?? null;
+  const selectedPoiOnMap: IslandPointOfInterest | null =
+    ISLAND_POINTS.find((p) => p.id === selectedPoiId) ?? null;
 
   const renderMapFrame = (fullscreenMode: boolean) => (
     <div
@@ -396,6 +405,23 @@ export function IslandMapView({
 
         {/* Zoom + Admin Marker Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShowPoiLayer((v) => !v);
+              if (showPoiLayer) setSelectedPoiId(null);
+            }}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
+              showPoiLayer
+                ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                : 'border-slate-700 bg-[#0b1117] text-slate-400 hover:text-slate-200'
+            }`}
+            title="Показать или скрыть ключевые объекты S.T.A.G. и квантовые точки на карте"
+          >
+            <Atom className="h-3 w-3" />
+            <span>Объекты ({ISLAND_POINTS.length})</span>
+          </button>
+
           {effectiveIsAdmin && (
             <button
               type="button"
@@ -515,6 +541,48 @@ export function IslandMapView({
               draggable={false}
               className="h-full w-full object-contain"
             />
+
+            {/* Key S.T.A.G. / Quantum POI Layer */}
+            {showPoiLayer &&
+              ISLAND_POINTS.map((poi) => {
+                const isQuantum = [
+                  'poi-barringer-crater',
+                  'poi-frozen-crypt',
+                  'poi-kmuc-katahdin',
+                  'poi-ancient-temple',
+                  'poi-invictus-storm',
+                ].includes(poi.id);
+                const isSel = selectedPoiId === poi.id;
+                return (
+                  <button
+                    key={poi.id}
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setSelectedMarkerId(null);
+                      setSelectedPoiId(isSel ? null : poi.id);
+                    }}
+                    style={{
+                      left: `${poi.xPct}%`,
+                      top: `${poi.yPct}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`,
+                    }}
+                    title={`${poi.code} — ${poi.name}`}
+                    className={`absolute z-10 flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase shadow-md transition-transform hover:scale-110 ${
+                      isQuantum
+                        ? 'border-cyan-300 bg-cyan-950/90 text-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.65)]'
+                        : 'border-emerald-300 bg-emerald-950/90 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.65)]'
+                    } ${isSel ? 'ring-2 ring-white' : ''}`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isQuantum ? 'bg-cyan-300' : 'bg-emerald-300'
+                      }`}
+                    />
+                    <span>{poi.code}</span>
+                  </button>
+                );
+              })}
 
             {/* Dynamic Markers Overlay */}
             {markers.map((m) => {
@@ -699,6 +767,32 @@ export function IslandMapView({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
+        </div>
+      )}
+
+      {selectedPoiOnMap && (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-cyan-500/35 bg-[#070d14] p-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-cyan-500/50 bg-cyan-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-cyan-200 uppercase">
+                {selectedPoiOnMap.code}
+              </span>
+              <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                {selectedPoiOnMap.gridCoord}
+              </span>
+            </div>
+            <div className="font-display mt-1 text-base font-bold text-white uppercase">
+              {selectedPoiOnMap.name}
+            </div>
+            <p className="mt-1 text-xs text-slate-300">{selectedPoiOnMap.shortDesc}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedPoiId(null)}
+            className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>

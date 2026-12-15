@@ -17,6 +17,10 @@ import {
   shouldHideSpoilers,
 } from '../../config/visibilityRules';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
+import {
+  QUANTUM_ARCHIVE_SECTIONS,
+  QuantumArchiveCallout,
+} from '../../config/quantumArchiveData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
 
@@ -146,6 +150,23 @@ const INFECTED_CLASSES: InfectedClass[] = [
       { id: 'person-1332', label: 'Объект 1332 (Д-р Соколова)' },
       { id: 'person-1338', label: 'Объект 1338 (Саша)' },
     ],
+  },
+  {
+    code: 'QNT-SMOKE',
+    tier: 'КЛАСС V // КВАНТОВАЯ АНОМАЛИЯ',
+    title: 'Дымовая сущность и Резонансное заражение',
+    dangerLevel: 'ЭКСТРЕМАЛЬНЫЙ',
+    badgeCls: 'border-cyan-500/50 bg-cyan-950/60 text-cyan-200',
+    agentOrVaccine:
+      'НЕ БИО-ВИРУС // Побочный распад телепортации Объекта III (Протокол «Гамма» + Cryostabil 47)',
+    symptoms: [
+      'Полуразумные дымовые облака распада материи с ледяно-голубым ядром («форма без костей, которая учится ходить»).',
+      'Способны мгновенно смещаться на короткие дистанции; при подрыве высвобождают облако частиц.',
+      'Резонансное заражение: частицы внедряются в молекулярную структуру живых тканей, вызывая кристаллический холод и структурную нестабильность.',
+    ],
+    containmentProtocol:
+      'Обычное стрелковое оружие неэффективно; взрывы провоцируют выброс частиц. Изолируются исключительно в Квантовых изолирующих сферах (КИС) с полем гиперстазиса HSF (зафиксировано 47 сфер в KMUC).',
+    linkedSubjects: [{ id: 'staff-u05', label: 'Д-р С. Купер / Архив 04' }],
   },
 ];
 
@@ -281,7 +302,60 @@ export function ClassificationModule({
   const { effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [subTab, setSubTab] = useState<'infected' | 'quantum' | 'stag'>('infected');
   const [dangerFilter, setDangerFilter] = useState<string>('ALL');
+  const [quantumView, setQuantumView] = useState<'archive' | 'experiments'>('archive');
+  const [archiveId, setArchiveId] = useState<string>(QUANTUM_ARCHIVE_SECTIONS[0].id);
   const [quantumFilter, setQuantumFilter] = useState<string>('ALL');
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; caption: string } | null>(null);
+
+  const activeArchive =
+    QUANTUM_ARCHIVE_SECTIONS.find((s) => s.id === archiveId) ?? QUANTUM_ARCHIVE_SECTIONS[0];
+
+  const resolveMedia = (path: string) =>
+    path.startsWith('http') || path.startsWith('/')
+      ? path
+      : `${import.meta.env.BASE_URL}${path}`;
+
+  const renderCallout = (c: QuantumArchiveCallout) => {
+    const cls =
+      c.tone === 'red'
+        ? 'border-red-500/45 bg-red-950/20 text-red-100'
+        : c.tone === 'cyan'
+          ? 'border-cyan-500/45 bg-cyan-950/20 text-cyan-100'
+          : 'border-amber-500/45 bg-amber-950/20 text-amber-100';
+    const titleCls =
+      c.tone === 'red'
+        ? 'text-red-300'
+        : c.tone === 'cyan'
+          ? 'text-cyan-300'
+          : 'text-amber-300';
+    return (
+      <div className={`rounded border p-4 font-mono-tech text-xs leading-relaxed ${cls}`}>
+        {c.title && (
+          <div className={`mb-2 text-[11px] font-bold tracking-wider uppercase ${titleCls}`}>
+            {c.title}
+          </div>
+        )}
+        {c.paragraphs?.map((p, idx) => (
+          <p key={idx} className={idx > 0 ? 'mt-2' : ''}>
+            {p}
+          </p>
+        ))}
+        {c.bullets && c.bullets.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {c.bullets.map((b, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {c.source && (
+          <div className="mt-2 text-right text-[10px] opacity-75">Источник: {c.source}</div>
+        )}
+      </div>
+    );
+  };
 
   const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
   const visibleClasses = hideSpoilers
@@ -486,24 +560,203 @@ export function ClassificationModule({
               <Cpu className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
               <div className="text-xs leading-relaxed text-slate-300">
                 <strong className="text-cyan-200">
-                  Квантовый отдел S.T.A.G. INDUSTRIES (Deerisle / Ледяной склеп — Южный кратер):
+                  Квантовый комплекс S.T.A.G. на Оленьем острове // Архивный терминал 04:
                 </strong>{' '}
-                серия закрытых экспериментов по телепортации материи, квантовым буферам состояния
-                (MZP), нано-коррекции (NRDs) и сопряжению квантовых маяков (QERBs) с био-угрозами
-                Блока «Альфа».
+                реконструированная база данных проекта телепортации (Камеры 1–3, KMUC, Файл 89) и
+                реестр опытов QIT / MSM.
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onLockQuantum}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
-            >
-              <Lock className="h-3 w-3" />
-              <span>Закрыть раздел</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setQuantumView('archive')}
+                className={`cursor-pointer rounded border px-3 py-1.5 font-mono-tech text-[11px] font-semibold uppercase transition-colors ${
+                  quantumView === 'archive'
+                    ? 'border-cyan-400 bg-cyan-600 text-white'
+                    : 'border-slate-700 bg-black/50 text-slate-300 hover:border-cyan-500/50'
+                }`}
+              >
+                Архивный терминал 04
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuantumView('experiments')}
+                className={`cursor-pointer rounded border px-3 py-1.5 font-mono-tech text-[11px] font-semibold uppercase transition-colors ${
+                  quantumView === 'experiments'
+                    ? 'border-cyan-400 bg-cyan-600 text-white'
+                    : 'border-slate-700 bg-black/50 text-slate-300 hover:border-cyan-500/50'
+                }`}
+              >
+                Опыты EXP-Q ({QUANTUM_EXPERIMENTS.length})
+              </button>
+              <button
+                type="button"
+                onClick={onLockQuantum}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+              >
+                <Lock className="h-3 w-3" />
+                <span>Закрыть раздел</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[#0a0f14] px-4 py-3">
+          {quantumView === 'archive' && (
+            <div className="overflow-hidden rounded-md border border-cyan-500/35 bg-[#05080b]">
+              {/* Top terminal strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/40 bg-[#071017] px-4 py-2.5 font-mono-tech">
+                <div>
+                  <div className="text-xs font-bold tracking-widest text-cyan-300 uppercase">
+                    S.T.A.G. INDUSTRIES
+                  </div>
+                  <div className="text-[10px] text-slate-400 uppercase">
+                    КВАНТОВЫЙ КОМПЛЕКС НА ОЛЕНЬЕМ ОСТРОВЕ // АРХИВНЫЙ ТЕРМИНАЛ 04
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold tracking-wider text-red-400 uppercase">
+                  СОВЕРШЕННО СЕКРЕТНО // УРОВЕНЬ ДОПУСКА 5
+                </span>
+              </div>
+
+              <div className="grid lg:grid-cols-[270px_1fr]">
+                {/* Left Sidebar Navigation */}
+                <aside className="border-b border-slate-800 bg-[#070b10] p-2.5 lg:border-r lg:border-b-0">
+                  <div className="space-y-1">
+                    {QUANTUM_ARCHIVE_SECTIONS.map((sec) => {
+                      const active = sec.id === activeArchive.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setArchiveId(sec.id)}
+                          className={`w-full cursor-pointer rounded border px-3 py-2.5 text-left font-mono-tech transition-colors ${
+                            active
+                              ? 'border-cyan-400/60 bg-cyan-950/55 text-white'
+                              : 'border-transparent bg-transparent text-slate-400 hover:border-slate-800 hover:bg-slate-900/50 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="text-[9px] tracking-wider text-cyan-400/90 uppercase">
+                            {sec.navGroup}
+                          </div>
+                          <div className="mt-0.5 text-[11px] font-semibold uppercase">
+                            {sec.navLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
+
+                {/* Main Terminal Content */}
+                <div className="space-y-5 p-5 sm:p-6">
+                  <div className="border-b border-slate-800 pb-3">
+                    <h3 className="font-mono-tech text-lg font-bold tracking-wider text-cyan-300 uppercase sm:text-xl">
+                      {activeArchive.pageTitle}
+                    </h3>
+                  </div>
+
+                  {activeArchive.heroImage && (
+                    <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedImage({
+                            src: resolveMedia(activeArchive.heroImage!.src),
+                            caption: activeArchive.heroImage!.caption,
+                          })
+                        }
+                        className="block w-full cursor-zoom-in"
+                      >
+                        <img
+                          src={resolveMedia(activeArchive.heroImage.src)}
+                          alt={activeArchive.heroImage.caption}
+                          loading="lazy"
+                          className="max-h-72 w-full object-cover"
+                        />
+                      </button>
+                      <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
+                        {activeArchive.heroImage.caption} (нажмите для увеличения)
+                      </figcaption>
+                    </figure>
+                  )}
+
+                  {activeArchive.introParagraphs?.map((p, idx) => (
+                    <p key={idx} className="font-mono-tech text-xs leading-relaxed text-slate-200">
+                      {p}
+                    </p>
+                  ))}
+
+                  {activeArchive.leadBanner && renderCallout(activeArchive.leadBanner)}
+
+                  {activeArchive.subsections?.map((sub, idx) => (
+                    <div key={idx} className="space-y-3 border-t border-slate-800/70 pt-4 first:border-t-0 first:pt-0">
+                      <h4 className="border-l-2 border-cyan-400 pl-3 font-mono-tech text-sm font-bold text-white uppercase">
+                        {sub.heading}
+                      </h4>
+
+                      {sub.paragraphs?.map((p, pIdx) => (
+                        <p key={pIdx} className="font-mono-tech text-xs leading-relaxed text-slate-300">
+                          {p}
+                        </p>
+                      ))}
+
+                      {sub.bullets && sub.bullets.length > 0 && (
+                        <ul className="space-y-1.5 font-mono-tech text-xs leading-relaxed text-slate-300">
+                          {sub.bullets.map((b, bIdx) => (
+                            <li key={bIdx} className="flex items-start gap-2">
+                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-cyan-400" />
+                              <span>{b}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {sub.image && (
+                        <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setZoomedImage({
+                                src: resolveMedia(sub.image!.src),
+                                caption: sub.image!.caption,
+                              })
+                            }
+                            className="block w-full cursor-zoom-in"
+                          >
+                            <img
+                              src={resolveMedia(sub.image.src)}
+                              alt={sub.image.caption}
+                              loading="lazy"
+                              className="max-h-72 w-full object-cover"
+                            />
+                          </button>
+                          <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
+                            {sub.image.caption} (нажмите для увеличения)
+                          </figcaption>
+                        </figure>
+                      )}
+
+                      {sub.callout && renderCallout(sub.callout)}
+
+                      {sub.quote && (
+                        <blockquote className="border-l-2 border-red-500 bg-red-950/20 px-4 py-3 font-mono-tech text-xs italic leading-relaxed text-red-100/90">
+                          <div>{sub.quote.text}</div>
+                          {sub.quote.source && (
+                            <footer className="mt-1.5 text-right text-[10px] not-italic text-cyan-300">
+                              Источник: {sub.quote.source}
+                            </footer>
+                          )}
+                        </blockquote>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {quantumView === 'experiments' && (
+            <>
+              <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[#0a0f14] px-4 py-3">
             <span className="font-mono-tech mr-2 text-[11px] text-slate-400 uppercase">
               Статус опытов:
             </span>
@@ -611,6 +864,8 @@ export function ClassificationModule({
               </div>
             ))}
           </div>
+            </>
+          )}
         </div>
       )}
 
@@ -801,6 +1056,34 @@ export function ClassificationModule({
                   применительно к живым людям даже малейшее отклонение критично.
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {zoomedImage && (
+        <div
+          onClick={() => setZoomedImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-4xl overflow-hidden rounded-lg border border-cyan-500/50 bg-[#070b10] shadow-2xl"
+          >
+            <img
+              src={zoomedImage.src}
+              alt={zoomedImage.caption}
+              className="max-h-[80vh] w-full object-contain"
+            />
+            <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 font-mono-tech text-xs text-slate-300">
+              <span>{zoomedImage.caption}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedImage(null)}
+                className="cursor-pointer rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-[11px] text-slate-200 hover:border-cyan-500"
+              >
+                Закрыть
+              </button>
             </div>
           </div>
         </div>
