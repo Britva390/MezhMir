@@ -10,6 +10,11 @@
 alter table public.site_settings
   add column if not exists quantum_trap_enabled boolean not null default true;
 
+insert into public.vault_passwords (scope, target_id, passwords) values
+  ('section', 'quantum', array['4153'])
+on conflict (scope, target_id) do update
+  set passwords = excluded.passwords;
+
 create or replace function public.verify_section_password_only(
   p_scope text,
   p_target_id text,
