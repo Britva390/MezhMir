@@ -1850,6 +1850,27 @@ export function AdminPanelModule() {
                       );
                     })}
                   </div>
+                  {activePlayer.unlockedState.quantumTrapUsed &&
+                    !activePlayer.unlockedState.quantum && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded border border-red-500/45 bg-red-950/30 px-3 py-2 font-mono-tech text-[11px] text-red-200">
+                        <span>
+                          QIT-06: игрок уже ввёл пароль, но провалил ловушку (повторный
+                          ввод заблокирован)
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingId === activePlayer.id}
+                          onClick={() => {
+                            const next = { ...activePlayer.unlockedState };
+                            delete next.quantumTrapUsed;
+                            void applyPlayerState(activePlayer, next);
+                          }}
+                          className="cursor-pointer rounded border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-200 uppercase hover:bg-amber-500/30 disabled:opacity-50"
+                        >
+                          Вернуть попытку
+                        </button>
+                      </div>
+                    )}
                 </div>
 
                 {/* Factions & Members */}

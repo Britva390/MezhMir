@@ -1,9 +1,12 @@
 -- ============================================================
--- Миграция v15: Ивент-ловушка для раздела «Квантовые опыты»
+-- Миграция v15: Ивент-ловушка (1 попытка) для «Квантовые опыты»
 -- 1) Флаг quantum_trap_enabled в site_settings (по умолчанию true)
--- 2) Серверная проверка пароля БЕЗ преждевременной разблокировки
---    (verify_section_password_only) — раздел открывается только
---    после прохождения мини-игр взлома (unlock_section_via_hack).
+-- 2) Пароль раздела section:quantum = '4153'
+-- 3) Серверная проверка пароля с одноразовой блокировкой попытки
+--    (verify_section_password_only): при верном пароле фиксирует
+--    unlocked_state.quantumTrapUsed = true, НО НЕ открывает раздел.
+--    Если игрок проигрывает мини-игры или перезагружает страницу,
+--    повторно ввести пароль он уже не сможет.
 -- Вставьте в Supabase -> SQL Editor -> New query -> Run
 -- ============================================================
 
@@ -29,6 +32,8 @@ declare
   v_uid uuid := auth.uid();
   v_username text;
   v_is_banned boolean := false;
+  v_state jsonb := '{}'::jsonb;
+  v_trap_enabled boolean := true;
   v_fails int := 0;
   v_clean_pass text := upper(trim(coalesce(p_password, '')));
   v_ok boolean := false;
@@ -37,8 +42,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Требуется авторизация.');
   end if;
 
-  select username, coalesce(is_banned, false)
-  into v_username, v_is_banned
+  select username, coalesce(is_banned, false), coalesce(unlocked_state, '{}'::jsonb)
+  into v_username, v_is_banned, v_state
   from public.profiles
   where id = v_uid;
 
@@ -48,6 +53,35 @@ begin
 
   if v_is_banned then
     return jsonb_build_object('ok', false, 'error', 'Аккаунт заблокирован.');
+  end if;
+
+  select coalesce(quantum_trap_enabled, true)
+  into v_trap_enabled
+  from public.site_settings
+  where id = 1;
+
+  -- Проверяем, не сгорела ли уже единственная попытка на QIT-06
+  if p_scope = 'section'
+     and p_target_id = 'quantum'
+     and coalesce(v_trap_enabled, true)
+     and coalesce((v_state->>'quantumTrapUsed')::boolean, false) = true
+     and coalesce((v_state->>'quantum')::boolean, false) = false
+  then
+    insert into public.unlock_events (
+      user_id, username, event_type, target_key, entered_password, success
+    ) values (
+      v_uid,
+      v_username,
+      'failed_password',
+      'quantum:TRAP_BURNED',
+      left(coalesce(nullif(trim(p_password), ''), '(пусто)'), 120),
+      false
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'trap_burned', true,
+      'error', 'Вы уже использовали единственную попытку взлома QIT-06 и не смогли подавить защиту. Ключ аннулирован.'
+    );
   end if;
 
   -- Анти-брутфорс: максимум 8 ошибок за 60 секунд
@@ -91,12 +125,24 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Неверный пароль.');
   end if;
 
-  -- Важно: unlocked_state НЕ меняем! Раздел откроется только после прохождения взлома.
-  return jsonb_build_object('ok', true, 'trap_triggered', true);
+  -- Пароль верный! Помечаем единственную попытку использованной,
+  -- НО quantum по-прежнему НЕ открываем (откроется только после взлома).
+  if p_scope = 'section' and p_target_id = 'quantum' and coalesce(v_trap_enabled, true) then
+    perform set_config('app.allow_unlock_update', '1', true);
+    v_state := jsonb_set(v_state, array['quantumTrapUsed'], 'true'::jsonb, true);
+    update public.profiles
+    set unlocked_state = v_state
+    where id = v_uid;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'trap_triggered', true,
+    'unlocked_state', v_state
+  );
 end;
 $$;
 
--- На всякий случай гарантируем, что unlock_section_via_hack принимает 'quantum', 'registry' и 'terminal'
 create or replace function public.unlock_section_via_hack(
   p_section_id text
 )
