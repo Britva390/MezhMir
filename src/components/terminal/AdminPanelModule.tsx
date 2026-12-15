@@ -2786,6 +2786,32 @@ export function AdminPanelModule() {
               </label>
             </div>
 
+            <div className="rounded border border-rose-500/40 bg-rose-950/15 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={siteDraft.quantumTrapEnabled}
+                  onChange={(e) =>
+                    setSiteDraft((prev) => ({
+                      ...prev,
+                      quantumTrapEnabled: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 accent-rose-500"
+                />
+                <div>
+                  <div className="font-mono-tech text-xs font-bold text-rose-200 uppercase">
+                    Ивент-ловушка S.T.A.G. на «Квантовые опыты» (QIT-06)
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    Когда включено (по умолчанию для ивента 19.12): после ввода верного пароля
+                    раздел не открывается сразу — срабатывает тревога перешифровки S.T.A.G., и
+                    игрок обязан пройти 3 мини-игры взлома (CMD-перехват), чтобы получить доступ.
+                  </div>
+                </div>
+              </label>
+            </div>
+
             <button
               type="submit"
               disabled={savingId === 'site-settings'}

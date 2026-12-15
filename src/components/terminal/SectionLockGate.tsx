@@ -1,24 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Lock,
+  AlertTriangle,
   Eye,
   EyeOff,
   KeyRound,
+  Lock,
   ShieldAlert,
+  ShieldCheck,
   StickyNote,
+  Terminal,
 } from 'lucide-react';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { tapeSynth } from '../../utils/tapeSynth';
+import {
+  CascadeCompleteResult,
+  HackCascadeRunner,
+} from './games/HackCascadeRunner';
+import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
 
 interface SectionLockGateProps {
   title: string;
   subtitle: string;
   badge: string;
-  sectionKey: 'audio' | 'photos' | 'staff' | 'patients' | 'special' | 'island' | 'stashes' | 'registry' | 'quantum';
+  sectionKey:
+    | 'audio'
+    | 'photos'
+    | 'staff'
+    | 'patients'
+    | 'special'
+    | 'island'
+    | 'stashes'
+    | 'registry'
+    | 'quantum';
   targetKey?: string;
   expectedPasswords: string[];
   hintCode: string;
   onUnlock: () => void;
+}
+
+type TrapStage = 'none' | 'breach_accept' | 'breach_alarm' | 'hacking' | 'unlocked';
+
+function pickQuantumTrapGames(): HackGameId[] {
+  const pool = [...HACK_GAMES_CATALOG.map((g) => g.id)];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 3);
 }
 
 export function SectionLockGate({
@@ -31,12 +60,71 @@ export function SectionLockGate({
   hintCode,
   onUnlock,
 }: SectionLockGateProps) {
-  const { verifyUnlock } = usePlayerAuth();
+  const {
+    verifyUnlock,
+    siteSettings,
+    flagCmdHackerFail,
+    unlockSectionByHack,
+  } = usePlayerAuth();
+
   const [input, setInput] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [shaking, setShaking] = useState(false);
   const [checking, setChecking] = useState(false);
+
+  // Ивент-ловушка для сектора «Квантовые опыты» (QIT-06)
+  const [trapStage, setTrapStage] = useState<TrapStage>('none');
+  const [trapGames, setTrapGames] = useState<HackGameId[]>([]);
+  const [alarmCountdown, setAlarmCountdown] = useState(3);
+
+  const isQuantumTrap =
+    sectionKey === 'quantum' && Boolean(siteSettings?.quantumTrapEnabled ?? true);
+
+  // Анимация перехвата: 0.9с «пароль принят» -> 3.0с тревога S.T.A.G. -> автозапуск взлома
+  useEffect(() => {
+    if (trapStage !== 'breach_accept') return;
+    tapeSynth.playAlertBeep();
+    const timer = window.setTimeout(() => {
+      tapeSynth.playCriticalAlarm();
+      setAlarmCountdown(3);
+      setTrapStage('breach_alarm');
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [trapStage]);
+
+  useEffect(() => {
+    if (trapStage !== 'breach_alarm') return;
+    if (alarmCountdown <= 0) {
+      tapeSynth.playTabSwitch();
+      setTrapGames(pickQuantumTrapGames());
+      setTrapStage('hacking');
+      return;
+    }
+    const tick = window.setTimeout(() => {
+      setAlarmCountdown((c) => c - 1);
+    }, 1000);
+    return () => window.clearTimeout(tick);
+  }, [trapStage, alarmCountdown]);
+
+  const startTrapHackNow = () => {
+    tapeSynth.playTabSwitch();
+    setTrapGames(pickQuantumTrapGames());
+    setTrapStage('hacking');
+  };
+
+  const handleTrapCascadeComplete = async (res: CascadeCompleteResult) => {
+    tapeSynth.playAlertBeep();
+    setTrapStage('unlocked');
+    await Promise.all([
+      unlockSectionByHack('quantum', {
+        perfect: res.perfect,
+        isGhost: false,
+      }),
+      new Promise((resolve) => window.setTimeout(resolve, 900)),
+    ]);
+    onUnlock();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,9 +137,14 @@ export function SectionLockGate({
         enteredPassword: input,
         logTargetKey: targetKey ?? badge,
         fallbackAllowedPasswords: expectedPasswords,
+        trapOnly: isQuantumTrap,
       });
       if (res.ok) {
         setError('');
+        if (isQuantumTrap) {
+          setTrapStage('breach_accept');
+          return;
+        }
         onUnlock();
         return;
       }
@@ -67,6 +160,129 @@ export function SectionLockGate({
       setChecking(false);
     }
   };
+
+  if (trapStage === 'breach_accept' || trapStage === 'breach_alarm') {
+    const isAlarm = trapStage === 'breach_alarm';
+    return (
+      <div
+        className={`mx-auto my-4 max-w-xl rounded-md border p-6 shadow-2xl transition-all duration-300 ${
+          isAlarm
+            ? 'animate-shake border-red-500/70 bg-[#140709] shadow-red-950/60'
+            : 'border-emerald-500/50 bg-[#07120e]'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
+          <div>
+            <span
+              className={`font-mono-tech text-[10px] tracking-[0.2em] uppercase ${
+                isAlarm ? 'text-red-400' : 'text-emerald-400'
+              }`}
+            >
+              {isAlarm
+                ? 'ALARM 503 // АКТИВНАЯ КОНТРМЕРА S.T.A.G.'
+                : `${badge} // КЛЮЧ ПОДТВЕРЖДЁН`}
+            </span>
+            <h3 className="font-display mt-1 text-xl font-bold tracking-wide text-white uppercase sm:text-2xl">
+              {isAlarm
+                ? 'ЭКСТРЕННАЯ БЛОКИРОВКА ДАННЫХ!'
+                : 'ОТКРЫТИЕ АРХИВНОГО ТЕРМИНАЛА 04...'}
+            </h3>
+          </div>
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded border ${
+              isAlarm
+                ? 'animate-pulse border-red-500 bg-red-500/20 text-red-400'
+                : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+            }`}
+          >
+            {isAlarm ? (
+              <AlertTriangle className="h-6 w-6" />
+            ) : (
+              <ShieldCheck className="h-6 w-6" />
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3 font-mono-tech text-xs">
+          <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-300">
+            [OK] Ключ сектора <span className="font-bold">QIT-06</span> принят.
+            Запрошена расшифровка архивного дампа...
+          </div>
+
+          {isAlarm && (
+            <>
+              <div className="rounded border border-red-500/50 bg-red-950/60 px-3.5 py-3 text-red-200">
+                <p className="font-bold text-red-300 uppercase">
+                  [ВНИМАНИЕ] СРАБОТАЛА СИСТЕМА БЕЗОПАСНОСТИ S.T.A.G.!
+                </p>
+                <p className="mt-1.5 leading-relaxed text-red-200/90">
+                  Обнаружен неавторизованный запрос к файлам проекта «Квантовые опыты».
+                  Только что открытые данные принудительно{' '}
+                  <span className="font-bold text-white">
+                    перешифрованы и заблокированы
+                  </span>{' '}
+                  протоколом сдерживания!
+                </p>
+                <p className="mt-2 text-[11px] text-amber-300">
+                  &gt; Требуется ручной перехват контрзащиты: 3 крипто-протокола CMD.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-[11px] text-red-300/90">
+                  Автозапуск CMD-перехвата через{' '}
+                  <span className="font-bold text-white">
+                    {Math.max(0, alarmCountdown)} сек.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={startTrapHackNow}
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded bg-red-600 px-4 py-2.5 text-xs font-bold tracking-wider text-white uppercase shadow-lg shadow-red-900/40 transition-colors hover:bg-red-500"
+                >
+                  <Terminal className="h-4 w-4" />
+                  <span>Запустить взлом сейчас</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (trapStage === 'hacking') {
+    return (
+      <div className="mx-auto my-2 max-w-4xl">
+        <HackCascadeRunner
+          title="ПЕРЕХВАТ КОНТРЗАЩИТЫ S.T.A.G. // QIT-06"
+          subtitle="Система перешифровала архив после ввода пароля. Пройдите 3 протокола для снятия блокировки."
+          gameIds={trapGames}
+          onStageFail={(reason) => {
+            void flagCmdHackerFail(`[QIT-06 TRAP] ${reason}`);
+          }}
+          onComplete={handleTrapCascadeComplete}
+          onAbort={() => {
+            setTrapStage('none');
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (trapStage === 'unlocked') {
+    return (
+      <div className="mx-auto my-4 max-w-lg rounded-md border border-emerald-500/50 bg-[#07140e] p-6 text-center shadow-xl">
+        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
+        <p className="font-mono-tech mt-3 text-xs font-bold tracking-widest text-emerald-300 uppercase">
+          КОНТРЗАЩИТА ПОДАВЛЕНА // ШИФР СНЯТ
+        </p>
+        <p className="mt-1 text-xs text-slate-300">
+          Доступ к Архивному терминалу 04 «Квантовые опыты» открыт...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

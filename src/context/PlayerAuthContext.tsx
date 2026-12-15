@@ -104,6 +104,7 @@ interface PlayerAuthContextValue {
     logTargetKey: string;
     fallbackAllowedPasswords?: string[];
     fallbackStashMap?: { id: string; code: string; password: string }[];
+    trapOnly?: boolean;
   }) => Promise<VerifyUnlockResult>;
   recordAttempt: (input: {
     eventType: UnlockEventType;
@@ -400,6 +401,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       logTargetKey: string;
       fallbackAllowedPasswords?: string[];
       fallbackStashMap?: { id: string; code: string; password: string }[];
+      trapOnly?: boolean;
     }): Promise<VerifyUnlockResult> => {
       if (!profile) {
         return { ok: false, error: 'Требуется авторизация.' };
@@ -437,6 +439,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
           logTargetKey: input.logTargetKey,
           fallbackAllowedPasswords: input.fallbackAllowedPasswords,
           fallbackStashMap: input.fallbackStashMap,
+          trapOnly: input.trapOnly,
         }),
         sleep(1050),
       ]);
@@ -456,6 +459,11 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         if (!effectiveIsAdmin) {
           void flagCmdHackerFail(`ПАРОЛЬ: неверный ключ (${input.logTargetKey})`);
         }
+        return res;
+      }
+
+      if (input.trapOnly) {
+        setPasswordOverlay(null);
         return res;
       }
 

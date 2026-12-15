@@ -192,6 +192,7 @@ export interface SiteSettings {
   announcementLevel: AnnouncementLevel;
   announcementText: string;
   hiddenTabs: string[];
+  quantumTrapEnabled: boolean;
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -204,6 +205,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementLevel: 'warning',
   announcementText: '',
   hiddenTabs: [],
+  quantumTrapEnabled: true,
   updatedBy: null,
   updatedAt: null,
 };
@@ -1376,6 +1378,7 @@ export async function verifyAndUnlockPassword(input: {
   logTargetKey: string;
   fallbackAllowedPasswords?: string[];
   fallbackStashMap?: { id: string; code: string; password: string }[];
+  trapOnly?: boolean;
 }): Promise<VerifyUnlockResult> {
   const cleanPass = sanitizeInputText(input.enteredPassword, 120);
   const bucketKey = `${input.scope}:${input.targetId}`;
@@ -1394,7 +1397,10 @@ export async function verifyAndUnlockPassword(input: {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
     try {
-      const { data, error } = await sb.rpc('verify_and_unlock', {
+      const rpcName = input.trapOnly
+        ? 'verify_section_password_only'
+        : 'verify_and_unlock';
+      const { data, error } = await sb.rpc(rpcName, {
         p_scope: input.scope,
         p_target_id: input.targetId,
         p_password: cleanPass,
@@ -1424,13 +1430,39 @@ export async function verifyAndUnlockPassword(input: {
         return {
           ok,
           unlockedId: res.unlocked_id,
-          unlockedState: res.unlocked_state
-            ? normalizeUnlockState(res.unlocked_state)
-            : undefined,
+          unlockedState:
+            !input.trapOnly && res.unlocked_state
+              ? normalizeUnlockState(res.unlocked_state)
+              : undefined,
           rateLimited: Boolean(res.rate_limited),
           serverVerified: true,
           error: res.error,
         };
+      } else if (input.trapOnly) {
+        // Fallback до запуска migration_v15: проверяем пароль на сервере через verify_and_unlock,
+        // но не применяем unlockedState локально до завершения мини-игр
+        const { data: fbData, error: fbErr } = await sb.rpc('verify_and_unlock', {
+          p_scope: input.scope,
+          p_target_id: input.targetId,
+          p_password: cleanPass,
+        });
+        if (!fbErr) {
+          const res = (fbData ?? {}) as {
+            ok?: boolean;
+            unlocked_id?: string;
+            rate_limited?: boolean;
+            error?: string;
+          };
+          const ok = Boolean(res.ok);
+          recordClientPasswordResult(bucketKey, ok);
+          return {
+            ok,
+            unlockedId: res.unlocked_id,
+            rateLimited: Boolean(res.rate_limited),
+            serverVerified: true,
+            error: res.error,
+          };
+        }
       }
     } catch {
       // Переходим на резервную проверку, если миграция безопасности ещё не запущена
@@ -1487,6 +1519,14 @@ export async function verifyAndUnlockPassword(input: {
     return { ok: false, error: 'Неверный пароль.' };
   }
 
+  if (input.trapOnly) {
+    return {
+      ok: true,
+      unlockedId: matchedId,
+      serverVerified: false,
+    };
+  }
+
   const next = normalizeUnlockState(input.profile.unlockedState);
   if (input.scope === 'section' || input.scope === 'docs_cmd') {
     const k = (matchedId ?? input.targetId) as keyof Omit<
@@ -1535,12 +1575,39 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
       let res = await sb
         .from('site_settings')
         .select(
-          'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, hidden_tabs, updated_by, updated_at'
+          'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, hidden_tabs, quantum_trap_enabled, updated_by, updated_at'
         )
         .eq('id', 1)
         .maybeSingle();
 
       if (res.error) {
+        // Fallback до запуска migration_v15_quantum_trap.sql
+        const fbV3 = await sb
+          .from('site_settings')
+          .select(
+            'maintenance_mode, maintenance_message, announcement_enabled, announcement_level, announcement_text, hidden_tabs, updated_by, updated_at'
+          )
+          .eq('id', 1)
+          .maybeSingle();
+        if (!fbV3.error && fbV3.data) {
+          const d = fbV3.data;
+          return {
+            maintenanceMode: Boolean(d.maintenance_mode),
+            maintenanceMessage:
+              d.maintenance_message || DEFAULT_SITE_SETTINGS.maintenanceMessage,
+            announcementEnabled: Boolean(d.announcement_enabled),
+            announcementLevel:
+              d.announcement_level === 'info' || d.announcement_level === 'alert'
+                ? d.announcement_level
+                : 'warning',
+            announcementText: d.announcement_text ?? '',
+            hiddenTabs: Array.isArray(d.hidden_tabs) ? d.hidden_tabs.map(String) : [],
+            quantumTrapEnabled: true,
+            updatedBy: d.updated_by ?? null,
+            updatedAt: d.updated_at ?? null,
+          };
+        }
+
         // Fallback до запуска migration_v3_ultimate.sql
         const fallback = await sb
           .from('site_settings')
@@ -1562,6 +1629,7 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
                 : 'warning',
             announcementText: d.announcement_text ?? '',
             hiddenTabs: [],
+            quantumTrapEnabled: true,
             updatedBy: d.updated_by ?? null,
             updatedAt: d.updated_at ?? null,
           };
@@ -1581,6 +1649,10 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
               : 'warning',
           announcementText: data.announcement_text ?? '',
           hiddenTabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs.map(String) : [],
+          quantumTrapEnabled:
+            data.quantum_trap_enabled === undefined
+              ? true
+              : Boolean(data.quantum_trap_enabled),
           updatedBy: data.updated_by ?? null,
           updatedAt: data.updated_at ?? null,
         };
@@ -1614,6 +1686,7 @@ export async function adminUpdateSiteSettings(
     announcement_level: next.announcementLevel,
     announcement_text: next.announcementText.trim(),
     hidden_tabs: next.hiddenTabs ?? [],
+    quantum_trap_enabled: next.quantumTrapEnabled ?? true,
     updated_by: updatedBy,
     updated_at: new Date().toISOString(),
   };
@@ -1621,6 +1694,16 @@ export async function adminUpdateSiteSettings(
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
     const { error } = await sb.from('site_settings').upsert(payload);
+    if (error && error.message.toLowerCase().includes('quantum_trap_enabled')) {
+      const { quantum_trap_enabled: _dropQ, ...withoutQ } = payload;
+      const retryQ = await sb.from('site_settings').upsert(withoutQ);
+      if (retryQ.error && retryQ.error.message.toLowerCase().includes('hidden_tabs')) {
+        const { hidden_tabs: _dropH, ...legacyPayload } = withoutQ;
+        const retryLegacy = await sb.from('site_settings').upsert(legacyPayload);
+        return retryLegacy.error ? { error: retryLegacy.error.message } : {};
+      }
+      return retryQ.error ? { error: retryQ.error.message } : {};
+    }
     if (error && error.message.toLowerCase().includes('hidden_tabs')) {
       const { hidden_tabs: _drop, ...legacyPayload } = payload;
       const retry = await sb.from('site_settings').upsert(legacyPayload);
