@@ -7,8 +7,13 @@ import {
   AlertTriangle,
   Info,
   Siren,
+  Volume2,
+  Lock,
 } from 'lucide-react';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { QUANTUM_RADIO_INTERCEPTS } from '../../config/quantumArchiveData';
+import { shouldHideSpoilers } from '../../config/visibilityRules';
+import { tapeSynth } from '../../utils/tapeSynth';
 import {
   adminCreateRadioPost,
   adminDeleteRadioPost,
@@ -17,10 +22,12 @@ import {
 } from '../../services/playerAuthService';
 
 export function RadioFeedModule() {
-  const { profile, effectiveIsAdmin } = usePlayerAuth();
+  const { profile, effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [items, setItems] = useState<RadioFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [activeArchiveId, setActiveArchiveId] = useState<string | null>(null);
+  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
 
   // Admin composer
   const [frequency, setFrequency] = useState('142.850 МГц');
@@ -247,6 +254,105 @@ export function RadioFeedModule() {
           })}
         </div>
       )}
+
+      {/* Archived S.T.A.G. Deer Isle Quantum Radio Intercepts */}
+      <div className="space-y-3 rounded-md border border-cyan-500/35 bg-[#070c12] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <div className="font-mono-tech text-[10px] tracking-[0.2em] text-cyan-400 uppercase">
+              ЧЁРНЫЕ ЯЩИКИ И АРХИВ ЧАСТОТ // DEER ISLE
+            </div>
+            <h3 className="font-display text-lg font-bold text-white uppercase">
+              Перехваченные радиосигналы комплекса S.T.A.G.
+            </h3>
+          </div>
+          <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 font-mono-tech text-[10px] text-cyan-200 uppercase">
+            {QUANTUM_RADIO_INTERCEPTS.length} ПЕРЕХВАТА
+          </span>
+        </div>
+
+        {hideSpoilers ? (
+          <div className="flex items-center gap-2 rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
+            <Lock className="h-4 w-4 shrink-0" />
+            <span>
+              Архивные частоты по инцидентам Склепа, KMUC и борта STAG-755 скрыты режимом
+              ограничения спойлеров.
+            </span>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {QUANTUM_RADIO_INTERCEPTS.map((rec) => {
+              const isOpen = activeArchiveId === rec.id;
+              const borderCls =
+                rec.level === 'alert'
+                  ? 'border-red-500/50 bg-red-950/15'
+                  : rec.level === 'warning'
+                    ? 'border-amber-500/45 bg-amber-950/10'
+                    : 'border-cyan-500/35 bg-black/40';
+              const IconComp =
+                rec.level === 'alert'
+                  ? Siren
+                  : rec.level === 'warning'
+                    ? AlertTriangle
+                    : Info;
+
+              return (
+                <div key={rec.id} className={`rounded border p-3.5 transition-colors ${borderCls}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px]">
+                      <IconComp
+                        className={`h-4 w-4 ${
+                          rec.level === 'alert'
+                            ? 'text-red-400'
+                            : rec.level === 'warning'
+                              ? 'text-amber-300'
+                              : 'text-cyan-400'
+                        }`}
+                      />
+                      <span className="rounded border border-cyan-500/40 bg-black/60 px-2 py-0.5 font-bold text-cyan-300">
+                        {rec.frequency}
+                      </span>
+                      <span className="font-bold text-white">{rec.sender}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-tech text-[10px] text-slate-400">
+                        {rec.timestampLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isOpen) {
+                            if (rec.level === 'alert') tapeSynth.playAlertBeep();
+                            else tapeSynth.playTabSwitch();
+                          } else {
+                            tapeSynth.playClick(480);
+                          }
+                          setActiveArchiveId(isOpen ? null : rec.id);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-cyan-200 uppercase hover:bg-cyan-500/25"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        <span>{isOpen ? 'Скрыть расшифровку' : 'Принять сигнал'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="font-display mt-2 text-base font-bold text-white uppercase">
+                    {rec.title}
+                  </div>
+
+                  {isOpen && (
+                    <div className="mt-2.5 rounded border border-slate-800 bg-black/60 p-3 font-mono-tech text-xs leading-relaxed text-cyan-100/95">
+                      {rec.transcript}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

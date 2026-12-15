@@ -59,6 +59,7 @@ type MutantKind =
   | 'acid'
   | 'spine'
   | 'frost'
+  | 'smoke'
   | 'elite'
   | 'boss';
 
@@ -197,7 +198,8 @@ interface Orb {
     | 'energy'
     | 'banana'
     | 'magnet'
-    | 'pizza';
+    | 'pizza'
+    | 'kis';
   value: number;
   r: number;
 }
@@ -1682,8 +1684,10 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               : 950
             : e.kind === 'elite'
               ? 260
-              : e.kind === 'brute'
-                ? 95
+              : e.kind === 'smoke'
+                ? 110
+                : e.kind === 'brute'
+                  ? 95
                 : e.kind === 'spine' || e.kind === 'frost'
                   ? 80
                   : e.kind === 'acid'
@@ -1752,7 +1756,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             color:
               e.kind === 'elite' || e.kind === 'boss'
                 ? 'rgba(185, 28, 28, 0.34)'
-                : e.kind === 'frost'
+                : e.kind === 'smoke'
+                  ? 'rgba(56, 189, 248, 0.25)'
+                  : e.kind === 'frost'
                   ? 'rgba(56, 189, 248, 0.28)'
                   : e.kind === 'acid'
                     ? 'rgba(132, 204, 22, 0.28)'
@@ -1766,7 +1772,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             ? 56
             : e.kind === 'elite'
               ? 18
-              : e.kind === 'brute'
+              : e.kind === 'smoke'
+                ? 10 + Math.floor(s.wave * 0.45)
+                : e.kind === 'brute'
                 ? 9 + Math.floor(s.wave * 0.45)
                 : e.kind === 'spine' || e.kind === 'frost'
                   ? 7 + Math.floor(s.wave * 0.4)
@@ -1833,21 +1841,25 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           const bodyColor =
             e.kind === 'brute'
               ? '#1e3a8a'
-              : e.kind === 'spine'
-                ? '#581c87'
-                : e.kind === 'frost'
-                  ? '#0c4a6e'
-                  : e.kind === 'acid'
-                    ? '#3f6212'
-                    : e.kind === 'runner'
-                      ? '#9a3412'
-                      : e.kind === 'elite' || e.kind === 'boss'
-                        ? '#7f1d1d'
-                        : '#166534';
+              : e.kind === 'smoke'
+                ? '#0f172a'
+                : e.kind === 'spine'
+                  ? '#581c87'
+                  : e.kind === 'frost'
+                    ? '#0c4a6e'
+                    : e.kind === 'acid'
+                      ? '#3f6212'
+                      : e.kind === 'runner'
+                        ? '#9a3412'
+                        : e.kind === 'elite' || e.kind === 'boss'
+                          ? '#7f1d1d'
+                          : '#166534';
           const skinColor =
             e.kind === 'brute'
               ? '#64748b'
-              : e.kind === 'spine'
+              : e.kind === 'smoke'
+                ? '#38bdf8'
+                : e.kind === 'spine'
                 ? '#c084fc'
                 : e.kind === 'frost'
                   ? '#bae6fd'
@@ -1896,6 +1908,26 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               r: 10.5,
             });
           }
+        }
+
+        // Выпадение Квантовой сферы (КИС) с Дымовых сущностей, элиты и на 5+ волнах
+        const kisOnMap = s.orbs.filter((o) => o.type === 'kis').length;
+        const kisChance =
+          e.kind === 'smoke'
+            ? 0.32
+            : e.kind === 'boss' || e.kind === 'elite'
+              ? 0.24
+              : s.wave >= 5
+                ? 0.015
+                : 0;
+        if (kisOnMap < 2 && Math.random() < kisChance) {
+          s.orbs.push({
+            x: e.x + (Math.random() - 0.5) * 16,
+            y: e.y + (Math.random() - 0.5) * 16,
+            type: 'kis',
+            value: 1,
+            r: 10.5,
+          });
         }
 
         // Выпадение хилок (аптечек S.T.A.G.) с врагов
@@ -2018,6 +2050,12 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         speed = 88 * speedScale;
         damage = 12 + s.wave * 1.9 + dmgBonus;
         tag = 'О-19';
+      } else if (kind === 'smoke') {
+        r = 16;
+        hp = 72 * waveScale;
+        speed = 102 * speedScale;
+        damage = 14 + s.wave * 2.0 + dmgBonus;
+        tag = 'ДЫМОВАЯ';
       } else if (kind === 'elite') {
         r = 19;
         hp = 185 * waveScale;
@@ -2962,19 +3000,21 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
             let kind: MutantKind = 'walker';
             if (highThreat) {
               // После 10 волны / 12 уровня почти нет слабых walker — спавнятся тяжёлые, стрелки и элита
-              if (roll < 0.16) kind = 'elite';
-              else if (roll < 0.38) kind = 'brute';
-              else if (roll < 0.56) kind = 'spine';
-              else if (roll < 0.74) kind = 'acid';
-              else if (roll < 0.88) kind = 'frost';
+              if (roll < 0.15) kind = 'elite';
+              else if (roll < 0.26) kind = 'smoke';
+              else if (roll < 0.45) kind = 'brute';
+              else if (roll < 0.61) kind = 'spine';
+              else if (roll < 0.77) kind = 'acid';
+              else if (roll < 0.90) kind = 'frost';
               else if (roll < 0.96) kind = 'runner';
               else kind = 'walker';
             } else {
-              if (s.wave >= 5 && roll < 0.12) kind = 'frost';
-              else if (s.wave >= 4 && roll < 0.22) kind = 'spine';
-              else if (s.wave >= 3 && roll < 0.39) kind = 'acid';
-              else if (s.wave >= 3 && roll < 0.55) kind = 'brute';
-              else if (s.wave >= 2 && roll < 0.74) kind = 'runner';
+              if (s.wave >= 6 && roll < 0.1) kind = 'smoke';
+              else if (s.wave >= 5 && roll < 0.21) kind = 'frost';
+              else if (s.wave >= 4 && roll < 0.31) kind = 'spine';
+              else if (s.wave >= 3 && roll < 0.46) kind = 'acid';
+              else if (s.wave >= 3 && roll < 0.6) kind = 'brute';
+              else if (s.wave >= 2 && roll < 0.78) kind = 'runner';
             }
             spawnMutant(kind);
           }
@@ -5095,6 +5135,32 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           }
         }
 
+        // Квантовый блинк Дымовой сущности (Фаза 5: полуразумный распад Объекта III)
+        if (e.kind === 'smoke' && e.slowTimer <= 0) {
+          e.dashCd -= dt;
+          if (e.dashCd <= 0 && dist > 115 && dist < 420) {
+            e.dashCd = 4.2 + Math.random() * 1.4;
+            const step = Math.min(115, dist - 85);
+            if (step > 25) {
+              if (s.rings.length < 36) {
+                s.rings.push({
+                  x: e.x,
+                  y: e.y,
+                  r: 6,
+                  maxR: 34,
+                  color: '#38bdf8',
+                  life: 0.28,
+                  maxLife: 0.28,
+                });
+              }
+              spawnParticles(e.x, e.y, '#0f172a', 7, 90);
+              e.x = Math.max(30, Math.min(WORLD_W - 30, e.x + (dx / dist) * step));
+              e.y = Math.max(30, Math.min(WORLD_H - 30, e.y + (dy / dist) * step));
+              spawnParticles(e.x, e.y, '#38bdf8', 7, 95);
+            }
+          }
+        }
+
         // Хищный рывок для Апексов и усиленной элиты О-13 (не даёт игроку стоять столбом)
         if (
           e.kind !== 'boss' &&
@@ -5300,8 +5366,8 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               s.killedBy = e.tag ? `${e.tag} (Волна ${s.wave})` : `Мутант волны ${s.wave}`;
             }
             p.invulnTimer = 0.34;
-            if (e.kind === 'frost') {
-              p.frostTimer = Math.max(p.frostTimer, 1.35);
+            if (e.kind === 'frost' || e.kind === 'smoke') {
+              p.frostTimer = Math.max(p.frostTimer, e.kind === 'smoke' ? 0.9 : 1.35);
             }
             if (s.playerHurtBarkCd <= 0) {
               s.playerHurtBarkCd = 3.5;
@@ -5476,6 +5542,47 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
               life: 1.5,
             });
             tapeSynth.playClick(1180);
+            continue;
+          }
+          if (orb.type === 'kis') {
+            // Квантовая изолирующая сфера (КИС): импульс поля гиперстазиса HSF
+            const hsfRadius = 340;
+            s.rings.push({
+              x: p.x,
+              y: p.y,
+              r: 18,
+              maxR: hsfRadius,
+              color: '#38bdf8',
+              life: 0.55,
+              maxLife: 0.55,
+            });
+            for (const en of s.enemies) {
+              const ed = Math.hypot(en.x - p.x, en.y - p.y);
+              if (ed <= hsfRadius) {
+                en.slowTimer = Math.max(en.slowTimer, 3.6);
+                en.hitFlash = 0.14;
+                const cut = Math.round(en.hp * 0.35);
+                if (en.hp > 2 && cut > 0) {
+                  en.hp = Math.max(1, en.hp - cut);
+                }
+                if (ed > 1 && en.kind !== 'boss') {
+                  en.x = Math.max(24, Math.min(WORLD_W - 24, en.x + ((en.x - p.x) / ed) * 32));
+                  en.y = Math.max(24, Math.min(WORLD_H - 24, en.y + ((en.y - p.y) / ed) * 32));
+                }
+              }
+            }
+            s.megaMagnetTimer = Math.max(s.megaMagnetTimer, 0.75);
+            s.score += 35;
+            s.texts.push({
+              x: p.x,
+              y: p.y - 32,
+              vy: -18,
+              text: '🔮 СФЕРА КИС // ГИПЕРСТАЗИС HSF!',
+              color: '#67e8f9',
+              life: 1.8,
+            });
+            spawnParticles(p.x, p.y, '#38bdf8', 22, 165);
+            tapeSynth.playTabSwitch();
             continue;
           }
           if (orb.type === 'nuke') {
@@ -6060,6 +6167,32 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           ctx.beginPath();
           ctx.arc(orb.x, orb.y, rr * 0.36, 0, Math.PI * 2);
           ctx.fill();
+        } else if (orb.type === 'kis') {
+          const pulse = 1 + Math.sin(s.elapsedSec * 8) * 0.14;
+          pushSave();
+          ctx.translate(orb.x, orb.y);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 14 * pulse, 6.5 * pulse, s.elapsedSec * 3.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(-2, -2, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = 'bold 8.5px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText('🔮 КИС', 0, -14);
+          popRestore();
         } else {
           // Быстрый ромбик опыта без save/restore и shadowBlur!
           const hs = orb.r * 0.8;
@@ -6189,6 +6322,40 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           clothes = '#0369a1';
         }
 
+        if (e.kind === 'smoke') {
+          // Квантовая Дымовая сущность (Фаза 5: полуразумное облако распада с ледяно-голубым ядром)
+          pushSave();
+          ctx.translate(e.x, e.y);
+          const spin = s.elapsedSec * 3.4 + e.id;
+          ctx.fillStyle = e.hitFlash > 0 ? 'rgba(224, 242, 254, 0.9)' : 'rgba(15, 23, 42, 0.88)';
+          for (let k = 0; k < 5; k += 1) {
+            const ang = spin + (k * Math.PI * 2) / 5;
+            const ox = Math.cos(ang) * (e.r * 0.42);
+            const oy = Math.sin(ang) * (e.r * 0.42);
+            ctx.beginPath();
+            ctx.arc(ox, oy, e.r * 0.56, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(2, 6, 23, 0.95)';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          const corePulse = 1 + Math.sin(s.elapsedSec * 9 + e.id) * 0.2;
+          ctx.fillStyle = e.slowTimer > 0 ? '#bae6fd' : '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.2 * corePulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f0f9ff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2 * corePulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r + 3, 0, Math.PI * 2);
+          ctx.stroke();
+          popRestore();
+        } else {
         pushSave();
         ctx.translate(e.x, e.y);
         if (e.bossVariant === 'phantom') {
@@ -6285,6 +6452,7 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
         }
 
         popRestore();
+        }
 
         if (e.burnTimer > 0) {
           ctx.strokeStyle = '#f97316';
@@ -6308,7 +6476,14 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           popRestore();
         }
 
-        if (e.tag && (e.kind === 'elite' || e.kind === 'boss' || e.kind === 'brute' || e.isApex)) {
+        if (
+          e.tag &&
+          (e.kind === 'elite' ||
+            e.kind === 'boss' ||
+            e.kind === 'brute' ||
+            e.kind === 'smoke' ||
+            e.isApex)
+        ) {
           ctx.font = 'bold 9px monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle =
@@ -6318,13 +6493,22 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
                 ? '#fca5a5'
                 : e.isApex
                   ? '#fbbf24'
-                  : e.kind === 'elite'
-                    ? '#f87171'
-                    : '#93c5fd';
+                  : e.kind === 'smoke'
+                    ? '#7dd3fc'
+                    : e.kind === 'elite'
+                      ? '#f87171'
+                      : '#93c5fd';
           ctx.fillText(e.tag, e.x, e.y - e.r - 14);
         }
 
-        if (e.hp < e.maxHp && (e.kind === 'brute' || e.kind === 'elite' || e.kind === 'boss' || e.isApex)) {
+        if (
+          e.hp < e.maxHp &&
+          (e.kind === 'brute' ||
+            e.kind === 'elite' ||
+            e.kind === 'boss' ||
+            e.kind === 'smoke' ||
+            e.isApex)
+        ) {
           const bw = e.r * 2;
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw, 4);
@@ -7405,6 +7589,9 @@ export function MutantSurvivalGame({ onScoreSubmitted }: MutantSurvivalGameProps
           if (o.type === 'nuke' || o.type === 'pizza') {
             ctx.fillStyle = '#facc15';
             ctx.fillRect(toRx(o.x) - 2.5, toRy(o.y) - 2.5, 5, 5);
+          } else if (o.type === 'kis') {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(toRx(o.x) - 2, toRy(o.y) - 2, 4, 4);
           } else if (o.type === 'red') {
             ctx.fillStyle = '#ef4444';
             ctx.fillRect(toRx(o.x) - 1.5, toRy(o.y) - 1.5, 3, 3);
