@@ -463,6 +463,11 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       }
 
       if (input.trapOnly) {
+        if (res.unlockedState) {
+          setProfile((prev) =>
+            prev ? { ...prev, unlockedState: res.unlockedState! } : prev
+          );
+        }
         setPasswordOverlay(null);
         return res;
       }

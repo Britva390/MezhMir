@@ -61,6 +61,7 @@ export function SectionLockGate({
   onUnlock,
 }: SectionLockGateProps) {
   const {
+    profile,
     verifyUnlock,
     siteSettings,
     flagCmdHackerFail,
@@ -80,6 +81,10 @@ export function SectionLockGate({
 
   const isQuantumTrap =
     sectionKey === 'quantum' && Boolean(siteSettings?.quantumTrapEnabled ?? true);
+  const isQuantumTrapBurned =
+    isQuantumTrap &&
+    Boolean(profile?.unlockedState?.quantumTrapUsed) &&
+    !Boolean(profile?.unlockedState?.quantum);
 
   // Анимация перехвата: 0.95с «пароль принят» -> 10с тревога S.T.A.G. -> автозапуск взлома
   useEffect(() => {
@@ -150,9 +155,11 @@ export function SectionLockGate({
       }
 
       setError(
-        res.rateLimited
-          ? `[ЗАЩИТА] ${res.error}`
-          : '[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.'
+        res.trapBurned
+          ? `[ERR 410] ${res.error ?? 'Попытка взлома QIT-06 уже израсходована и аннулирована.'}`
+          : res.rateLimited
+            ? `[ЗАЩИТА] ${res.error}`
+            : '[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.'
       );
       setShaking(true);
       setTimeout(() => setShaking(false), 380);
@@ -226,6 +233,11 @@ export function SectionLockGate({
                 <p className="mt-2 text-[11px] text-amber-300">
                   &gt; Требуется ручной перехват контрзащиты: 3 крипто-протокола CMD.
                 </p>
+                <p className="mt-1.5 rounded border border-amber-500/40 bg-black/50 px-2.5 py-1.5 text-[11px] font-bold text-amber-200">
+                  ВНИМАНИЕ: У вас только ОДНА попытка! При ошибке на любом этапе,
+                  отмене или закрытии страницы ключ доступа для вашего профиля будет
+                  аннулирован навсегда.
+                </p>
               </div>
 
               <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
@@ -256,8 +268,9 @@ export function SectionLockGate({
       <div className="mx-auto my-2 max-w-4xl">
         <HackCascadeRunner
           title="ПЕРЕХВАТ КОНТРЗАЩИТЫ S.T.A.G. // QIT-06"
-          subtitle="Система перешифровала архив после ввода пароля. Пройдите 3 протокола для снятия блокировки."
+          subtitle="Система перешифровала архив после ввода пароля. Пройдите 3 протокола без права на ошибку."
           gameIds={trapGames}
+          singleAttempt
           onStageFail={(reason) => {
             void flagCmdHackerFail(`[QIT-06 TRAP] ${reason}`);
           }}
@@ -280,6 +293,39 @@ export function SectionLockGate({
         <p className="mt-1 text-xs text-slate-300">
           Доступ к Архивному терминалу 04 «Квантовые опыты» открыт...
         </p>
+      </div>
+    );
+  }
+
+  if (isQuantumTrapBurned) {
+    return (
+      <div className="mx-auto my-4 max-w-lg rounded-md border border-red-500/60 bg-[#120709] p-6 shadow-xl">
+        <div className="flex items-start justify-between gap-3 border-b border-red-900/60 pb-4">
+          <div>
+            <span className="font-mono-tech text-[10px] tracking-[0.2em] text-red-400 uppercase">
+              ERR 410 // КЛЮЧ {badge} АННУЛИРОВАН
+            </span>
+            <h3 className="font-display mt-1 text-xl font-bold tracking-wide text-white uppercase sm:text-2xl">
+              ПОПЫТКА ВЗЛОМА УТРАЧЕНА
+            </h3>
+            <p className="mt-1 text-xs text-red-200/80">{title}</p>
+          </div>
+
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-red-500/60 bg-red-500/15 text-red-400">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2.5 rounded border border-red-500/40 bg-black/50 p-4 font-mono-tech text-xs text-red-200">
+          <p className="font-bold text-red-300 uppercase">
+            ДОСТУП К СЕКТОРУ ЗАБЛОКИРОВАН НАВСЕГДА ДЛЯ ВАШЕГО ПРОФИЛЯ
+          </p>
+          <p className="leading-relaxed text-slate-300">
+            Вы уже активировали ключ доступа с сервера, но не смогли подавить
+            контрзащиту S.T.A.G. В соответствии с протоколом сдерживания повторный
+            ввод этого ключа для вашей учётной записи невозможен.
+          </p>
+        </div>
       </div>
     );
   }

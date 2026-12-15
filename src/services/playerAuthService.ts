@@ -18,6 +18,7 @@ export interface PersistedUnlockState {
   docsVia?: 'password' | 'cmd';
   registry: boolean;
   quantum: boolean;
+  quantumTrapUsed?: boolean;
   island: boolean;
   stashes: boolean;
   factions: Record<string, boolean>;
@@ -277,6 +278,7 @@ export function normalizeUnlockState(raw: unknown): PersistedUnlockState {
     docsVia: obj.docsVia === 'cmd' || obj.docsVia === 'password' ? obj.docsVia : undefined,
     registry: Boolean(obj.registry),
     quantum: Boolean(obj.quantum),
+    ...(obj.quantumTrapUsed ? { quantumTrapUsed: true } : {}),
     island: Boolean(obj.island),
     stashes: Boolean(obj.stashes),
     factions: obj.factions && typeof obj.factions === 'object' ? { ...obj.factions } : {},
@@ -1341,6 +1343,7 @@ export interface VerifyUnlockResult {
   unlockedId?: string;
   unlockedState?: PersistedUnlockState;
   rateLimited?: boolean;
+  trapBurned?: boolean;
   serverVerified?: boolean;
   error?: string;
 }
@@ -1421,6 +1424,7 @@ export async function verifyAndUnlockPassword(input: {
           unlocked_id?: string;
           unlocked_state?: unknown;
           rate_limited?: boolean;
+          trap_burned?: boolean;
           error?: string;
         };
         const ok = Boolean(res.ok);
@@ -1430,11 +1434,11 @@ export async function verifyAndUnlockPassword(input: {
         return {
           ok,
           unlockedId: res.unlocked_id,
-          unlockedState:
-            !input.trapOnly && res.unlocked_state
-              ? normalizeUnlockState(res.unlocked_state)
-              : undefined,
+          unlockedState: res.unlocked_state
+            ? normalizeUnlockState(res.unlocked_state)
+            : undefined,
           rateLimited: Boolean(res.rate_limited),
+          trapBurned: Boolean(res.trap_burned),
           serverVerified: true,
           error: res.error,
         };
@@ -1520,9 +1524,21 @@ export async function verifyAndUnlockPassword(input: {
   }
 
   if (input.trapOnly) {
+    const next = normalizeUnlockState(input.profile.unlockedState);
+    if (next.quantumTrapUsed && !next.quantum) {
+      return {
+        ok: false,
+        trapBurned: true,
+        error:
+          'Вы уже использовали единственную попытку взлома QIT-06 и не смогли подавить защиту. Ключ аннулирован.',
+      };
+    }
+    next.quantumTrapUsed = true;
+    await saveMyUnlocks(input.profile.id, next);
     return {
       ok: true,
       unlockedId: matchedId,
+      unlockedState: next,
       serverVerified: false,
     };
   }
