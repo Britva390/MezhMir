@@ -33,16 +33,12 @@ import {
   Crown,
 } from 'lucide-react';
 import {
-  AUDIO_LOGS,
   DossierCategory,
-  PEOPLE_DOSSIERS,
-  PHOTO_ARCHIVE,
   TERMINAL_CONFIG,
-  TERMINAL_DOCUMENTS,
 } from '../../config/terminalData';
 import {
-  ISLAND_FACTIONS,
-  ISLAND_STASHES,
+  ISLAND_FACTION_META,
+  ISLAND_STASH_META,
 } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
@@ -125,11 +121,11 @@ function makeAllUnlockedState(): PersistedUnlockState {
     quantum: true,
     island: true,
     stashes: true,
-    factions: Object.fromEntries(ISLAND_FACTIONS.map((f) => [f.id, true])),
+    factions: Object.fromEntries(ISLAND_FACTION_META.map((f) => [f.id, true])),
     factionMembers: Object.fromEntries(
-      ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => [m.id, true]))
+      ISLAND_FACTION_META.flatMap((f) => f.members.map((m) => [m.id, true]))
     ),
-    unlockedStashes: Object.fromEntries(ISLAND_STASHES.map((s) => [s.id, true])),
+    unlockedStashes: Object.fromEntries(ISLAND_STASH_META.map((s) => [s.id, true])),
   };
 }
 
@@ -145,6 +141,7 @@ export function DesktopOS() {
     dismissSuspicionToast,
     trackFileOpen,
     logout,
+    loreBundle,
   } = usePlayerAuth();
   const isAdmin = effectiveIsAdmin;
   const isSuperAdmin = effectiveIsSuperAdmin;
@@ -152,10 +149,10 @@ export function DesktopOS() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
   const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
-  const [selectedPersonId, setSelectedPersonId] = useState(PEOPLE_DOSSIERS[0].id);
-  const [selectedAudioId, setSelectedAudioId] = useState(AUDIO_LOGS[0].id);
+  const [selectedPersonId, setSelectedPersonId] = useState('');
+  const [selectedAudioId, setSelectedAudioId] = useState('');
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
-  const [selectedDocId, setSelectedDocId] = useState(TERMINAL_DOCUMENTS[0].id);
+  const [selectedDocId, setSelectedDocId] = useState('');
   const [jumpStashId, setJumpStashId] = useState<string | null>(null);
 
   // Локальное временное сворачивание секции на экране без удаления сохранённых паролей в БД
@@ -332,10 +329,17 @@ export function DesktopOS() {
     }
   };
 
-  const allPeople = PEOPLE_DOSSIERS;
-  const allAudio = AUDIO_LOGS;
-  const allPhotos = PHOTO_ARCHIVE;
-  const allDocs = TERMINAL_DOCUMENTS;
+  const allPeople = useMemo(
+    () => [
+      ...(unlocks.special ? loreBundle.special : []),
+      ...(unlocks.patients ? loreBundle.patients : []),
+      ...(unlocks.staff ? loreBundle.staff : []),
+    ],
+    [loreBundle.special, loreBundle.patients, loreBundle.staff, unlocks.special, unlocks.patients, unlocks.staff]
+  );
+  const allAudio = unlocks.audio ? loreBundle.audio : [];
+  const allPhotos = unlocks.photos ? loreBundle.photos : [];
+  const allDocs = unlocks.docs ? loreBundle.docs : [];
 
   const openPersonById = (personId: string) => {
     const target = allPeople.find((p) => p.id === personId);
@@ -454,7 +458,7 @@ export function DesktopOS() {
       id: 'stashes',
       label: 'Схроны',
       badge: unlocks.stashes
-        ? `${ISLAND_STASHES.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
+        ? `${ISLAND_STASH_META.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
         : 'LOCK',
       locked: !unlocks.stashes,
       icon: Package,
@@ -905,7 +909,7 @@ export function DesktopOS() {
                 <span>Схроны:</span>
                 <span className={unlocks.stashes ? 'text-emerald-400' : 'text-red-400'}>
                   {unlocks.stashes
-                    ? `${ISLAND_STASHES.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
+                    ? `${ISLAND_STASH_META.filter((s) => unlocks.unlockedStashes[s.id]).length}/20`
                     : 'ЗАКРЫТ'}
                 </span>
               </div>

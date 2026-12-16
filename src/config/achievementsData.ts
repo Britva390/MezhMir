@@ -1,4 +1,4 @@
-import { ISLAND_FACTIONS, ISLAND_STASHES } from './islandFactionsData';
+import { ISLAND_FACTION_META, ISLAND_STASH_META } from './islandFactionsData';
 import {
   getHackCascadeStats,
   getMyLocalMutantBest,
@@ -203,7 +203,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: '👁️',
     isUnlocked: (c) =>
       Object.values(c.unlockedState.factionMembers).filter(Boolean).length >=
-      ISLAND_FACTIONS.reduce((acc, f) => acc + f.members.length, 0),
+      ISLAND_FACTION_META.reduce((acc, f) => acc + f.members.length, 0),
   },
   {
     id: 'ach-stash-1',
@@ -244,7 +244,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: '👑',
     isUnlocked: (c) =>
       Object.values(c.unlockedState.unlockedStashes).filter(Boolean).length >=
-      ISLAND_STASHES.length,
+      ISLAND_STASH_META.length,
   },
 
   // === ПРИКОЛЬНЫЕ И СЕКРЕТНЫЕ ДОСТИЖЕНИЯ ===

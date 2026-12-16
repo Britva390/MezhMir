@@ -11,14 +11,6 @@ import {
   Shield,
   BookOpen,
 } from 'lucide-react';
-import {
-  AUDIO_LOGS,
-  PEOPLE_DOSSIERS,
-  PHOTO_ARCHIVE,
-  TERMINAL_DOCUMENTS,
-} from '../../config/terminalData';
-import { DUMP_EXPERIMENTS, SERUMS_DATA } from '../../config/archiveRegistryData';
-import { ISLAND_FACTIONS, ISLAND_STASHES } from '../../config/islandFactionsData';
 import { OFFICIAL_RULES } from '../../data/rulesData';
 import {
   ALLOWED_MINIMAL_PATIENT_IDS,
@@ -26,6 +18,7 @@ import {
   ALLOWED_MINIMAL_STAFF_IDS,
 } from '../../config/visibilityRules';
 import { PersistedUnlockState } from '../../services/playerAuthService';
+import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 export type SearchDestination =
   | { type: 'person'; personId: string }
@@ -63,6 +56,7 @@ export function GlobalSearchModal({
   onClose,
   onNavigate,
 }: GlobalSearchModalProps) {
+  const { loreBundle } = usePlayerAuth();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -85,8 +79,13 @@ export function GlobalSearchModal({
     if (q.length < 2) return [];
     const hits: SearchHit[] = [];
 
+    const peopleDossiers = [
+      ...loreBundle.special,
+      ...loreBundle.patients,
+      ...loreBundle.staff,
+    ];
     if (!hiddenTabs.includes('people')) {
-      for (const p of PEOPLE_DOSSIERS) {
+      for (const p of peopleDossiers) {
         if (!unlocks[p.category]) continue;
         if (hideSpoilers) {
           if (p.category === 'staff' && !ALLOWED_MINIMAL_STAFF_IDS.has(p.id)) continue;
@@ -107,7 +106,7 @@ export function GlobalSearchModal({
     }
 
     if (!hiddenTabs.includes('audio') && unlocks.audio) {
-      for (const a of AUDIO_LOGS) {
+      for (const a of loreBundle.audio) {
         const hay = `${a.code} ${a.title} ${a.speaker} ${a.location}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -123,7 +122,7 @@ export function GlobalSearchModal({
     }
 
     if (!hiddenTabs.includes('photos') && unlocks.photos) {
-      for (const ph of PHOTO_ARCHIVE) {
+      for (const ph of loreBundle.photos) {
         if (hideSpoilers && !ALLOWED_MINIMAL_PHOTO_IDS.has(ph.id)) continue;
         const hay = `${ph.filename} ${ph.title} ${ph.sector} ${ph.description}`.toLowerCase();
         if (hay.includes(q)) {
@@ -140,7 +139,7 @@ export function GlobalSearchModal({
     }
 
     if (!hiddenTabs.includes('docs') && unlocks.docs) {
-      for (const d of TERMINAL_DOCUMENTS) {
+      for (const d of loreBundle.docs) {
         const text = d.paragraphs.map((p) => `${p.heading ?? ''} ${p.body.join(' ')}`).join(' ');
         const hay = `${d.filename} ${d.title} ${d.author} ${text}`.toLowerCase();
         if (hay.includes(q)) {
@@ -156,8 +155,8 @@ export function GlobalSearchModal({
       }
     }
 
-    if (!hiddenTabs.includes('registry') && unlocks.registry) {
-      for (const exp of DUMP_EXPERIMENTS) {
+    if (!hiddenTabs.includes('registry') && unlocks.registry && loreBundle.registry) {
+      for (const exp of loreBundle.registry.experiments) {
         const hay = `${exp.code} ${exp.title} ${exp.goal} ${exp.result}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -170,7 +169,7 @@ export function GlobalSearchModal({
           });
         }
       }
-      for (const s of SERUMS_DATA) {
+      for (const s of loreBundle.registry.serums) {
         const hay = `${s.id} ${s.name} ${s.purpose} ${s.sideEffects} ${s.detailedCard.overview}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -186,7 +185,7 @@ export function GlobalSearchModal({
     }
 
     if (!hiddenTabs.includes('island') && unlocks.island) {
-      for (const fac of ISLAND_FACTIONS) {
+      for (const fac of loreBundle.islandFactions) {
         if (!unlocks.factions[fac.id]) continue;
         const hay = `${fac.code} ${fac.name} ${fac.territory} ${fac.summary}`.toLowerCase();
         if (hay.includes(q)) {
@@ -203,7 +202,7 @@ export function GlobalSearchModal({
     }
 
     if (!hiddenTabs.includes('stashes') && unlocks.stashes) {
-      for (const st of ISLAND_STASHES) {
+      for (const st of loreBundle.stashes) {
         if (!unlocks.unlockedStashes[st.id]) continue;
         const hay = `${st.code} ${st.title} ${st.gridCoord} ${st.sectorHint}`.toLowerCase();
         if (hay.includes(q)) {
@@ -237,7 +236,7 @@ export function GlobalSearchModal({
     }
 
     return hits.slice(0, 25);
-  }, [query, unlocks, hiddenTabs, hideSpoilers]);
+  }, [query, unlocks, hiddenTabs, hideSpoilers, loreBundle]);
 
   if (!open) return null;
 

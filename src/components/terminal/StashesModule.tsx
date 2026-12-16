@@ -15,9 +15,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import {
-  ISLAND_POINTS,
   ISLAND_SECTION_PASSWORDS,
-  ISLAND_STASHES,
   SurvivorStash,
 } from '../../config/islandFactionsData';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -44,12 +42,15 @@ export function StashesModule({
   onUnlockStash,
   onLockStash,
 }: StashesModuleProps) {
-  const { verifyUnlock } = usePlayerAuth();
+  const { verifyUnlock, loreBundle, loreLoading } = usePlayerAuth();
+  const ISLAND_POINTS = loreBundle.islandPoints;
+  const ISLAND_STASHES = loreBundle.stashes;
+
   const [selectedStashId, setSelectedStashId] = useState<string>(
-    initialStashId ?? ISLAND_STASHES[0].id
+    initialStashId ?? ''
   );
   const [selectedMapId, setSelectedMapId] = useState<string>(
-    initialStashId ?? ISLAND_POINTS[0].id
+    initialStashId ?? ''
   );
 
   // Global "Enter any stash key to open that exact 1 stash"
@@ -85,6 +86,14 @@ export function StashesModule({
         hintCode={ISLAND_SECTION_PASSWORDS.stashesTab[0] ?? ''}
         onUnlock={onUnlockSection}
       />
+    );
+  }
+
+  if (ISLAND_STASHES.length === 0) {
+    return (
+      <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-6 font-mono-tech text-xs text-slate-400">
+        {loreLoading ? 'Загрузка базы схронов...' : 'Схроны пока недоступны.'}
+      </div>
     );
   }
 

@@ -18,8 +18,9 @@ import {
 } from '../../config/visibilityRules';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import {
-  QUANTUM_ARCHIVE_SECTIONS,
+  InfectedClass,
   QuantumArchiveCallout,
+  QuantumExperiment,
 } from '../../config/quantumArchiveData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
@@ -31,35 +32,7 @@ interface ClassificationModuleProps {
   onLockQuantum: () => void;
 }
 
-interface InfectedClass {
-  code: string;
-  tier: string;
-  title: string;
-  dangerLevel: 'НИЗКИЙ' | 'ВЫСОКИЙ' | 'КРИТИЧЕСКИЙ' | 'ЭКСТРЕМАЛЬНЫЙ' | 'ОМЕГА';
-  badgeCls: string;
-  agentOrVaccine: string;
-  symptoms: string[];
-  containmentProtocol: string;
-  linkedSubjects: { id: string; label: string }[];
-}
-
-interface QuantumExperiment {
-  id: string;
-  code: string;
-  codename: string;
-  lead: string;
-  sector: string;
-  status: '98.7% УСПЕХ' | 'АНОМАЛИЯ QFP' | 'ЗАСЕКРЕЧЕНО' | 'КРИТИЧЕСКИЙ СБОЙ';
-  statusCls: string;
-  techStack: string[];
-  objective: string;
-  procedure: string;
-  findings: string;
-  anomalyNote: string;
-  linkedSubjects?: { id: string; label: string }[];
-}
-
-const INFECTED_CLASSES: InfectedClass[] = [
+const BASE_INFECTED_CLASSES: InfectedClass[] = [
   {
     code: 'BIO-0',
     tier: 'КЛАСС I // НУЛЕВОЙ',
@@ -100,197 +73,6 @@ const INFECTED_CLASSES: InfectedClass[] = [
       { id: 'guard-o09', label: 'О-09 Кинолог Лапин' },
     ],
   },
-  {
-    code: 'BIO-Z2',
-    tier: 'КЛАСС III // УСИЛЕННЫЙ',
-    title: 'Гипертрофированный агрессивный мутант',
-    dangerLevel: 'ЭКСТРЕМАЛЬНЫЙ',
-    badgeCls: 'border-red-500/50 bg-red-950/60 text-red-300',
-    agentOrVaccine: 'Сыворотка «Нейро-Х» + комплекс «Гема-4»',
-    symptoms: [
-      'Отключение болевых рецепторов и неконтролируемая гипертрофия мышц.',
-      'Физическая сила, достаточная для разрушения армированного стекла.',
-      'Реакция на запах крови и низкочастотную вибрацию.',
-    ],
-    containmentProtocol:
-      'Подавление силами Группы специального назначения S.T.A.G. (форма ERGL). Одиночный контакт смертельно опасен.',
-    linkedSubjects: [{ id: 'person-0945', label: 'Камера И-06 (П-0945)' }],
-  },
-  {
-    code: 'BIO-P',
-    tier: 'КЛАСС IV // ПАТТЕРН',
-    title: 'Когнитивный депривационный носитель',
-    dangerLevel: 'КРИТИЧЕСКИЙ',
-    badgeCls: 'border-orange-500/50 bg-orange-950/50 text-orange-300',
-    agentOrVaccine: 'Препарат «Паттерн-М» + длительная сенсорная депривация',
-    symptoms: [
-      'Длительное кататоническое стояние лицом к стене в полной темноте.',
-      'Эхолалия (механическое повторение чужих фраз) и внезапные судороги.',
-      'Мгновенный бросок к решётке при появлении прямого луча света.',
-    ],
-    containmentProtocol:
-      'Двойной периметр изоляции, запрет аудиоконтакта и прямой засветки без прикрытия.',
-    linkedSubjects: [{ id: 'person-1004', label: 'Камера И-09 (П-1004)' }],
-  },
-  {
-    code: 'BIO-Ω',
-    tier: 'КЛАСС V // ОМЕГА',
-    title: 'Особые аномалии и нейро-психологические объекты',
-    dangerLevel: 'ОМЕГА',
-    badgeCls: 'border-purple-500/50 bg-purple-950/50 text-purple-300',
-    agentOrVaccine: 'Секретный протокол «Паттерн-0» и седация «Омега-С»',
-    symptoms: [
-      'Тяжёлая диссоциация личности (отделение имени от номера объекта).',
-      'Необъяснимые акустические и летальные инциденты при нарушении изоляции.',
-      'Материалы дел переведены в категорию высшей секретности.',
-    ],
-    containmentProtocol:
-      'Доступ исключительно с санкции руководства S.T.A.G. INDUSTRIES. Полевое вмешательство запрещено.',
-    linkedSubjects: [
-      { id: 'person-1332', label: 'Объект 1332 (Д-р Соколова)' },
-      { id: 'person-1338', label: 'Объект 1338 (Саша)' },
-    ],
-  },
-  {
-    code: 'QNT-SMOKE',
-    tier: 'КЛАСС V // КВАНТОВАЯ АНОМАЛИЯ',
-    title: 'Дымовая сущность и Резонансное заражение',
-    dangerLevel: 'ЭКСТРЕМАЛЬНЫЙ',
-    badgeCls: 'border-cyan-500/50 bg-cyan-950/60 text-cyan-200',
-    agentOrVaccine:
-      'НЕ БИО-ВИРУС // Побочный распад телепортации Объекта III (Протокол «Гамма» + Cryostabil 47)',
-    symptoms: [
-      'Полуразумные дымовые облака распада материи с ледяно-голубым ядром («форма без костей, которая учится ходить»).',
-      'Способны мгновенно смещаться на короткие дистанции; при подрыве высвобождают облако частиц.',
-      'Резонансное заражение: частицы внедряются в молекулярную структуру живых тканей, вызывая кристаллический холод и структурную нестабильность.',
-    ],
-    containmentProtocol:
-      'Обычное стрелковое оружие неэффективно; взрывы провоцируют выброс частиц. Изолируются исключительно в Квантовых изолирующих сферах (КИС) с полем гиперстазиса HSF (зафиксировано 47 сфер в KMUC).',
-    linkedSubjects: [{ id: 'staff-u05', label: 'Д-р С. Купер / Архив 04' }],
-  },
-];
-
-const QUANTUM_EXPERIMENTS: QuantumExperiment[] = [
-  {
-    id: 'exp-q01',
-    code: 'EXP-Q01',
-    codename: '«КРИСТАЛЛ-1» — Небиологический перенос',
-    lead: 'Д-р С. Купер (S.T.A.G. Industries)',
-    sector: 'Ледяной склеп → Южный кратер (Deerisle)',
-    status: '98.7% УСПЕХ',
-    statusCls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-    techStack: ['QIT', 'MSM', 'QAS', 'QB', 'HRC', 'TLFC', 'QERBs', 'NRDs'],
-    objective:
-      'Практическая проверка Теории квантовой реализации (QIT) и Механики молекулярной стабилизации (MSM) на кристаллических структурах, микросхемах и наноматериалах.',
-    procedure:
-      'Образец помещался в камеру гиперрезонанса (HRC) с трёхслойным ферроквантовым экраном (TLFC). Сканер QAS строил трёхмерный квантовый чертёж (QB) и передавал сигнал через запутанные маяки (QERBs) в точку сборки в Южном кратере.',
-    findings:
-      'Зафиксирована точность реконструкции 98.7%. Рой нано-дронов (NRDs) корректировал остаточные микросмещения атомов за 14 минут после сборки.',
-    anomalyNote:
-      'Оставшиеся 1.3% отклонений вызваны феноменом квантовых флуктуаций (QFP). Для кристаллов погрешность терпима, но для живого мозга даже 0.1% грозит мгновенной гибелью или потерей личности.',
-  },
-  {
-    id: 'exp-q02',
-    code: 'EXP-Q02',
-    codename: '«МОЛЧАНИЕ ШУМА» — Криогенная стабилизация QTD',
-    lead: 'Д-р С. Купер / Инж. С. П. Волин [У-06]',
-    sector: 'Ледяной склеп (глубинный контур)',
-    status: 'АНОМАЛИЯ QFP',
-    statusCls: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-    techStack: ['QTD', 'HRC', 'TLFC', 'Adaptive Compensation'],
-    objective:
-      'Снизить тепловой и квантовый шум в камере разложения частиц с помощью естественного холода и толстого льда Ледяного склепа.',
-    procedure:
-      'При охлаждении ниже -18 °C без внешних генераторов уровень спонтанных флуктуаций упал на 74%. Резонансное поле HRC выведено на пиковую мощность.',
-    findings:
-      'Обычные подземные бункеры не смогли воспроизвести стабильность склепа — естественная изоляция льдом и скальной породой оказалась критичной.',
-    anomalyNote:
-      'При включении поля HRC персонал на расстоянии до 30 метров жаловался на металлический привкус во рту, потерю чувства времени и фантомное «раздвоение» шагов в коридоре.',
-    linkedSubjects: [{ id: 'staff-u06', label: 'У-06 Инж. Волин' }],
-  },
-  {
-    id: 'exp-q03',
-    code: 'EXP-Q03',
-    codename: '«БУФЕР-ZERO» — Откат через Molecular State Buffer',
-    lead: 'Д-р С. Купер / Д-р Е. К. Борисова [У-08]',
-    sector: 'Криохранилище буфера MZP / MSB',
-    status: 'АНОМАЛИЯ QFP',
-    statusCls: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-    techStack: ['MSB / MZP', 'Quantum Crypto', 'QAS', 'NRDs'],
-    objective:
-      'Проверка функции аварийного «отката» (backup-восстановления) объекта из зашифрованной квантовой копии, записанной в сверххолодном буфере MZP.',
-    procedure:
-      'На технических узлах буфер MZP полностью восстановил повреждённую плату. Затем проведён закрытый тест на подопытном животном (лабораторная крыса) после сбоя сборки.',
-    findings:
-      'Физическая оболочка восстановлена нано-дронами NRDs на 99.1%, все раны исчезли.',
-    anomalyNote:
-      'Животное полностью утратило условные рефлексы последних 48 часов и проявляло панику при виде собственного отражения. Кроме того, сканеры ещё 6 часов фиксировали «призрачный» квантовый след второй несостоявшейся копии в пустой камере.',
-    linkedSubjects: [{ id: 'staff-u08', label: 'У-08 Др. Борисова' }],
-  },
-  {
-    id: 'exp-q04',
-    code: 'EXP-Q04',
-    codename: '«НЕЙРО-РЕЗОНАНС» — Квантовая фильтрация вируса',
-    lead: 'Д-р Д. В. Королёв [У-05] / Д-р А. М. Рытова [У-04]',
-    sector: 'Подземный сектор Блока «Альфа» (совместно с HRC)',
-    status: 'КРИТИЧЕСКИЙ СБОЙ',
-    statusCls: 'border-red-500/50 bg-red-950/60 text-red-300',
-    techStack: ['QAS', 'QB', 'HRC', 'NRDs', 'Сыворотка Нейро-Х'],
-    objective:
-      'Попытка использовать атомарный сканер QAS и нано-дроны NRDs, чтобы «вырезать» вирусный код из квантового чертежа (QB) заражённой биомассы до её реконструкции.',
-    procedure:
-      'Заражённые образцы, обработанные комплексом «Нейро-Х / Гема-4», поместили в резонатор HRC для корректировки молекулярных цепочек.',
-    findings:
-      'Вирус изменил не только биохимию, но и квантово-спиновые связи клеточных мембран. Алгоритм коррекции ошибок отторг чертёж.',
-    anomalyNote:
-      'После срыва цикла QFP-флуктуации не убили образец, а спровоцировали мгновенную гипертрофию тканей и всплеск агрессии — так была зафиксирована мутация класса BIO-Z2 (камера И-06).',
-    linkedSubjects: [
-      { id: 'person-0945', label: 'Камера И-06 (П-0945)' },
-      { id: 'staff-u05', label: 'У-05 Др. Королёв' },
-    ],
-  },
-  {
-    id: 'exp-q05',
-    code: 'EXP-Q05',
-    codename: '«МАЯК-ЮГ» — Разгерметизация ретрансляторов QERB',
-    lead: 'Группа телепортации S.T.A.G. / Радист Д. С. Волков [О-04]',
-    sector: 'Связка Ледяной склеп ↔ Южный кратер ↔ Атмосфера острова',
-    status: 'КРИТИЧЕСКИЙ СБОЙ',
-    statusCls: 'border-red-500/50 bg-red-950/60 text-red-300',
-    techStack: ['QERBs / QVRBs', 'TLFC', 'HRC'],
-    objective:
-      'Поддержание постоянного канала квантовой запутанности между двумя концами острова во время эвакуационной тревоги 2025 года.',
-    procedure:
-      'После частичного подрыва шлюзов в Блоке «Альфа» ферроквантовый экран TLFC на одном из маяков получил трещину. Резонансный канал QERB вышел в неконтролируемый режим.',
-    findings:
-      'Утечка высокочастотного поля пробила атмосферу над островом, вызвав устойчивое ионосферное свечение.',
-    anomalyNote:
-      'Именно авария «Маяк-Юг» породила «потусторонние огни» в небе над Оленьим островом и глухие помехи, о которых радист Волков [О-04] успел записать: «Материк не отвечает. Огни в небе».',
-    linkedSubjects: [{ id: 'guard-o04', label: 'О-04 Радист Волков' }],
-  },
-  {
-    id: 'exp-q06',
-    code: 'EXP-Q06',
-    codename: '«ЭХО ОТКАТА» — Запись паттерна сознания в MZP',
-    lead: 'Проф. Л. П. Громов [Д-01] / Д-р К. А. Зхаров [У-03]',
-    sector: 'Блок «Альфа» // Спецбокс Б-2',
-    status: 'ЗАСЕКРЕЧЕНО',
-    statusCls: 'border-purple-500/50 bg-purple-950/50 text-purple-300',
-    techStack: ['QAS', 'MZP / MSB', 'Протокол Паттерн-0'],
-    objective:
-      'Секретная попытка снять «чистый квантовый слепок» нейронных связей ребёнка (Объект 1338) в буфер MZP для стабилизации человеческой реконструкции.',
-    procedure:
-      'Ребёнка вводили в глубокую тишину бокса Б-2, пока удалённые датчики QAS фиксировали паттерны мозговой активности.',
-    findings:
-      'Сверхточные квантовые датчики вызвали обратную индукцию: после отключения аппаратуры бокс начал воспроизводить эхо чужих фраз и голосов сотрудников.',
-    anomalyNote:
-      'Узнав о подключении детского бокса к квантовому проекту, нейробиолог Д-р Вера Соколова [У-02] внесла свою запретительную красную пометку, за что была переведена в статус Объекта 1332.',
-    linkedSubjects: [
-      { id: 'person-1338', label: 'Объект 1338 (Саша)' },
-      { id: 'person-1332', label: 'Объект 1332 (Д-р Соколова)' },
-      { id: 'staff-d01', label: 'Д-01 Проф. Громов' },
-    ],
-  },
 ];
 
 export function ClassificationModule({
@@ -299,16 +81,19 @@ export function ClassificationModule({
   onUnlockQuantum,
   onLockQuantum,
 }: ClassificationModuleProps) {
-  const { effectiveIsAdmin, siteSettings } = usePlayerAuth();
+  const { effectiveIsAdmin, siteSettings, loreBundle } = usePlayerAuth();
   const [subTab, setSubTab] = useState<'infected' | 'quantum' | 'stag'>('infected');
   const [dangerFilter, setDangerFilter] = useState<string>('ALL');
   const [quantumView, setQuantumView] = useState<'archive' | 'experiments'>('archive');
-  const [archiveId, setArchiveId] = useState<string>(QUANTUM_ARCHIVE_SECTIONS[0].id);
+  const [archiveId, setArchiveId] = useState<string>('');
   const [quantumFilter, setQuantumFilter] = useState<string>('ALL');
   const [zoomedImage, setZoomedImage] = useState<{ src: string; caption: string } | null>(null);
 
+  const quantumArchiveSections = loreBundle.quantum.archiveSections;
+  const quantumExperiments: QuantumExperiment[] = loreBundle.quantum.experiments;
+
   const activeArchive =
-    QUANTUM_ARCHIVE_SECTIONS.find((s) => s.id === archiveId) ?? QUANTUM_ARCHIVE_SECTIONS[0];
+    quantumArchiveSections.find((s) => s.id === archiveId) ?? quantumArchiveSections[0];
 
   const resolveMedia = (path: string) =>
     path.startsWith('http') || path.startsWith('/')
@@ -358,9 +143,15 @@ export function ClassificationModule({
   };
 
   const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
+  const allInfectedClasses = [
+    ...BASE_INFECTED_CLASSES,
+    ...loreBundle.classificationInfected.filter(
+      (c) => !BASE_INFECTED_CLASSES.some((b) => b.code === c.code)
+    ),
+  ];
   const visibleClasses = hideSpoilers
-    ? INFECTED_CLASSES.filter((c) => ALLOWED_MINIMAL_BIO_CODES.has(c.code))
-    : INFECTED_CLASSES;
+    ? allInfectedClasses.filter((c) => ALLOWED_MINIMAL_BIO_CODES.has(c.code))
+    : allInfectedClasses;
 
   const filteredClasses =
     dangerFilter === 'ALL'
@@ -369,8 +160,8 @@ export function ClassificationModule({
 
   const filteredQuantum =
     quantumFilter === 'ALL'
-      ? QUANTUM_EXPERIMENTS
-      : QUANTUM_EXPERIMENTS.filter((q) => q.status === quantumFilter);
+      ? quantumExperiments
+      : quantumExperiments.filter((q) => q.status === quantumFilter);
 
   return (
     <div className="space-y-5">
@@ -416,7 +207,7 @@ export function ClassificationModule({
                 <Lock className="h-3.5 w-3.5 text-amber-400" />
               )}
               <span>
-                Квантовые опыты ({isQuantumUnlocked ? QUANTUM_EXPERIMENTS.length : 'LOCK'})
+                Квантовые опыты ({isQuantumUnlocked ? quantumExperiments.length : 'LOCK'})
               </span>
             </button>
             <button
@@ -517,22 +308,24 @@ export function ClassificationModule({
                   </div>
                 </div>
 
-                <div className="mt-4 border-t border-slate-800 pt-3">
-                  <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
-                    Зафиксированные носители в базе:
+                {item.linkedSubjects && item.linkedSubjects.length > 0 && (
+                  <div className="mt-4 border-t border-slate-800 pt-3">
+                    <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
+                      Зафиксированные носители в базе:
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {item.linkedSubjects.map((sub) => (
+                        <button
+                          key={sub.id}
+                          onClick={() => onOpenPerson(sub.id)}
+                          className="cursor-pointer rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                        >
+                          {sub.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {item.linkedSubjects.map((sub) => (
-                      <button
-                        key={sub.id}
-                        onClick={() => onOpenPerson(sub.id)}
-                        className="cursor-pointer rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/20"
-                      >
-                        {sub.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </div>
             ))}
           </div>
@@ -587,7 +380,7 @@ export function ClassificationModule({
                     : 'border-slate-700 bg-black/50 text-slate-300 hover:border-cyan-500/50'
                 }`}
               >
-                Опыты EXP-Q ({QUANTUM_EXPERIMENTS.length})
+                Опыты EXP-Q ({quantumExperiments.length})
               </button>
               <button
                 type="button"
@@ -621,8 +414,8 @@ export function ClassificationModule({
                 {/* Left Sidebar Navigation */}
                 <aside className="border-b border-slate-800 bg-[#070b10] p-2.5 lg:border-r lg:border-b-0">
                   <div className="space-y-1">
-                    {QUANTUM_ARCHIVE_SECTIONS.map((sec) => {
-                      const active = sec.id === activeArchive.id;
+                    {quantumArchiveSections.map((sec) => {
+                      const active = sec.id === activeArchive?.id;
                       return (
                         <button
                           key={sec.id}
@@ -647,6 +440,7 @@ export function ClassificationModule({
                 </aside>
 
                 {/* Main Terminal Content */}
+                {activeArchive ? (
                 <div className="space-y-5 p-5 sm:p-6">
                   <div className="border-b border-slate-800 pb-3">
                     <h3 className="font-mono-tech text-lg font-bold tracking-wider text-cyan-300 uppercase sm:text-xl">
@@ -750,6 +544,11 @@ export function ClassificationModule({
                     </div>
                   ))}
                 </div>
+                ) : (
+                  <div className="p-6 font-mono-tech text-xs text-slate-400">
+                    Загрузка квантового архива...
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -771,7 +570,7 @@ export function ClassificationModule({
                       : 'bg-slate-800/70 text-slate-400 hover:text-white'
                   }`}
                 >
-                  {st === 'ALL' ? `Все (${QUANTUM_EXPERIMENTS.length})` : st}
+                  {st === 'ALL' ? `Все (${quantumExperiments.length})` : st}
                 </button>
               )
             )}

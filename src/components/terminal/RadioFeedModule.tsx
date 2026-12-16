@@ -11,7 +11,6 @@ import {
   Lock,
 } from 'lucide-react';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
-import { QUANTUM_RADIO_INTERCEPTS } from '../../config/quantumArchiveData';
 import { shouldHideSpoilers } from '../../config/visibilityRules';
 import { tapeSynth } from '../../utils/tapeSynth';
 import {
@@ -22,7 +21,8 @@ import {
 } from '../../services/playerAuthService';
 
 export function RadioFeedModule() {
-  const { profile, effectiveIsAdmin, siteSettings } = usePlayerAuth();
+  const { profile, effectiveIsAdmin, siteSettings, loreBundle } = usePlayerAuth();
+  const quantumRadioIntercepts = loreBundle.quantumRadio;
   const [items, setItems] = useState<RadioFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -267,7 +267,7 @@ export function RadioFeedModule() {
             </h3>
           </div>
           <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 font-mono-tech text-[10px] text-cyan-200 uppercase">
-            {QUANTUM_RADIO_INTERCEPTS.length} ПЕРЕХВАТА
+            {quantumRadioIntercepts.length} ПЕРЕХВАТА
           </span>
         </div>
 
@@ -281,7 +281,7 @@ export function RadioFeedModule() {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {QUANTUM_RADIO_INTERCEPTS.map((rec) => {
+            {quantumRadioIntercepts.map((rec) => {
               const isOpen = activeArchiveId === rec.id;
               const borderCls =
                 rec.level === 'alert'

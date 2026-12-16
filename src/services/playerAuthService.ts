@@ -6,6 +6,23 @@ import {
   sanitizeInputText,
 } from '../utils/securityGuard';
 import { getStagTraceInfo, STAG_DECAY_INTERVAL_SEC } from '../utils/stagTrace';
+import type {
+  AudioLog,
+  PersonDossier,
+  PhotoRecord,
+  TerminalDocument,
+} from '../config/terminalData';
+import type { ProtectedRegistryPayload } from '../config/archiveRegistryData';
+import type {
+  ArchivedRadioIntercept,
+  InfectedClass,
+  ProtectedQuantumPayload,
+} from '../config/quantumArchiveData';
+import type {
+  IslandFaction,
+  IslandPointOfInterest,
+  SurvivorStash,
+} from '../config/islandFactionsData';
 
 export interface PersistedUnlockState {
   terminal: boolean;
@@ -3165,5 +3182,86 @@ export async function setMyRpCallsign(
   return { username: clean };
 }
 
+export interface ProtectedLoreBundle {
+  classificationInfected: InfectedClass[];
+  quantum: ProtectedQuantumPayload;
+  quantumRadio: ArchivedRadioIntercept[];
+  docs: TerminalDocument[];
+  registry: ProtectedRegistryPayload | null;
+  special: PersonDossier[];
+  staff: PersonDossier[];
+  patients: PersonDossier[];
+  audio: AudioLog[];
+  photos: PhotoRecord[];
+  islandPoints: IslandPointOfInterest[];
+  islandFactions: IslandFaction[];
+  stashes: SurvivorStash[];
+}
 
+export const EMPTY_PROTECTED_LORE_BUNDLE: ProtectedLoreBundle = {
+  classificationInfected: [],
+  quantum: { archiveSections: [], experiments: [] },
+  quantumRadio: [],
+  docs: [],
+  registry: null,
+  special: [],
+  staff: [],
+  patients: [],
+  audio: [],
+  photos: [],
+  islandPoints: [],
+  islandFactions: [],
+  stashes: [],
+};
+
+export async function fetchUnlockedLoreBundle(): Promise<{
+  bundle: ProtectedLoreBundle;
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { bundle: EMPTY_PROTECTED_LORE_BUNDLE };
+  }
+  try {
+    const { data, error } = await sb.rpc('get_unlocked_lore_bundle');
+    if (error) {
+      return { bundle: EMPTY_PROTECTED_LORE_BUNDLE, error: error.message };
+    }
+    const raw = (data && typeof data === 'object' ? data : {}) as Partial<ProtectedLoreBundle>;
+    return {
+      bundle: {
+        classificationInfected: Array.isArray(raw.classificationInfected)
+          ? raw.classificationInfected
+          : [],
+        quantum:
+          raw.quantum && typeof raw.quantum === 'object'
+            ? {
+                archiveSections: Array.isArray(raw.quantum.archiveSections)
+                  ? raw.quantum.archiveSections
+                  : [],
+                experiments: Array.isArray(raw.quantum.experiments)
+                  ? raw.quantum.experiments
+                  : [],
+              }
+            : { archiveSections: [], experiments: [] },
+        quantumRadio: Array.isArray(raw.quantumRadio) ? raw.quantumRadio : [],
+        docs: Array.isArray(raw.docs) ? raw.docs : [],
+        registry: raw.registry && typeof raw.registry === 'object' ? raw.registry : null,
+        special: Array.isArray(raw.special) ? raw.special : [],
+        staff: Array.isArray(raw.staff) ? raw.staff : [],
+        patients: Array.isArray(raw.patients) ? raw.patients : [],
+        audio: Array.isArray(raw.audio) ? raw.audio : [],
+        photos: Array.isArray(raw.photos) ? raw.photos : [],
+        islandPoints: Array.isArray(raw.islandPoints) ? raw.islandPoints : [],
+        islandFactions: Array.isArray(raw.islandFactions) ? raw.islandFactions : [],
+        stashes: Array.isArray(raw.stashes) ? raw.stashes : [],
+      },
+    };
+  } catch (err) {
+    return {
+      bundle: EMPTY_PROTECTED_LORE_BUNDLE,
+      error: err instanceof Error ? err.message : 'Ошибка загрузки архива.',
+    };
+  }
+}
 

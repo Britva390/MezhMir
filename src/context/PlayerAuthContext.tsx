@@ -11,8 +11,10 @@ import {
   consumeSteamAuthCallbackFromUrl,
   createEmptyUnlockState,
   DEFAULT_SITE_SETTINGS,
+  EMPTY_PROTECTED_LORE_BUNDLE,
   fetchMyFailCount,
   fetchSiteSettings,
+  fetchUnlockedLoreBundle,
   getCurrentSessionProfile,
   isAdminRole,
   isSuperAdminProfile,
@@ -21,6 +23,7 @@ import {
   logPasswordEvent,
   PersistedUnlockState,
   PlayerProfile,
+  ProtectedLoreBundle,
   recordHackCascadeStats,
   reduceStagTraceViaHack,
   registerPlayer,
@@ -125,6 +128,9 @@ interface PlayerAuthContextValue {
   trackFileOpen: (fileKey: string, label?: string) => void;
   savePlayerNotes: (notes: string) => Promise<{ error?: string }>;
   setMyCallsign: (callsign: string) => Promise<{ error?: string }>;
+  loreBundle: ProtectedLoreBundle;
+  loreLoading: boolean;
+  refreshLoreBundle: () => Promise<void>;
 }
 
 const FILE_BURST_WINDOW_MS = 12_000;
@@ -143,6 +149,10 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [loading, setLoading] = useState(true);
   const [suspicionToast, setSuspicionToast] = useState<SuspicionToast | null>(null);
   const [passwordOverlay, setPasswordOverlay] = useState<PasswordOverlayState | null>(null);
+  const [loreBundle, setLoreBundle] = useState<ProtectedLoreBundle>(
+    EMPTY_PROTECTED_LORE_BUNDLE
+  );
+  const [loreLoading, setLoreLoading] = useState(false);
 
   const recentFileOpensRef = useRef<{ key: string; ts: number }[]>([]);
   const lastOpenedFileKeyRef = useRef<string | null>(null);
@@ -720,6 +730,33 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
+  const refreshLoreBundle = useCallback(async () => {
+    if (!profile) {
+      setLoreBundle(EMPTY_PROTECTED_LORE_BUNDLE);
+      return;
+    }
+    setLoreLoading(true);
+    try {
+      const res = await fetchUnlockedLoreBundle();
+      setLoreBundle(res.bundle);
+    } finally {
+      setLoreLoading(false);
+    }
+  }, [profile?.id]);
+
+  const unlockedKey = profile?.unlockedState
+    ? JSON.stringify(profile.unlockedState)
+    : '';
+  const hiddenTabsKey = JSON.stringify(siteSettings.hiddenTabs ?? []);
+
+  useEffect(() => {
+    if (!profile) {
+      setLoreBundle(EMPTY_PROTECTED_LORE_BUNDLE);
+      return;
+    }
+    void refreshLoreBundle();
+  }, [profile?.id, profile?.role, unlockedKey, hiddenTabsKey, refreshLoreBundle]);
+
   return (
     <PlayerAuthContext.Provider
       value={{
@@ -751,6 +788,9 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         trackFileOpen,
         savePlayerNotes,
         setMyCallsign,
+        loreBundle,
+        loreLoading,
+        refreshLoreBundle,
       }}
     >
       {children}

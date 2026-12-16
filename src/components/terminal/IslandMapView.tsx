@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import {
   ISLAND_MAP_IMAGE,
-  ISLAND_POINTS,
   IslandPointOfInterest,
 } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
@@ -67,7 +66,8 @@ const MARKER_META: Record<
 export function IslandMapView({
   subtitle = 'КАРТА // ОЛЕНИЙ ОСТРОВ (DEER ISLE)',
 }: IslandMapViewProps) {
-  const { profile, effectiveIsAdmin } = usePlayerAuth();
+  const { profile, effectiveIsAdmin, loreBundle } = usePlayerAuth();
+  const ISLAND_POINTS = loreBundle.islandPoints;
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);

@@ -17,22 +17,12 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import {
-  DIAGNOSTIC_SIGNS,
-  DUMP_EXPERIMENTS,
-  DUMP_INFECTED_CLASSES,
-  EXPERIMENT_CROSSLINKS,
+  EMPTY_REGISTRY_PAYLOAD,
   EXPERIMENT_GROUPS,
   ExperimentGroupId,
-  FACILITIES_DATA,
-  INCIDENT_TIMELINE,
   InfectionTierColor,
-  OVERVIEW_DATA,
   REGISTRY_SECTIONS,
-  RELATED_ORGANIZATIONS,
   RegistrySectionId,
-  SECURITY_PROTOCOLS,
-  SERUMS_DATA,
-  STAG_RECONSTRUCTION,
 } from '../../config/archiveRegistryData';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
@@ -83,7 +73,7 @@ export function ArchiveRegistryModule({
   onOpenPerson,
   initialSection = 'overview',
 }: ArchiveRegistryModuleProps) {
-  const { trackFileOpen } = usePlayerAuth();
+  const { trackFileOpen, loreBundle, loreLoading } = usePlayerAuth();
   const [activeSection, setActiveSection] = useState<RegistrySectionId>(initialSection);
   const [expGroup, setExpGroup] = useState<ExperimentGroupId | 'all'>('all');
   const [sealedNoticeOpen, setSealedNoticeOpen] = useState(false);
@@ -103,6 +93,28 @@ export function ArchiveRegistryModule({
       />
     );
   }
+
+  if (!loreBundle.registry) {
+    return (
+      <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-6 font-mono-tech text-xs text-slate-400">
+        {loreLoading ? 'Загрузка сводного реестра дампа...' : 'Данные сводного реестра пока недоступны.'}
+      </div>
+    );
+  }
+
+  const {
+    overview: OVERVIEW_DATA,
+    experiments: DUMP_EXPERIMENTS,
+    experimentCrosslinks: EXPERIMENT_CROSSLINKS,
+    serums: SERUMS_DATA,
+    diagnosticSigns: DIAGNOSTIC_SIGNS,
+    infectedClasses: DUMP_INFECTED_CLASSES,
+    facilities: FACILITIES_DATA,
+    securityProtocols: SECURITY_PROTOCOLS,
+    incidentTimeline: INCIDENT_TIMELINE,
+    relatedOrganizations: RELATED_ORGANIZATIONS,
+    reconstruction: STAG_RECONSTRUCTION,
+  } = loreBundle.registry ?? EMPTY_REGISTRY_PAYLOAD;
 
   const filteredExperiments =
     expGroup === 'all'

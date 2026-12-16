@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
-import { ISLAND_FACTIONS, ISLAND_STASHES } from '../../config/islandFactionsData';
+import { ISLAND_FACTION_META, ISLAND_STASH_META } from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import {
@@ -1277,9 +1277,9 @@ export function AdminPanelModule() {
                           applyPlayerState(
                             activePlayer,
                             createFullUnlockState(
-                              ISLAND_FACTIONS.map((f) => f.id),
-                              ISLAND_FACTIONS.flatMap((f) => f.members.map((m) => m.id)),
-                              ISLAND_STASHES.map((s) => s.id)
+                              ISLAND_FACTION_META.map((f) => f.id),
+                              ISLAND_FACTION_META.flatMap((f) => f.members.map((m) => m.id)),
+                              ISLAND_STASH_META.map((s) => s.id)
                             )
                           )
                         }
@@ -1879,7 +1879,7 @@ export function AdminPanelModule() {
                     Группировки и бойцы
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {ISLAND_FACTIONS.map((fac) => {
+                    {ISLAND_FACTION_META.map((fac) => {
                       const facOpen = Boolean(activePlayer.unlockedState.factions[fac.id]);
                       const unlockedMemCount = fac.members.filter(
                         (m) => activePlayer.unlockedState.factionMembers[m.id]
@@ -1927,7 +1927,7 @@ export function AdminPanelModule() {
                     / 20)
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {ISLAND_STASHES.map((st) => {
+                    {ISLAND_STASH_META.map((st) => {
                       const open = Boolean(activePlayer.unlockedState.unlockedStashes[st.id]);
                       return (
                         <button
@@ -2456,7 +2456,7 @@ export function AdminPanelModule() {
                 className="font-mono-tech rounded border border-slate-700 bg-black/70 px-2.5 py-2 text-xs text-emerald-300 sm:col-span-3"
               >
                 {otkScope === 'stash' &&
-                  ISLAND_STASHES.map((s) => (
+                  ISLAND_STASH_META.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.code} ({s.id})
                     </option>
@@ -2468,13 +2468,13 @@ export function AdminPanelModule() {
                     </option>
                   ))}
                 {otkScope === 'faction' &&
-                  ISLAND_FACTIONS.map((f) => (
+                  ISLAND_FACTION_META.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.code} ({f.name})
                     </option>
                   ))}
                 {otkScope === 'member' &&
-                  ISLAND_FACTIONS.flatMap((f) => f.members).map((m) => (
+                  ISLAND_FACTION_META.flatMap((f) => f.members).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.callsign} ({m.id})
                     </option>
