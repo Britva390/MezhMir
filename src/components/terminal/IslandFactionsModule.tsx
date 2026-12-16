@@ -16,10 +16,7 @@ import {
 } from 'lucide-react';
 import {
   FactionMember,
-  ISLAND_FACTIONS,
-  ISLAND_POINTS,
   ISLAND_SECTION_PASSWORDS,
-  ISLAND_STASHES,
   IslandFaction,
 } from '../../config/islandFactionsData';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -54,12 +51,14 @@ export function IslandFactionsModule({
   onLockMember,
   onJumpToStash,
 }: IslandFactionsModuleProps) {
-  const { verifyUnlock } = usePlayerAuth();
-  const [selectedMapId, setSelectedMapId] = useState<string>(ISLAND_POINTS[0].id);
-  const [activeFactionId, setActiveFactionId] = useState<string>(ISLAND_FACTIONS[0].id);
-  const [selectedMemberId, setSelectedMemberId] = useState<string>(
-    ISLAND_FACTIONS[0].members[0].id
-  );
+  const { verifyUnlock, loreBundle, loreLoading } = usePlayerAuth();
+  const ISLAND_POINTS = loreBundle.islandPoints;
+  const ISLAND_FACTIONS = loreBundle.islandFactions;
+  const ISLAND_STASHES = loreBundle.stashes;
+
+  const [selectedMapId, setSelectedMapId] = useState<string>('');
+  const [activeFactionId, setActiveFactionId] = useState<string>('');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
 
   // Faction password input
   const [factionInput, setFactionInput] = useState('');
@@ -85,6 +84,14 @@ export function IslandFactionsModule({
         hintCode={ISLAND_SECTION_PASSWORDS.islandTab[0] ?? ''}
         onUnlock={onUnlockSection}
       />
+    );
+  }
+
+  if (ISLAND_FACTIONS.length === 0) {
+    return (
+      <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-6 font-mono-tech text-xs text-slate-400">
+        {loreLoading ? 'Загрузка карты и группировок...' : 'Данные по острову пока недоступны.'}
+      </div>
     );
   }
 
