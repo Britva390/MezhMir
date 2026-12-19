@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Biohazard,
   Building2,
   Camera,
@@ -30,8 +31,72 @@ import {
 } from '../../config/archiveRegistryData';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { BunkerBlueprintSvg } from './ArchiveVisuals';
 import { SectionLockGate } from './SectionLockGate';
 import { SerumScannedDocument } from './SerumScannedDocument';
+
+const resolveFacilityPhoto = (code: string, name: string, idx: number) => {
+  const key = `${code} ${name}`.toLowerCase();
+  if (key.includes('альфа')) {
+    return {
+      src: 'images/bunker-ruins-alpha.jpg',
+      caption: 'Блок «Альфа» — коридор изоляторов №1–№6 после инцидента',
+    };
+  }
+  if (key.includes('бета')) {
+    return {
+      src: 'images/facility-beta-lab.jpg',
+      caption: 'Блок «Бета» — лаборатория синтеза сывороток и криохранилище',
+    };
+  }
+  if (key.includes('гамма')) {
+    return {
+      src: 'images/facility-gamma-sector.jpg',
+      caption: 'Блок «Гамма» — гермозатвор III–IV класса и сектор утилизации',
+    };
+  }
+  if (key.includes('служеб') || key.includes('арм-04')) {
+    return {
+      src: 'images/facility-arm04-server.jpg',
+      caption: 'Узел АРМ-04 «Горизонт» — автономный серверный зал и катушки перехватов',
+    };
+  }
+  const pool = [
+    { src: 'images/deer-isle-camp.jpg', caption: 'Олений остров — внешняя площадка и маскпостройки' },
+    { src: 'images/bunker-ruins-alpha.jpg', caption: 'Блок «Альфа»' },
+    { src: 'images/facility-beta-lab.jpg', caption: 'Блок «Бета»' },
+    { src: 'images/facility-gamma-sector.jpg', caption: 'Блок «Гамма»' },
+    { src: 'images/facility-arm04-server.jpg', caption: 'Узел АРМ-04' },
+  ];
+  return pool[idx % pool.length];
+};
+
+const INCIDENT_STEP_PHOTO: Record<string, { src: string; caption: string }> = {
+  '01': {
+    src: 'images/exp-serum-gamma3.jpg',
+    caption: 'Улика 01 // Партии сывороток в криоконтейнере Блока «Бета»',
+  },
+  '03': {
+    src: 'images/patient-1332-vera.jpg',
+    caption: 'Улика 03 // Доктор В. А. Соколова до отстранения',
+  },
+  '05': {
+    src: 'images/exp-lab-isolation.jpg',
+    caption: 'Улика 05 // Изолятор №4 и цикл инфузий «Омега-С»',
+  },
+  '06': {
+    src: 'images/bunker-ruins-alpha.jpg',
+    caption: 'Улика 06 // Коридор изоляторов Блока «Альфа» после вскрытия двери №4',
+  },
+  '08': {
+    src: 'images/facility-arm04-server.jpg',
+    caption: 'Улика 08 // Серверная АРМ-04 в режиме консервации «Тишина»',
+  },
+  '09': {
+    src: 'images/facility-gamma-sector.jpg',
+    caption: 'Улика 09 // Опущенные гермопереборки и прекращение исходящего трафика',
+  },
+};
 
 const EXPERIMENT_PHOTO_MAP: Record<string, { src: string; caption: string }> = {
   'П-0401': {
@@ -563,43 +628,82 @@ export function ArchiveRegistryModule({
 
       {/* SECTION 03: КОМПЛЕКСЫ И ЛАБОРАТОРИИ */}
       {activeSection === 'facilities' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {FACILITIES_DATA.map((fac) => (
-            <div
-              key={fac.code}
-              className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
-            >
-              <div>
-                <div className="font-mono-tech flex items-center gap-2 text-[11px] font-semibold text-emerald-400 uppercase">
-                  <Building2 className="h-3.5 w-3.5" />
-                  <span>{fac.code}</span>
-                </div>
-                <h3 className="font-display mt-1.5 text-xl font-bold text-white uppercase">
-                  {fac.name}
-                </h3>
-                <div className="mt-1 font-mono-tech text-[11px] text-amber-300/90">
-                  {fac.role}
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-slate-300">{fac.details}</p>
-              </div>
+        <div className="space-y-4">
+          <BunkerBlueprintSvg />
 
-              <div className="mt-4 border-t border-slate-800 pt-3">
-                <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
-                  Учтённые помещения / узлы:
+          <div className="grid gap-4 lg:grid-cols-2">
+            {FACILITIES_DATA.map((fac, idx) => {
+              const facPhoto = resolveFacilityPhoto(fac.code, fac.name, idx);
+              return (
+              <div
+                key={fac.code}
+                className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
+              >
+                <div>
+                  <div className="font-mono-tech flex items-center gap-2 text-[11px] font-semibold text-emerald-400 uppercase">
+                    <Building2 className="h-3.5 w-3.5" />
+                    <span>{fac.code}</span>
+                  </div>
+                  <h3 className="font-display mt-1.5 text-xl font-bold text-white uppercase">
+                    {fac.name}
+                  </h3>
+                  <div className="mt-1 font-mono-tech text-[11px] text-amber-300/90">
+                    {fac.role}
+                  </div>
+
+                  {facPhoto && (
+                    <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedExpPhoto({
+                            src: resolveMedia(facPhoto.src),
+                            caption: facPhoto.caption,
+                            code: fac.code,
+                          })
+                        }
+                        className="group relative block w-full cursor-zoom-in overflow-hidden"
+                      >
+                        <img
+                          src={resolveMedia(facPhoto.src)}
+                          alt={facPhoto.caption}
+                          loading="lazy"
+                          className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                          <ZoomIn className="h-3 w-3 text-emerald-400" />
+                          <span>Увеличить</span>
+                        </div>
+                      </button>
+                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                        {facPhoto.caption}
+                      </figcaption>
+                    </figure>
+                  )}
+
+                  <p className="mt-3 text-xs leading-relaxed text-slate-300">{fac.details}</p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {fac.units.map((u) => (
-                    <span
-                      key={u}
-                      className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300"
-                    >
-                      {u}
-                    </span>
-                  ))}
+
+                <div className="mt-4 border-t border-slate-800 pt-3">
+                  <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
+                    Учтённые помещения / узлы:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {fac.units.map((u) => (
+                      <span
+                        key={u}
+                        className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300"
+                      >
+                        {u}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -1077,7 +1181,7 @@ export function ArchiveRegistryModule({
 
       {/* SECTION 07: ПРОТОКОЛЫ БЕЗОПАСНОСТИ */}
       {activeSection === 'protocols' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {SECURITY_PROTOCOLS.map((prot) => (
             <div
               key={prot.code}
@@ -1088,29 +1192,44 @@ export function ArchiveRegistryModule({
                   <ShieldAlert className="h-4 w-4" />
                   <span>{prot.code}</span>
                 </span>
-                <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                <span className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300 uppercase">
                   Инициатор: {prot.initiator}
                 </span>
               </div>
               <h3 className="font-display mt-2 text-lg font-bold text-white uppercase">
                 {prot.title}
               </h3>
-              <div className="mt-3 grid gap-3 text-xs leading-relaxed sm:grid-cols-2">
-                <div className="rounded border border-slate-800 bg-black/40 p-3">
-                  <div className="font-mono-tech text-[10px] text-amber-300 uppercase">
-                    Основание запуска
+
+              {/* Визуальная блок-схема срабатывания */}
+              <div className="mt-3 flex flex-col gap-2 text-xs leading-relaxed md:flex-row md:items-stretch">
+                <div className="flex-1 rounded border border-amber-500/35 bg-amber-950/15 p-3">
+                  <div className="font-mono-tech text-[10px] font-bold text-amber-300 uppercase">
+                    01 // ТРИГГЕР (ОСНОВАНИЕ)
                   </div>
-                  <p className="mt-1 text-slate-300">{prot.trigger}</p>
+                  <p className="mt-1 text-slate-200">{prot.trigger}</p>
                 </div>
-                <div className="rounded border border-slate-800 bg-black/40 p-3">
-                  <div className="font-mono-tech text-[10px] text-emerald-400 uppercase">
-                    Предписанные действия
+
+                <div className="flex items-center justify-center text-slate-500">
+                  <ArrowRight className="h-4 w-4 rotate-90 md:rotate-0" />
+                </div>
+
+                <div className="flex-1 rounded border border-emerald-500/35 bg-emerald-950/15 p-3">
+                  <div className="font-mono-tech text-[10px] font-bold text-emerald-400 uppercase">
+                    02 // ПРЕДПИСАННЫЕ ДЕЙСТВИЯ
                   </div>
-                  <p className="mt-1 text-slate-300">{prot.actions}</p>
+                  <p className="mt-1 text-slate-200">{prot.actions}</p>
                 </div>
-              </div>
-              <div className="mt-2.5 font-mono-tech text-[11px] text-slate-400">
-                Примечание: {prot.note}
+
+                <div className="flex items-center justify-center text-slate-500">
+                  <ArrowRight className="h-4 w-4 rotate-90 md:rotate-0" />
+                </div>
+
+                <div className="flex-1 rounded border border-red-500/35 bg-red-950/15 p-3">
+                  <div className="font-mono-tech text-[10px] font-bold text-red-300 uppercase">
+                    03 // ИТОГ / ПРИМЕЧАНИЕ
+                  </div>
+                  <p className="mt-1 text-slate-300">{prot.note}</p>
+                </div>
               </div>
             </div>
           ))}
@@ -1151,10 +1270,12 @@ export function ArchiveRegistryModule({
             </div>
 
             <div className="space-y-3">
-              {INCIDENT_TIMELINE.map((item) => (
+              {INCIDENT_TIMELINE.map((item) => {
+                const stepPhoto = INCIDENT_STEP_PHOTO[item.step];
+                return (
                 <div
                   key={item.step}
-                  className="flex flex-col gap-2 rounded border border-slate-800 bg-black/40 p-4 sm:flex-row sm:items-start sm:gap-4"
+                  className="flex flex-col gap-3 rounded border border-slate-800 bg-black/40 p-4 sm:flex-row sm:items-start sm:gap-4"
                 >
                   <div className="flex shrink-0 items-center gap-2 sm:w-44 sm:flex-col sm:items-start sm:gap-1">
                     <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-mono-tech text-xs font-bold text-red-300">
@@ -1170,8 +1291,34 @@ export function ArchiveRegistryModule({
                     </h4>
                     <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.detail}</p>
                   </div>
+                  {stepPhoto && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomedExpPhoto({
+                          src: resolveMedia(stepPhoto.src),
+                          caption: stepPhoto.caption,
+                          code: `ШАГ ${item.step}`,
+                        })
+                      }
+                      className="group relative h-24 w-full shrink-0 cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black sm:w-40"
+                    >
+                      <img
+                        src={resolveMedia(stepPhoto.src)}
+                        alt={stepPhoto.caption}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                      <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
+                        <ZoomIn className="h-2.5 w-2.5" />
+                        <span>Улика</span>
+                      </span>
+                    </button>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

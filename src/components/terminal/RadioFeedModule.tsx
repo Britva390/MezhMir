@@ -267,7 +267,7 @@ export function RadioFeedModule() {
             </h3>
           </div>
           <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 font-mono-tech text-[10px] text-cyan-200 uppercase">
-            {quantumRadioIntercepts.length} ПЕРЕХВАТА
+            {hideSpoilers ? 'ЗАШИФРОВАНО' : `${quantumRadioIntercepts.length} ПЕРЕХВАТ.`}
           </span>
         </div>
 
