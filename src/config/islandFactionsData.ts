@@ -79,9 +79,9 @@ export const ISLAND_FACTION_META: IslandFactionMeta[] = [
   {
     id: 'faction-01',
     code: 'ГРП-01',
-    name: 'Группировка I // [ОЖИДАЕТ НАЗВАНИЯ]',
+    name: 'Лагерь Выживших [LV]',
     members: [
-      { id: 'f1-m1', callsign: 'Боец 1-01 [ОЖИДАЕТ ПОЗЫВНОГО]' },
+      { id: 'f1-m1', callsign: 'Койоль' },
       { id: 'f1-m2', callsign: 'Боец 1-02 [ОЖИДАЕТ ПОЗЫВНОГО]' },
       { id: 'f1-m3', callsign: 'Боец 1-03 [ОЖИДАЕТ ПОЗЫВНОГО]' },
     ],
