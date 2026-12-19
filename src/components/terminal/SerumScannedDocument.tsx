@@ -12,6 +12,11 @@ const DOC_SERIAL_BY_ID: Record<string, string> = {
   'p-1332': 'АЛ-02/1332-ПР',
   'alpha-7': 'БТ-05/072-А7',
   'gamma-3': 'ВШ-09/003-Г3',
+  'neuro-x': 'БТ-06/210-НХ',
+  'hema-4': 'БТ-06/304-Г4',
+  'pattern-m': 'ПТ-08/412-ПМ',
+  'tonus-d': 'АЛ-01/019-ТД',
+  'gamma-0': 'БТ-01/001-Г0',
 };
 
 function ChemicalDiagramSvg({ serumId, compact }: { serumId: string; compact: boolean }) {
@@ -154,6 +159,87 @@ function ChemicalDiagramSvg({ serumId, compact }: { serumId: string; compact: bo
         <text x="22" y="102" fill="#6b2121" fontFamily="monospace" fontSize="8.5" fontWeight="700">
           ВНИМАНИЕ: ПРИМЕНЕНИЕ ВНЕ ИЗОЛЯТОРА — ОПАСНОСТЬ АГРЕССИИ
         </text>
+      </svg>
+    );
+  }
+
+  if (serumId === 'neuro-x') {
+    return (
+      <svg viewBox="0 0 360 120" className={`w-full ${hClass} select-none`} aria-label="Схема Нейро-Х">
+        <g stroke="#2a241d" strokeWidth="1.5" fill="none">
+          <polygon points="30,45 48,33 66,45 66,67 48,79 30,67" />
+          <line x1="66" y1="56" x2="96" y2="56" />
+          <polygon points="96,45 114,33 132,45 132,67 114,79 96,67" />
+          <polyline points="132,56 154,36 178,36 196,56 220,56" />
+          <circle cx="242" cy="56" r="18" stroke="#8b1e1e" strokeDasharray="3 2" />
+        </g>
+        <g fill="#2a241d" fontFamily="monospace" fontSize="9" fontWeight="700">
+          <text x="150" y="29">NH₂</text>
+          <text x="231" y="59" fill="#8b1e1e">Ca²⁺</text>
+          <text x="18" y="103" fill="#52483c" fontSize="8">
+            МОДУЛЯЦИЯ СИНАПСОВ + БЛОК ХОЛОДОВОГО ПОРОГА
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
+  if (serumId === 'hema-4') {
+    return (
+      <svg viewBox="0 0 360 120" className={`w-full ${hClass} select-none`} aria-label="Схема Гема-4">
+        <g stroke="#2a241d" strokeWidth="1.5" fill="none">
+          <rect x="24" y="34" width="38" height="38" rx="3" />
+          <line x1="62" y1="53" x2="92" y2="53" />
+          <rect x="92" y="34" width="38" height="38" rx="3" stroke="#8b1e1e" />
+          <line x1="130" y1="53" x2="162" y2="53" />
+          <polyline points="162,53 185,26 210,53 235,26 260,53 295,53" stroke="#8b1e1e" />
+        </g>
+        <g fill="#2a241d" fontFamily="monospace" fontSize="9" fontWeight="700">
+          <text x="33" y="56">Fe²⁺</text>
+          <text x="99" y="56" fill="#8b1e1e">O₂·4</text>
+          <text x="18" y="98" fill="#6b2121" fontSize="8">
+            ГИПЕРТРОФИЯ ОСТЕОЦИТОВ И МЫШЕЧНЫХ ВОЛОКОН (x4.2)
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
+  if (serumId === 'pattern-m') {
+    return (
+      <svg viewBox="0 0 360 120" className={`w-full ${hClass} select-none`} aria-label="Схема Паттерн-М">
+        <g stroke="#2a241d" strokeWidth="1.5" fill="none">
+          <path d="M 24,35 C 55,18 85,75 115,35 C 145,18 175,75 205,35" />
+          <path d="M 24,65 C 55,82 85,25 115,65 C 145,82 175,25 205,65" stroke="#8b1e1e" />
+          <line x1="205" y1="50" x2="245" y2="50" />
+          <polygon points="245,35 280,35 292,50 280,65 245,65" />
+        </g>
+        <g fill="#2a241d" fontFamily="monospace" fontSize="9" fontWeight="700">
+          <text x="251" y="53">mRNA</text>
+          <text x="18" y="102" fill="#52483c" fontSize="8">
+            ВЕКТОРНАЯ ПЕРЕСТРОЙКА ДНК // КОНТУР «ПАТТЕРН»
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
+  if (serumId === 'tonus-d' || serumId === 'gamma-0') {
+    return (
+      <svg viewBox="0 0 360 120" className={`w-full ${hClass} select-none`} aria-label="Базовая формула">
+        <g stroke="#2a241d" strokeWidth="1.5" fill="none">
+          <polygon points="36,42 54,30 72,42 72,64 54,76 36,64" />
+          <line x1="72" y1="53" x2="108" y2="53" />
+          <polyline points="108,53 124,35 144,35 160,53 190,53" />
+          <circle cx="212" cy="53" r="18" />
+        </g>
+        <g fill="#2a241d" fontFamily="monospace" fontSize="9" fontWeight="700">
+          <text x="122" y="29">COOH</text>
+          <text x="200" y="56">B₁₂</text>
+          <text x="22" y="102" fill="#52483c" fontSize="8">
+            РАННЯЯ СТАБИЛИЗИРУЮЩАЯ ПРОБА // ЛАБ. БЛОК «БЕТА»
+          </text>
+        </g>
       </svg>
     );
   }

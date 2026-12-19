@@ -28,6 +28,7 @@ import {
   shouldHideSpoilers,
 } from '../../config/visibilityRules';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { PersonMedicalTelemetry } from './ArchiveVisuals';
 import { SectionLockGate } from './SectionLockGate';
 import { ScrambleText } from './ScrambleText';
 
@@ -484,6 +485,8 @@ export function PeopleModule({
                       {activePerson.scientistNote}
                     </p>
                   </div>
+
+                  <PersonMedicalTelemetry person={activePerson} />
 
                   {activePerson.experimentLog && (
                     <div className="rounded border border-red-500/30 bg-red-950/20 p-4">

@@ -25,7 +25,56 @@ import {
   QuantumExperiment,
 } from '../../config/quantumArchiveData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { QuantumNotebookScan, QuantumTeleportBlueprintSvg } from './ArchiveVisuals';
 import { SectionLockGate } from './SectionLockGate';
+
+const BIO_CLASS_MEDIA_MAP: Record<
+  string,
+  { src: string; caption: string; cns: number; light: number; lethality: number }
+> = {
+  'BIO-0': {
+    src: 'images/patient-0847.jpg',
+    caption: 'Эталонный носитель BIO-0 — соматическое поражение без мутации',
+    cns: 22,
+    light: 65,
+    lethality: 10,
+  },
+  'BIO-Z1': {
+    src: 'images/cell-zombie-0912.jpg',
+    caption: 'Камера И-03 — стандартный некротический носитель BIO-Z1',
+    cns: 78,
+    light: 90,
+    lethality: 72,
+  },
+  'BIO-M2': {
+    src: 'images/mutant-1-tall.jpg',
+    caption: 'Образец М-01 — гипертрофированная мутация класса BIO-M2',
+    cns: 86,
+    light: 82,
+    lethality: 88,
+  },
+  'BIO-A3': {
+    src: 'images/subject-88-symbiont.jpg',
+    caption: 'Субъект 88 — аномальный нейро-симбиоз класса BIO-A3',
+    cns: 92,
+    light: 76,
+    lethality: 90,
+  },
+  'BIO-OMEGA': {
+    src: 'images/patient-baibak.webp',
+    caption: 'Изолятор особого режима — субъект уровня угрозы ОМЕГА',
+    cns: 98,
+    light: 95,
+    lethality: 100,
+  },
+  'QNT-SMOKE': {
+    src: 'images/quantum-smokey.jpg',
+    caption: 'Фиксация дымовой аномалии QNT-SMOKE на Оленьем острове',
+    cns: 100,
+    light: 88,
+    lethality: 96,
+  },
+};
 
 interface ClassificationModuleProps {
   onOpenPerson: (personId: string) => void;
@@ -335,7 +384,9 @@ export function ClassificationModule({
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {filteredClasses.map((item) => (
+            {filteredClasses.map((item) => {
+              const bioMedia = BIO_CLASS_MEDIA_MAP[item.code];
+              return (
               <div
                 key={item.code}
                 className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
@@ -355,6 +406,50 @@ export function ClassificationModule({
                   <h3 className="font-display mt-2 text-xl font-bold text-white uppercase">
                     {item.title}
                   </h3>
+
+                  {bioMedia && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-[150px_1fr] sm:items-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedImage({
+                            src: resolveMedia(bioMedia.src),
+                            caption: `${item.code}: ${bioMedia.caption}`,
+                          })
+                        }
+                        className="group relative h-32 w-full cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black"
+                      >
+                        <img
+                          src={resolveMedia(bioMedia.src)}
+                          alt={bioMedia.caption}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
+                          <ZoomIn className="h-2.5 w-2.5" />
+                          <span>Фото</span>
+                        </span>
+                      </button>
+
+                      <div className="space-y-1.5 rounded border border-slate-800/80 bg-black/40 p-2.5 font-mono-tech text-[10px]">
+                        {[
+                          { label: 'Поражение ЦНС', val: bioMedia.cns, cls: 'bg-red-500' },
+                          { label: 'Реакция на свет', val: bioMedia.light, cls: 'bg-amber-400' },
+                          { label: 'Опасность / летальность', val: bioMedia.lethality, cls: 'bg-emerald-400' },
+                        ].map((bar) => (
+                          <div key={bar.label}>
+                            <div className="mb-0.5 flex justify-between text-slate-300">
+                              <span>{bar.label}</span>
+                              <span>{bar.val}%</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                              <div className={`h-full ${bar.cls}`} style={{ width: `${bar.val}%` }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="mt-3 rounded border border-slate-800/80 bg-black/40 px-3 py-2 text-xs">
                     <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
@@ -404,7 +499,8 @@ export function ClassificationModule({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -626,6 +722,20 @@ export function ClassificationModule({
                       )}
                     </div>
                   ))}
+
+                  {(() => {
+                    const tKey = `${activeArchive.id} ${activeArchive.navLabel} ${activeArchive.pageTitle}`.toLowerCase();
+                    if (
+                      tKey.includes('суперпоз') ||
+                      tKey.includes('89') ||
+                      tKey.includes('теор') ||
+                      tKey.includes('фаза 4') ||
+                      tKey.includes('машина')
+                    ) {
+                      return <QuantumNotebookScan sectionTitle={activeArchive.pageTitle} />;
+                    }
+                    return null;
+                  })()}
                 </div>
                   );
                 })() : (
@@ -975,6 +1085,53 @@ export function ClassificationModule({
                   Ошибки в 1.3% вызваны эффектом квантовых флуктуаций (<strong>QFP</strong>) —
                   применительно к живым людям даже малейшее отклонение критично.
                 </div>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <QuantumTeleportBlueprintSvg />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomedImage({
+                      src: resolveMedia('images/quantum-crypt.jpg'),
+                      caption: 'Площадка Ледяного склепа (QTD) — охлаждённый квантовый резонатор',
+                    })
+                  }
+                  className="group relative overflow-hidden rounded border border-cyan-500/35 bg-black/60 text-left cursor-zoom-in"
+                >
+                  <img
+                    src={resolveMedia('images/quantum-crypt.jpg')}
+                    alt="Ледяной склеп"
+                    loading="lazy"
+                    className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  <div className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-cyan-200">
+                    Площадка 1: Ледяной склеп (QTD / HRC) — нажмите для увеличения
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomedImage({
+                      src: resolveMedia('images/quantum-crater.jpg'),
+                      caption: 'Площадка Южного кратера — приёмная сфера реконструкции QB',
+                    })
+                  }
+                  className="group relative overflow-hidden rounded border border-cyan-500/35 bg-black/60 text-left cursor-zoom-in"
+                >
+                  <img
+                    src={resolveMedia('images/quantum-crater.jpg')}
+                    alt="Южный кратер"
+                    loading="lazy"
+                    className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  <div className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-cyan-200">
+                    Площадка 2: Южный кратер (точка сборки) — нажмите для увеличения
+                  </div>
+                </button>
               </div>
             </div>
           </div>
