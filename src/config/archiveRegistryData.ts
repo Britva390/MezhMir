@@ -40,6 +40,15 @@ export interface DumpInfectedClass {
   notes: string;
 }
 
+export interface SerumScanDocumentMeta {
+  docNumber?: string;
+  formulaTitle?: string;
+  molecularCode?: string;
+  components?: { label: string; value: string }[];
+  stampText?: string;
+  handwrittenNote?: string;
+}
+
 export interface SerumEntry {
   id: string;
   name: string;
@@ -48,6 +57,7 @@ export interface SerumEntry {
   regimen: string;
   sideEffects: string;
   statusTag: string;
+  scanDocument?: SerumScanDocumentMeta;
   detailedCard: {
     overview: string;
     usageContext: string;
@@ -73,6 +83,10 @@ export interface DumpExperiment {
   subjects: string;
   result: string;
   status: string;
+  image?: {
+    src: string;
+    caption: string;
+  };
   isSealedFile?: boolean;
   is1332Linked?: boolean;
   linkedSubjects?: { id: string; label: string }[];
