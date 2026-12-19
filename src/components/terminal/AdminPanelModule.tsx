@@ -35,7 +35,11 @@ import {
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
-import { ISLAND_FACTION_META, ISLAND_STASH_META } from '../../config/islandFactionsData';
+import {
+  FactionMember,
+  ISLAND_FACTION_META,
+  ISLAND_STASH_META,
+} from '../../config/islandFactionsData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import {
@@ -56,6 +60,7 @@ import {
   adminUpdatePlayerUnlocks,
   adminUpdatePlayerWarnings,
   adminUpdateSiteSettings,
+  adminUpsertFactionMember,
   adminUpsertVaultPassword,
   adminWipeAllUnlocks,
   AnnouncementLevel,
@@ -139,9 +144,11 @@ export function AdminPanelModule() {
     recordAttempt,
     refreshSiteSettings,
     refreshProfile,
+    loreBundle,
+    refreshLoreBundle,
   } = usePlayerAuth();
   const [subTab, setSubTab] = useState<
-    'players' | 'events' | 'bans' | 'passwords' | 'site' | 'security'
+    'players' | 'events' | 'bans' | 'passwords' | 'factions' | 'site' | 'security'
   >('players');
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [events, setEvents] = useState<UnlockEventRecord[]>([]);
@@ -195,6 +202,111 @@ export function AdminPanelModule() {
   const [otkMaxUses, setOtkMaxUses] = useState(1);
   const [otkNote, setOtkNote] = useState('');
   const [adminNowMs, setAdminNowMs] = useState(() => Date.now());
+
+  // Faction member editor state
+  const [editFactionId, setEditFactionId] = useState('faction-01');
+  const [editFactionName, setEditFactionName] = useState('');
+  const [editMemberId, setEditMemberId] = useState('f1-m1');
+  const [editCallsign, setEditCallsign] = useState('');
+  const [editPhoto, setEditPhoto] = useState('');
+  const [editDossierPass, setEditDossierPass] = useState('');
+  const [editFullName, setEditFullName] = useState('');
+  const [editRole, setEditRole] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [editStatEndurance, setEditStatEndurance] = useState('-- / 10');
+  const [editStatShooting, setEditStatShooting] = useState('-- / 10');
+  const [editStatStealth, setEditStatStealth] = useState('-- / 10');
+  const [editStatSurvival, setEditStatSurvival] = useState('-- / 10');
+  const [editEquipment, setEditEquipment] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+
+  useEffect(() => {
+    const fac = loreBundle.islandFactions.find((f) => f.id === editFactionId);
+    if (!fac) return;
+    setEditFactionName(fac.name);
+    const mem = fac.members.find((m) => m.id === editMemberId);
+    if (mem) {
+      setEditCallsign(mem.callsign);
+      setEditPhoto(mem.photo ?? '');
+      setEditDossierPass(mem.dossierPassword ?? '');
+      setEditFullName(mem.fullName);
+      setEditRole(mem.role);
+      setEditStatus(mem.status);
+      const findStat = (needle: string) =>
+        mem.stats.find((s) => s.label.toLowerCase().includes(needle))?.value ?? '-- / 10';
+      setEditStatEndurance(findStat('выносл'));
+      setEditStatShooting(findStat('стрельб'));
+      setEditStatStealth(findStat('скрыт'));
+      setEditStatSurvival(findStat('выжив'));
+      setEditEquipment(mem.equipment);
+      setEditBio(mem.bio);
+      setEditNotes(mem.notes);
+    }
+  }, [editFactionId, editMemberId, loreBundle.islandFactions]);
+
+  const handleCreateNewFactionMember = () => {
+    const fac = loreBundle.islandFactions.find((f) => f.id === editFactionId);
+    const facNum = editFactionId.replace('faction-0', '').replace('faction-', '') || '1';
+    const nextNum = (fac?.members.length ?? 0) + 1;
+    setEditMemberId(`f${facNum}-m${nextNum}`);
+    setEditCallsign('');
+    setEditPhoto('');
+    setEditDossierPass('');
+    setEditFullName('');
+    setEditRole('');
+    setEditStatus('АКТИВЕН');
+    setEditStatEndurance('5 / 10');
+    setEditStatShooting('5 / 10');
+    setEditStatStealth('5 / 10');
+    setEditStatSurvival('5 / 10');
+    setEditEquipment('');
+    setEditBio('');
+    setEditNotes('');
+  };
+
+  const handleSaveFactionMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editMemberId.trim() || !editCallsign.trim()) {
+      setErrorMsg('Укажите ID и позывной участника.');
+      return;
+    }
+    setSavingId('faction-member');
+    setErrorMsg('');
+    setStatusMsg('');
+    const memberPayload: FactionMember = {
+      id: editMemberId.trim(),
+      callsign: editCallsign.trim(),
+      photo: editPhoto.trim() || null,
+      dossierPassword: editDossierPass.trim(),
+      fullName: editFullName.trim(),
+      role: editRole.trim(),
+      status: editStatus.trim() || 'АКТИВЕН',
+      stats: [
+        { label: 'Выносливость', value: editStatEndurance.trim() || '-- / 10' },
+        { label: 'Стрельба', value: editStatShooting.trim() || '-- / 10' },
+        { label: 'Скрытность', value: editStatStealth.trim() || '-- / 10' },
+        { label: 'Выживание / Медицина', value: editStatSurvival.trim() || '-- / 10' },
+      ],
+      equipment: editEquipment.trim(),
+      bio: editBio.trim(),
+      notes: editNotes.trim(),
+    };
+    const res = await adminUpsertFactionMember({
+      factionId: editFactionId,
+      factionName: editFactionName.trim() || undefined,
+      member: memberPayload,
+    });
+    setSavingId(null);
+    if (res.error) {
+      setErrorMsg(
+        `Ошибка сохранения бойца (проверьте выполнение supabase/migration_v17_faction_member_editor.sql): ${res.error}`
+      );
+      return;
+    }
+    setStatusMsg(`Карточка участника «${memberPayload.callsign}» (${memberPayload.id}) сохранена в базе.`);
+    await refreshLoreBundle();
+  };
 
   useEffect(() => {
     const id = window.setInterval(() => setAdminNowMs(Date.now()), 1000);
@@ -1044,6 +1156,17 @@ export function AdminPanelModule() {
           >
             <KeyRound className="h-3.5 w-3.5" />
             <span>Пароли ({vaultRows.length})</span>
+          </button>
+          <button
+            onClick={() => setSubTab('factions')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded border px-3.5 py-2 font-mono-tech text-xs font-semibold uppercase ${
+              subTab === 'factions'
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                : 'border-slate-800 bg-[#0a0f14] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <UserCog className="h-3.5 w-3.5" />
+            <span>Группировки</span>
           </button>
           <button
             onClick={() => setSubTab('site')}
@@ -3034,6 +3157,282 @@ export function AdminPanelModule() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* FACTIONS & MEMBERS EDITOR TAB */}
+      {subTab === 'factions' && (
+        <form
+          onSubmit={handleSaveFactionMember}
+          className="space-y-4 rounded-md border border-slate-800 bg-[#0a0f14] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div className="font-mono-tech text-xs font-bold text-emerald-300 uppercase">
+                Редактор участников группировок (protected_sections → island_factions)
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Позволяет редактировать и добавлять бойцов прямо в закрытую базу Supabase. Один раз
+                выполните <code className="text-emerald-300">supabase/migration_v17_faction_member_editor.sql</code>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCreateNewFactionMember}
+              className="cursor-pointer rounded border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 font-mono-tech text-xs font-bold text-emerald-200 uppercase hover:bg-emerald-500/25"
+            >
+              + Новый боец в группировку
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Группировка
+              </label>
+              <select
+                value={editFactionId}
+                onChange={(e) => {
+                  const nextFacId = e.target.value;
+                  setEditFactionId(nextFacId);
+                  const fac = loreBundle.islandFactions.find((f) => f.id === nextFacId);
+                  if (fac && fac.members[0]) {
+                    setEditMemberId(fac.members[0].id);
+                  } else {
+                    const meta = ISLAND_FACTION_META.find((f) => f.id === nextFacId);
+                    if (meta?.members[0]) setEditMemberId(meta.members[0].id);
+                  }
+                }}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              >
+                {(loreBundle.islandFactions.length > 0
+                  ? loreBundle.islandFactions
+                  : ISLAND_FACTION_META
+                ).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.code} — {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Название группировки
+              </label>
+              <input
+                type="text"
+                value={editFactionName}
+                onChange={(e) => setEditFactionName(e.target.value)}
+                placeholder="Лагерь Выживших [LV]"
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Боец / ID слота
+              </label>
+              <select
+                value={editMemberId}
+                onChange={(e) => setEditMemberId(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-amber-200"
+              >
+                {(() => {
+                  const fac = loreBundle.islandFactions.find((f) => f.id === editFactionId);
+                  const list = fac
+                    ? fac.members
+                    : ISLAND_FACTION_META.find((f) => f.id === editFactionId)?.members ?? [];
+                  const hasCurrent = list.some((m) => m.id === editMemberId);
+                  return (
+                    <>
+                      {list.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id} — {m.callsign}
+                        </option>
+                      ))}
+                      {!hasCurrent && editMemberId && (
+                        <option value={editMemberId}>{editMemberId} — [Новый участник]</option>
+                      )}
+                    </>
+                  );
+                })()}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Позывной *
+              </label>
+              <input
+                type="text"
+                required
+                value={editCallsign}
+                onChange={(e) => setEditCallsign(e.target.value)}
+                placeholder="Койоль"
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Путь к фото (напр. images/faction-lv-koyol.jpg)
+              </label>
+              <input
+                type="text"
+                value={editPhoto}
+                onChange={(e) => setEditPhoto(e.target.value)}
+                placeholder="images/faction-lv-koyol.jpg"
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-cyan-200"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Личный пароль досье (оставьте как есть, если не меняете)
+              </label>
+              <input
+                type="text"
+                value={editDossierPass}
+                onChange={(e) => setEditDossierPass(e.target.value)}
+                placeholder="Личный пароль в vault_passwords..."
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-amber-200"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                ФИО / Имя
+              </label>
+              <input
+                type="text"
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Должность / Роль
+              </label>
+              <input
+                type="text"
+                value={editRole}
+                onChange={(e) => setEditRole(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Статус
+              </label>
+              <input
+                type="text"
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value)}
+                placeholder="АКТИВЕН"
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Выносливость
+              </label>
+              <input
+                type="text"
+                value={editStatEndurance}
+                onChange={(e) => setEditStatEndurance(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Стрельба
+              </label>
+              <input
+                type="text"
+                value={editStatShooting}
+                onChange={(e) => setEditStatShooting(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Скрытность
+              </label>
+              <input
+                type="text"
+                value={editStatStealth}
+                onChange={(e) => setEditStatStealth(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+                Выживание / Медицина
+              </label>
+              <input
+                type="text"
+                value={editStatSurvival}
+                onChange={(e) => setEditStatSurvival(e.target.value)}
+                className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-300"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+              Снаряжение и вооружение
+            </label>
+            <textarea
+              rows={2}
+              value={editEquipment}
+              onChange={(e) => setEditEquipment(e.target.value)}
+              className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+              Информация и биография (квента)
+            </label>
+            <textarea
+              rows={8}
+              value={editBio}
+              onChange={(e) => setEditBio(e.target.value)}
+              className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="font-mono-tech mb-1 block text-[10px] text-slate-400 uppercase">
+              Примечание
+            </label>
+            <textarea
+              rows={2}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              className="font-mono-tech w-full rounded border border-slate-700 bg-black/70 px-3 py-2 text-xs text-emerald-200"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingId === 'faction-member'}
+            className="inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-600 px-4 py-2.5 font-mono-tech text-xs font-bold text-white uppercase hover:bg-emerald-500 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>
+              {savingId === 'faction-member'
+                ? 'Сохранение...'
+                : 'Сохранить участника группировки в базу'}
+            </span>
+          </button>
+        </form>
       )}
     </div>
   );

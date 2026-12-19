@@ -19,6 +19,7 @@ import type {
   ProtectedQuantumPayload,
 } from '../config/quantumArchiveData';
 import type {
+  FactionMember,
   IslandFaction,
   IslandPointOfInterest,
   SurvivorStash,
@@ -3261,6 +3262,40 @@ export async function fetchUnlockedLoreBundle(): Promise<{
     return {
       bundle: EMPTY_PROTECTED_LORE_BUNDLE,
       error: err instanceof Error ? err.message : 'Ошибка загрузки архива.',
+    };
+  }
+}
+
+export async function adminUpsertFactionMember(params: {
+  factionId: string;
+  factionName?: string;
+  factionTag?: string;
+  member: FactionMember;
+}): Promise<{ ok?: boolean; memberId?: string; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { error: 'Supabase не настроен.' };
+  }
+  try {
+    const { data, error } = await sb.rpc('admin_upsert_faction_member', {
+      p_faction_id: params.factionId,
+      p_member: params.member,
+      p_faction_name: params.factionName ?? null,
+      p_faction_tag: params.factionTag ?? null,
+    });
+    if (error) {
+      return { error: error.message };
+    }
+    const res = (data && typeof data === 'object' ? data : {}) as {
+      ok?: boolean;
+      memberId?: string;
+      error?: string;
+    };
+    if (res.error) return { error: res.error };
+    return { ok: true, memberId: res.memberId ?? params.member.id };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : 'Ошибка сохранения участника группировки.',
     };
   }
 }

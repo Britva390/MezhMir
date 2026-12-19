@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   Tent,
+  ZoomIn,
 } from 'lucide-react';
 import {
   FactionMember,
@@ -71,6 +72,7 @@ export function IslandFactionsModule({
   const [memberError, setMemberError] = useState('');
 
   const [showAdminHints, setShowAdminHints] = useState(false);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ src: string; caption: string } | null>(null);
 
   if (!isUnlocked) {
     return (
@@ -534,11 +536,25 @@ export function IslandFactionsModule({
                   <div className="flex items-center gap-3.5">
                     <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center overflow-hidden rounded border border-slate-700 bg-[#05080b]">
                       {activeMember.photo ? (
-                        <img
-                          src={resolveSrc(activeMember.photo)}
-                          alt={activeMember.callsign}
-                          className="h-full w-full object-cover"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedPhoto({
+                              src: resolveSrc(activeMember.photo!),
+                              caption: `${activeFaction.code} // ${activeMember.callsign}`,
+                            })
+                          }
+                          className="group relative h-full w-full cursor-zoom-in"
+                        >
+                          <img
+                            src={resolveSrc(activeMember.photo)}
+                            alt={activeMember.callsign}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <span className="absolute right-1 bottom-1 rounded bg-black/75 p-0.5 text-emerald-300 opacity-80 group-hover:opacity-100">
+                            <ZoomIn className="h-3 w-3" />
+                          </span>
+                        </button>
                       ) : (
                         <>
                           <User className="h-8 w-8 text-slate-600" />
@@ -677,7 +693,7 @@ export function IslandFactionsModule({
                       <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
                         Снаряжение и вооружение
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-200">
+                      <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-200">
                         {activeMember.equipment}
                       </p>
                     </div>
@@ -686,7 +702,7 @@ export function IslandFactionsModule({
                       <div className="font-mono-tech text-[10px] text-slate-400 uppercase">
                         Информация и биография
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                      <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-300">
                         {activeMember.bio}
                       </p>
                     </div>
@@ -695,7 +711,9 @@ export function IslandFactionsModule({
                       <div className="font-mono-tech text-[10px] text-emerald-400 uppercase">
                         Примечание
                       </div>
-                      <p className="mt-1 text-xs text-emerald-100/90">{activeMember.notes}</p>
+                      <p className="mt-1 whitespace-pre-line text-xs text-emerald-100/90">
+                        {activeMember.notes}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -704,6 +722,34 @@ export function IslandFactionsModule({
           </div>
         )}
       </div>
+
+      {zoomedPhoto && (
+        <div
+          onClick={() => setZoomedPhoto(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-2xl overflow-hidden rounded-lg border border-emerald-500/50 bg-[#070b10] shadow-2xl"
+          >
+            <img
+              src={zoomedPhoto.src}
+              alt={zoomedPhoto.caption}
+              className="max-h-[80vh] w-full object-contain"
+            />
+            <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 font-mono-tech text-xs text-slate-300">
+              <span>{zoomedPhoto.caption}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedPhoto(null)}
+                className="cursor-pointer rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
