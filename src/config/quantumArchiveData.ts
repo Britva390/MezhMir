@@ -72,6 +72,10 @@ export interface QuantumExperiment {
   procedure: string;
   findings: string;
   anomalyNote: string;
+  image?: {
+    src: string;
+    caption: string;
+  };
   linkedSubjects?: { id: string; label: string }[];
 }
 

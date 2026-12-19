@@ -4,6 +4,7 @@ import {
   ShieldAlert,
   Atom,
   Building2,
+  Camera,
   CheckCircle2,
   AlertTriangle,
   Crosshair,
@@ -11,6 +12,7 @@ import {
   Cpu,
   Radio,
   Lock,
+  ZoomIn,
 } from 'lucide-react';
 import {
   ALLOWED_MINIMAL_BIO_CODES,
@@ -99,6 +101,81 @@ export function ClassificationModule({
     path.startsWith('http') || path.startsWith('/')
       ? path
       : `${import.meta.env.BASE_URL}${path}`;
+
+  const resolveArchiveHeroImage = (sec: (typeof quantumArchiveSections)[number]) => {
+    if (sec.heroImage) return sec.heroImage;
+    if (sec.subsections?.some((s) => Boolean(s.image))) return null;
+    const key = `${sec.id} ${sec.navGroup} ${sec.navLabel} ${sec.pageTitle}`.toLowerCase();
+    if (key.includes('фаза 1') || key.includes('кратер') || key.includes('камера 1')) {
+      return {
+        src: 'images/quantum-crater.jpg',
+        caption: 'Архивный снимок // Южный кратер и сферическая Камера №1 S.T.A.G.',
+      };
+    }
+    if (key.includes('фаза 2') || key.includes('склеп') || key.includes('арктик')) {
+      return {
+        src: 'images/quantum-crypt.jpg',
+        caption: 'Архивный снимок // Замороженный ледяной склеп и контур Квантового ядра',
+      };
+    }
+    return {
+      src: 'images/quantum-crypt.jpg',
+      caption: 'Архивная фотофиксация // Подземный квантовый комплекс Оленьего острова',
+    };
+  };
+
+  const resolveQuantumExpImage = (exp: QuantumExperiment, idx: number) => {
+    if (exp.image) return exp.image;
+    const key = `${exp.code} ${exp.codename} ${exp.sector}`.toLowerCase();
+    if (key.includes('кратер') || key.includes('камера 1') || key.includes('q01')) {
+      return {
+        src: 'images/quantum-crater.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    if (key.includes('склеп') || key.includes('kmuc') || key.includes('арктик') || key.includes('q02')) {
+      return {
+        src: 'images/quantum-crypt.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    if (key.includes('бур') || key.includes('storm') || key.includes('q03')) {
+      return {
+        src: 'images/quantum-storm.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    if (key.includes('камера 3') || key.includes('№3') || key.includes('плам') || key.includes('q04')) {
+      return {
+        src: 'images/quantum-chamber3.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    if (key.includes('дым') || key.includes('smok') || key.includes('q05')) {
+      return {
+        src: 'images/quantum-smokey.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    if (key.includes('суперпоз') || key.includes('хронал') || key.includes('89') || key.includes('q06')) {
+      return {
+        src: 'images/quantum-superposition.jpg',
+        caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+      };
+    }
+    const fallbackPool = [
+      'images/quantum-crater.jpg',
+      'images/quantum-crypt.jpg',
+      'images/quantum-storm.jpg',
+      'images/quantum-chamber3.jpg',
+      'images/quantum-smokey.jpg',
+      'images/quantum-superposition.jpg',
+    ];
+    return {
+      src: fallbackPool[idx % fallbackPool.length],
+      caption: `Фотофиксация // ${exp.code} (${exp.codename})`,
+    };
+  };
 
   const renderCallout = (c: QuantumArchiveCallout) => {
     const cls =
@@ -440,7 +517,9 @@ export function ClassificationModule({
                 </aside>
 
                 {/* Main Terminal Content */}
-                {activeArchive ? (
+                {activeArchive ? (() => {
+                  const archiveHero = resolveArchiveHeroImage(activeArchive);
+                  return (
                 <div className="space-y-5 p-5 sm:p-6">
                   <div className="border-b border-slate-800 pb-3">
                     <h3 className="font-mono-tech text-lg font-bold tracking-wider text-cyan-300 uppercase sm:text-xl">
@@ -448,27 +527,31 @@ export function ClassificationModule({
                     </h3>
                   </div>
 
-                  {activeArchive.heroImage && (
+                  {archiveHero && (
                     <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
                       <button
                         type="button"
                         onClick={() =>
                           setZoomedImage({
-                            src: resolveMedia(activeArchive.heroImage!.src),
-                            caption: activeArchive.heroImage!.caption,
+                            src: resolveMedia(archiveHero.src),
+                            caption: archiveHero.caption,
                           })
                         }
-                        className="block w-full cursor-zoom-in"
+                        className="group relative block w-full cursor-zoom-in overflow-hidden"
                       >
                         <img
-                          src={resolveMedia(activeArchive.heroImage.src)}
-                          alt={activeArchive.heroImage.caption}
+                          src={resolveMedia(archiveHero.src)}
+                          alt={archiveHero.caption}
                           loading="lazy"
-                          className="max-h-72 w-full object-cover"
+                          className="max-h-72 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                         />
+                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-cyan-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-cyan-200">
+                          <ZoomIn className="h-3 w-3" />
+                          <span>Увеличить</span>
+                        </div>
                       </button>
                       <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
-                        {activeArchive.heroImage.caption} (нажмите для увеличения)
+                        {archiveHero.caption} (нажмите для увеличения)
                       </figcaption>
                     </figure>
                   )}
@@ -544,7 +627,8 @@ export function ClassificationModule({
                     </div>
                   ))}
                 </div>
-                ) : (
+                  );
+                })() : (
                   <div className="p-6 font-mono-tech text-xs text-slate-400">
                     Загрузка квантового архива...
                   </div>
@@ -577,7 +661,9 @@ export function ClassificationModule({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {filteredQuantum.map((exp) => (
+            {filteredQuantum.map((exp, expIdx) => {
+              const expImg = resolveQuantumExpImage(exp, expIdx);
+              return (
               <div
                 key={exp.id}
                 className="flex flex-col justify-between rounded border border-slate-800 bg-[#080d12] p-5"
@@ -600,6 +686,40 @@ export function ClassificationModule({
                   <div className="mt-1 font-mono-tech text-[11px] text-slate-400">
                     Руководитель: {exp.lead}
                   </div>
+
+                  {expImg && (
+                    <figure className="mt-3 overflow-hidden rounded border border-cyan-500/30 bg-black/60">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedImage({
+                            src: resolveMedia(expImg.src),
+                            caption: expImg.caption,
+                          })
+                        }
+                        className="group relative block w-full cursor-zoom-in overflow-hidden"
+                      >
+                        <img
+                          src={resolveMedia(expImg.src)}
+                          alt={expImg.caption}
+                          loading="lazy"
+                          className="h-48 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
+                        <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-cyan-500/45 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-cyan-300 uppercase">
+                          <Camera className="h-3 w-3" />
+                          <span>АРХИВ // {exp.code}</span>
+                        </div>
+                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                          <ZoomIn className="h-3 w-3 text-cyan-400" />
+                          <span>Увеличить</span>
+                        </div>
+                      </button>
+                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                        {expImg.caption}
+                      </figcaption>
+                    </figure>
+                  )}
 
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {exp.techStack.map((tech) => (
@@ -661,7 +781,8 @@ export function ClassificationModule({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
             </>
           )}

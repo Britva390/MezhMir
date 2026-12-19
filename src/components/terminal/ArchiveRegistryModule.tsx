@@ -4,8 +4,10 @@ import {
   ArrowLeft,
   Biohazard,
   Building2,
+  Camera,
   ChevronDown,
   ChevronUp,
+  FileText,
   FileWarning,
   FlaskConical,
   FolderLock,
@@ -15,6 +17,7 @@ import {
   Lock,
   Network,
   ShieldAlert,
+  ZoomIn,
 } from 'lucide-react';
 import {
   EMPTY_REGISTRY_PAYLOAD,
@@ -23,10 +26,131 @@ import {
   InfectionTierColor,
   REGISTRY_SECTIONS,
   RegistrySectionId,
+  SerumEntry,
 } from '../../config/archiveRegistryData';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { SectionLockGate } from './SectionLockGate';
+import { SerumScannedDocument } from './SerumScannedDocument';
+
+const EXPERIMENT_PHOTO_MAP: Record<string, { src: string; caption: string }> = {
+  'П-0401': {
+    src: 'images/exp-interrogation-light.jpg',
+    caption: 'Допросная №2 («Свет»), Блок «Альфа» — установка пучка 4500 лм',
+  },
+  'П-0407': {
+    src: 'images/bunker-ruins-alpha.jpg',
+    caption: 'Звукоизолированный контур Блока «Альфа» (акустическая депривация)',
+  },
+  'П-0411': {
+    src: 'images/guard-smirnova.jpg',
+    caption: 'Фиксация О-03 Смирновой на фоне трансляции белого шума 65 дБ',
+  },
+  'П-0512': {
+    src: 'images/exp-lab-isolation.jpg',
+    caption: 'Изолятор №4 — стойка инфузии «Омега-С» (схема 6/6) и ЭЭГ-контроль',
+  },
+  'П-0520': {
+    src: 'images/guard-o09-lapin.jpg',
+    caption: 'Полевые испытания «Альфа-7» у внешних вольеров (О-09 Лапин)',
+  },
+  'П-0533': {
+    src: 'images/exp-serum-gamma3.jpg',
+    caption: 'Криоконтейнер с опытными ампулами серии «Гамма-3» до изъятия формулы',
+  },
+  'П-0540': {
+    src: 'images/biohazard-zone.jpg',
+    caption: 'Биохимический шлюз Блока «Бета» — зона титрования доз',
+  },
+  'П-0602': {
+    src: 'images/patient-1332-vera.jpg',
+    caption: 'Дело №1332 — фотофиксация перед прорывом изолятора №4',
+  },
+  'П-0610': {
+    src: 'images/cell-zombie-1004.jpg',
+    caption: 'Групповой бокс наблюдения после синхронизации речевых маркеров',
+  },
+  'П-0618': {
+    src: 'images/subject-101-chronometer.jpg',
+    caption: 'Мониторинг сменного цикла 6/6 у гермозатвора Д-3',
+  },
+  'П-0703': {
+    src: 'images/subject-60-weeper.jpg',
+    caption: 'Протокол «Изъятие» — изолятор №2 после серии сенсорной депривации',
+  },
+  'П-0711': {
+    src: 'images/subject-33-empty.jpg',
+    caption: 'Субъект 33 — фиксация замещения имени в световой камере',
+  },
+  'П-0719': {
+    src: 'images/subject-114-double.jpg',
+    caption: 'Лаборатория 3 — проверка устойчивости показаний по протоколу «Паттерн»',
+  },
+  'П-0805': {
+    src: 'images/cell-zombie-0912.jpg',
+    caption: 'Камера И-03 — проба снижения болевого порога на III стадии',
+  },
+  'П-0812': {
+    src: 'images/guard-kotov.jpg',
+    caption: 'Проект «Паттерн» — наблюдение депривации сна (О-05 Котов)',
+  },
+  'П-0820': {
+    src: 'images/subject-12-carrier.jpg',
+    caption: 'Температурная серия Блока «Бета» — выброс спор у вентшахты',
+  },
+  'П-0901': {
+    src: 'images/subject-07-cell.jpg',
+    caption: 'Остаточный кадр бокса Блока «Гамма» — Субъект 07 (до изъятия дела)',
+  },
+  'П-0907': {
+    src: 'images/guard-o02-melnikov.jpg',
+    caption: 'Хирургический контур «Наследник» (О-02 Мельников, инцидент в оперблоке)',
+  },
+  'П-0912': {
+    src: 'images/cell-zombie-0945.jpg',
+    caption: 'Попытка обратного вывода в усиленном боксе И-06 (необратимая фаза)',
+  },
+  'П-1004': {
+    src: 'images/subject-88-symbiont.jpg',
+    caption: 'Субъект 88 («Симбионт») — интеграция с вентшахтой Блока «Гамма»',
+  },
+  'П-1005': {
+    src: 'images/subject-45-golem.jpg',
+    caption: 'Субъект 45 («Голем») — разгромленный усиленный изолятор после «Альфа-7»',
+  },
+  'П-1006': {
+    src: 'images/subject-51-vessel.jpg',
+    caption: 'Субъект 51 («Сосуд») — нейро-интерфейс в аппаратной Блока «Бета»',
+  },
+  'П-1007': {
+    src: 'images/subject-99-mirror.jpg',
+    caption: 'Свинцовый бокс протокола «Горизонт» — Субъект 99 («Зеркало»)',
+  },
+  'П-1008': {
+    src: 'images/subject-121-frost-man.jpg',
+    caption: 'Крио-адаптация (-22 °C) — Субъект 121 на внешнем периметре',
+  },
+  'П-1009': {
+    src: 'images/subject-122-frost-woman.jpg',
+    caption: 'Термобарьер — Субъект 122 на заснеженном склоне у бункера',
+  },
+  'П-1010': {
+    src: 'images/mutant-1-tall.jpg',
+    caption: 'Образец М-01 — остео-мутация после ударного курса «Гема-4»',
+  },
+  'П-1011': {
+    src: 'images/mutant-2-tendril.jpg',
+    caption: 'Образец М-02 — перекрёстный нейро-микозный синтез («Паттерн-М»)',
+  },
+  'П-1012': {
+    src: 'images/mutant-3-riot.jpg',
+    caption: 'Образец М-03 — гипертрофия в штурмовом комплекте POLICE',
+  },
+  'П-1013': {
+    src: 'images/patient-baibak.webp',
+    caption: 'Проект «ГРЕХ» // Объект «Лень» (БайБак) — бронированный изолятор',
+  },
+};
 
 interface ArchiveRegistryModuleProps {
   isUnlocked: boolean;
@@ -78,6 +202,17 @@ export function ArchiveRegistryModule({
   const [expGroup, setExpGroup] = useState<ExperimentGroupId | 'all'>('all');
   const [sealedNoticeOpen, setSealedNoticeOpen] = useState(false);
   const [expandedSerum, setExpandedSerum] = useState<string>('omega-c');
+  const [zoomedScanSerum, setZoomedScanSerum] = useState<SerumEntry | null>(null);
+  const [zoomedExpPhoto, setZoomedExpPhoto] = useState<{
+    src: string;
+    caption: string;
+    code: string;
+  } | null>(null);
+
+  const resolveMedia = (path: string) =>
+    path.startsWith('http') || path.startsWith('/')
+      ? path
+      : `${import.meta.env.BASE_URL}${path}`;
 
   if (!isUnlocked) {
     return (
@@ -586,13 +721,14 @@ export function ArchiveRegistryModule({
         <div className="space-y-5">
           {/* Responsive Summary Table */}
           <div className="overflow-x-auto rounded border border-slate-800 bg-[#0a0f14]">
-            <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 bg-black/50 font-mono-tech text-[10px] text-slate-400 uppercase">
                   <th className="px-4 py-3">Препарат / Серия</th>
                   <th className="px-4 py-3">Назначение</th>
                   <th className="px-4 py-3">Состав / Режим</th>
                   <th className="px-4 py-3">Побочные эффекты / Ограничения</th>
+                  <th className="px-4 py-3 text-right">Оцифровка</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -609,68 +745,87 @@ export function ArchiveRegistryModule({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-amber-100/90">{s.sideEffects}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setZoomedScanSerum(s)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/45 bg-amber-500/10 px-2.5 py-1 font-mono-tech text-[10px] font-semibold text-amber-200 uppercase transition-colors hover:bg-amber-500/20"
+                      >
+                        <FileText className="h-3 w-3" />
+                        <span>Скан формулы</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          {/* Detailed Serum Cards */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          {/* Detailed Serum Cards + Scanned Paper Formula Document */}
+          <div className="space-y-4">
             {SERUMS_DATA.map((serum) => {
               const isOpen = expandedSerum === serum.id;
               return (
                 <div
                   key={serum.id}
-                  className="rounded border border-slate-800 bg-[#0a0f14] p-5"
+                  className="grid gap-5 rounded border border-slate-800 bg-[#0a0f14] p-5 lg:grid-cols-[1.05fr_1fr] lg:items-start"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-mono-tech text-sm font-bold text-emerald-300">
-                      <FlaskConical className="h-4 w-4" />
-                      <span>{serum.name}</span>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-mono-tech text-sm font-bold text-emerald-300">
+                        <FlaskConical className="h-4 w-4" />
+                        <span>{serum.name}</span>
+                      </div>
+                      <span className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[9px] text-amber-300 uppercase">
+                        {serum.statusTag}
+                      </span>
                     </div>
-                    <span className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[9px] text-amber-300 uppercase">
-                      {serum.statusTag}
-                    </span>
+
+                    <div className="mt-1.5 text-xs font-medium text-white">{serum.purpose}</div>
+                    <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                      {serum.detailedCard.overview}
+                    </p>
+
+                    <button
+                      onClick={() => setExpandedSerum(isOpen ? '' : serum.id)}
+                      className="mt-3 inline-flex cursor-pointer items-center gap-1.5 font-mono-tech text-[11px] text-emerald-400 hover:text-emerald-300"
+                    >
+                      {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      <span>{isOpen ? 'Свернуть выписку' : 'Развернуть архивную выписку'}</span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 text-xs leading-relaxed">
+                        <div>
+                          <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                            Применение:{' '}
+                          </span>
+                          <span className="text-slate-300">{serum.detailedCard.usageContext}</span>
+                        </div>
+                        <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2.5 text-amber-100/90">
+                          <span className="font-mono-tech block text-[10px] text-amber-300 uppercase">
+                            Архивная пометка:
+                          </span>
+                          <span>{serum.detailedCard.archivalNote}</span>
+                        </div>
+                        {(serum.id === 'omega-c' || serum.id === 'p-1332' || serum.id === 'gamma-3') && (
+                          <button
+                            onClick={() => onOpenPerson('person-1332')}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-red-200 hover:bg-red-500/20"
+                          >
+                            <span>К объекту 1332</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="mt-1.5 text-xs font-medium text-white">{serum.purpose}</div>
-                  <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
-                    {serum.detailedCard.overview}
-                  </p>
-
-                  <button
-                    onClick={() => setExpandedSerum(isOpen ? '' : serum.id)}
-                    className="mt-3 inline-flex cursor-pointer items-center gap-1.5 font-mono-tech text-[11px] text-emerald-400 hover:text-emerald-300"
-                  >
-                    {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                    <span>{isOpen ? 'Свернуть выписку' : 'Развернуть архивную выписку'}</span>
-                  </button>
-
-                  {isOpen && (
-                    <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 text-xs leading-relaxed">
-                      <div>
-                        <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
-                          Применение:{' '}
-                        </span>
-                        <span className="text-slate-300">{serum.detailedCard.usageContext}</span>
-                      </div>
-                      <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2.5 text-amber-100/90">
-                        <span className="font-mono-tech block text-[10px] text-amber-300 uppercase">
-                          Архивная пометка:
-                        </span>
-                        <span>{serum.detailedCard.archivalNote}</span>
-                      </div>
-                      {(serum.id === 'omega-c' || serum.id === 'p-1332' || serum.id === 'gamma-3') && (
-                        <button
-                          onClick={() => onOpenPerson('person-1332')}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-red-200 hover:bg-red-500/20"
-                        >
-                          <span>К объекту 1332</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {/* Оцифрованный бумажный документ формулы */}
+                  <SerumScannedDocument
+                    serum={serum}
+                    variant="preview"
+                    onOpenZoom={() => setZoomedScanSerum(serum)}
+                  />
                 </div>
               );
             })}
@@ -789,7 +944,9 @@ export function ArchiveRegistryModule({
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {filteredExperiments.map((exp) => (
+            {filteredExperiments.map((exp) => {
+              const expPhoto = exp.image ?? EXPERIMENT_PHOTO_MAP[exp.code];
+              return (
               <div
                 key={exp.code}
                 className={`flex flex-col justify-between rounded border bg-[#0a0f14] p-4 ${
@@ -815,6 +972,41 @@ export function ArchiveRegistryModule({
                   <h3 className="font-display mt-1.5 text-lg font-bold text-white uppercase">
                     {exp.title}
                   </h3>
+
+                  {expPhoto && (
+                    <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedExpPhoto({
+                            src: resolveMedia(expPhoto.src),
+                            caption: expPhoto.caption,
+                            code: exp.code,
+                          })
+                        }
+                        className="group relative block w-full cursor-zoom-in overflow-hidden"
+                      >
+                        <img
+                          src={resolveMedia(expPhoto.src)}
+                          alt={expPhoto.caption}
+                          loading="lazy"
+                          className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
+                        <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-emerald-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-emerald-300 uppercase">
+                          <Camera className="h-3 w-3" />
+                          <span>ФОТО // {exp.code}</span>
+                        </div>
+                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                          <ZoomIn className="h-3 w-3 text-emerald-400" />
+                          <span>Увеличить</span>
+                        </div>
+                      </button>
+                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                        {expPhoto.caption}
+                      </figcaption>
+                    </figure>
+                  )}
 
                   <div className="mt-3 space-y-1.5 text-xs leading-relaxed">
                     <div>
@@ -877,7 +1069,8 @@ export function ArchiveRegistryModule({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -998,6 +1191,62 @@ export function ArchiveRegistryModule({
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>К объекту 1332</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модальное окно: Увеличенный оцифрованный бланк сыворотки */}
+      {zoomedScanSerum && (
+        <div
+          onClick={() => setZoomedScanSerum(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl space-y-2.5"
+          >
+            <SerumScannedDocument serum={zoomedScanSerum} variant="full" />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setZoomedScanSerum(null)}
+                className="cursor-pointer rounded border border-slate-700 bg-[#0a0f14] px-3.5 py-1.5 font-mono-tech text-xs text-slate-200 hover:border-emerald-500"
+              >
+                Закрыть скан
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модальное окно: Фото эксперимента крупно */}
+      {zoomedExpPhoto && (
+        <div
+          onClick={() => setZoomedExpPhoto(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-4xl overflow-hidden rounded-lg border border-emerald-500/45 bg-[#070b10] shadow-2xl"
+          >
+            <img
+              src={zoomedExpPhoto.src}
+              alt={zoomedExpPhoto.caption}
+              className="max-h-[80vh] w-full object-contain"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 font-mono-tech text-xs text-slate-300">
+              <span>
+                <strong className="mr-2 text-emerald-400">[{zoomedExpPhoto.code}]</strong>
+                {zoomedExpPhoto.caption}
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoomedExpPhoto(null)}
+                className="cursor-pointer rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500"
+              >
+                Закрыть
               </button>
             </div>
           </div>
