@@ -9,18 +9,20 @@ interface PlayerNotesModalProps {
 }
 
 export function PlayerNotesModal({ open, onClose }: PlayerNotesModalProps) {
-  const { profile, savePlayerNotes } = usePlayerAuth();
+  const { profile, impersonatedPlayer, savePlayerNotes } = usePlayerAuth();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+  const isReadOnlyPreview = Boolean(impersonatedPlayer);
 
   useEffect(() => {
     if (!open || !profile) return;
-    const initial =
-      profile.playerNotes || getLocalPlayerNotesFallback(profile.id) || '';
+    const initial = isReadOnlyPreview
+      ? profile.playerNotes || ''
+      : profile.playerNotes || getLocalPlayerNotesFallback(profile.id) || '';
     setText(initial);
     setSavedNotice('');
-  }, [open, profile?.id, profile?.playerNotes]);
+  }, [open, profile?.id, profile?.playerNotes, isReadOnlyPreview]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +62,7 @@ export function PlayerNotesModal({ open, onClose }: PlayerNotesModalProps) {
             <div>
               <div className="font-mono-tech text-[10px] tracking-[0.2em] text-amber-400 uppercase">
                 ЛИЧНЫЙ БЛОКНОТ КПК // {profile.username}
+                {isReadOnlyPreview ? ' [ПРОСМОТР АДМИНА]' : ''}
               </div>
               <h3 className="font-display text-lg font-bold text-white uppercase sm:text-xl">
                 Полевые заметки и найденные ключи
@@ -76,19 +79,25 @@ export function PlayerNotesModal({ open, onClose }: PlayerNotesModalProps) {
         </div>
 
         <p className="mt-3 font-mono-tech text-[11px] text-slate-400">
-          Записывайте сюда обрывки паролей, координаты схронов, частоты радиоэфира и контакты.
-          Удачно введённые ключи доступа автоматически сохраняются сюда с указанием, куда они
-          подошли. Заметки привязаны к вашему аккаунту (видите только вы).
+          {isReadOnlyPreview
+            ? `Вы просматриваете личные заметки и автозаписанные ключи игрока «${profile.username}» (только чтение).`
+            : 'Записывайте сюда обрывки паролей, координаты схронов, частоты радиоэфира и контакты. Удачно введённые ключи доступа автоматически сохраняются сюда с указанием, куда они подошли. Заметки привязаны к вашему аккаунту (видите только вы).'}
         </p>
 
         <textarea
           value={text}
+          readOnly={isReadOnlyPreview}
           onChange={(e) => {
+            if (isReadOnlyPreview) return;
             setText(e.target.value.slice(0, 6000));
             if (savedNotice) setSavedNotice('');
           }}
           rows={11}
-          placeholder="Например:&#10;- Код флешки: ...&#10;- Встреча в кв. Д-4 в 21:00&#10;- Позывной информатора..."
+          placeholder={
+            isReadOnlyPreview
+              ? 'Игрок пока не оставил заметок и не активировал ключей.'
+              : 'Например:\n- Код флешки: ...\n- Встреча в кв. Д-4 в 21:00\n- Позывной информатора...'
+          }
           className="font-mono-tech mt-3 w-full resize-y rounded border border-slate-700 bg-[#04070a] p-3.5 text-xs leading-relaxed text-emerald-200 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
         />
 
@@ -112,15 +121,17 @@ export function PlayerNotesModal({ open, onClose }: PlayerNotesModalProps) {
             >
               Закрыть
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-emerald-600 px-4 py-2 font-mono-tech text-xs font-bold text-white uppercase hover:bg-emerald-500 disabled:opacity-50"
-            >
-              <Save className="h-3.5 w-3.5" />
-              <span>{saving ? 'Сохранение...' : 'Сохранить'}</span>
-            </button>
+            {!isReadOnlyPreview && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-emerald-600 px-4 py-2 font-mono-tech text-xs font-bold text-white uppercase hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{saving ? 'Сохранение...' : 'Сохранить'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -116,7 +116,8 @@ export function ContractsStagModule() {
   ).length;
 
   const isStagAgent = Boolean(
-    profile?.tags?.includes('АГЕНТ S.T.A.G.') ||
+    profile?.stagAgent ||
+      profile?.tags?.includes('АГЕНТ S.T.A.G.') ||
       offers.some((o) => o.targetUserId === profile?.id && o.status === 'signed')
   );
 

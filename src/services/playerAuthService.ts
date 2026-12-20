@@ -101,6 +101,8 @@ export interface PlayerProfile {
   steamName: string | null;
   steamAvatar: string | null;
   callsignSet: boolean;
+  stagAgent?: boolean;
+  stagRank?: string;
 }
 
 export interface RadioFeedItem {
@@ -363,6 +365,8 @@ function mapDbRowToProfile(row: Record<string, unknown>): PlayerProfile {
     steamName: row.steam_name ? String(row.steam_name) : null,
     steamAvatar: row.steam_avatar ? String(row.steam_avatar) : null,
     callsignSet: row.callsign_set === undefined ? true : Boolean(row.callsign_set),
+    stagAgent: Boolean(row.stag_agent),
+    stagRank: row.stag_rank ? String(row.stag_rank) : '',
   };
 }
 
@@ -576,6 +580,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
     steamName: p.steamName ?? null,
     steamAvatar: p.steamAvatar ?? null,
     callsignSet: p.callsignSet ?? true,
+    stagAgent: Boolean(p.stagAgent),
+    stagRank: typeof p.stagRank === 'string' ? p.stagRank : '',
   };
 }
 
@@ -583,6 +589,8 @@ function toPublicProfile(p: LocalStoredPlayer): PlayerProfile {
 // CLIENT ENVIRONMENT + BAN CHECKS
 // =====================================================================
 
+const V19_PROFILE_SELECT =
+  'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, steam_id, steam_name, steam_avatar, callsign_set, stag_agent, stag_rank, created_at, last_login_at';
 const V10_PROFILE_SELECT =
   'id, username, role, unlocked_state, is_banned, ban_reason, banned_at, ban_until, last_ip, last_device_id, warnings, admin_note, personal_message, tags, hacker_flag, hacker_attempts, last_hacker_at, player_notes, steam_id, steam_name, steam_avatar, callsign_set, created_at, last_login_at';
 const V9_PROFILE_SELECT =
@@ -599,6 +607,15 @@ const BASIC_PROFILE_SELECT =
 async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
+
+  const v19Res = await sb
+    .from('profiles')
+    .select(V19_PROFILE_SELECT)
+    .eq('id', userId)
+    .single();
+  if (!v19Res.error && v19Res.data) {
+    return mapDbRowToProfile(v19Res.data as unknown as Record<string, unknown>);
+  }
 
   const v10Res = await sb
     .from('profiles')
@@ -1067,6 +1084,19 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
+    const v19 = await sb
+      .from('profiles')
+      .select(V19_PROFILE_SELECT)
+      .order('last_login_at', { ascending: false });
+
+    if (!v19.error && v19.data) {
+      return {
+        players: v19.data.map((r) =>
+          mapDbRowToProfile(r as unknown as Record<string, unknown>)
+        ),
+      };
+    }
+
     const v10 = await sb
       .from('profiles')
       .select(V10_PROFILE_SELECT)
@@ -3233,6 +3263,40 @@ export const EMPTY_PROTECTED_LORE_BUNDLE: ProtectedLoreBundle = {
   area42Intel: null,
 };
 
+function normalizeLoreBundle(
+  raw: Partial<ProtectedLoreBundle>,
+  rawArea42: Area42IntelPayload | null
+): ProtectedLoreBundle {
+  return {
+    classificationInfected: Array.isArray(raw.classificationInfected)
+      ? raw.classificationInfected
+      : [],
+    quantum:
+      raw.quantum && typeof raw.quantum === 'object'
+        ? {
+            archiveSections: Array.isArray(raw.quantum.archiveSections)
+              ? raw.quantum.archiveSections
+              : [],
+            experiments: Array.isArray(raw.quantum.experiments)
+              ? raw.quantum.experiments
+              : [],
+          }
+        : { archiveSections: [], experiments: [] },
+    quantumRadio: Array.isArray(raw.quantumRadio) ? raw.quantumRadio : [],
+    docs: Array.isArray(raw.docs) ? raw.docs : [],
+    registry: raw.registry && typeof raw.registry === 'object' ? raw.registry : null,
+    special: Array.isArray(raw.special) ? raw.special : [],
+    staff: Array.isArray(raw.staff) ? raw.staff : [],
+    patients: Array.isArray(raw.patients) ? raw.patients : [],
+    audio: Array.isArray(raw.audio) ? raw.audio : [],
+    photos: Array.isArray(raw.photos) ? raw.photos : [],
+    islandPoints: Array.isArray(raw.islandPoints) ? raw.islandPoints : [],
+    islandFactions: Array.isArray(raw.islandFactions) ? raw.islandFactions : [],
+    stashes: Array.isArray(raw.stashes) ? raw.stashes : [],
+    area42Intel: rawArea42,
+  };
+}
+
 export async function fetchUnlockedLoreBundle(): Promise<{
   bundle: ProtectedLoreBundle;
   error?: string;
@@ -3256,40 +3320,108 @@ export async function fetchUnlockedLoreBundle(): Promise<{
         : raw.area42Intel && typeof raw.area42Intel === 'object'
           ? raw.area42Intel
           : null;
+    return { bundle: normalizeLoreBundle(raw, rawArea42) };
+  } catch (err) {
+    return {
+      bundle: EMPTY_PROTECTED_LORE_BUNDLE,
+      error: err instanceof Error ? err.message : 'Ошибка загрузки архива.',
+    };
+  }
+}
+
+export async function fetchLoreBundleForPlayerAdmin(
+  targetPlayer: PlayerProfile
+): Promise<{
+  bundle: ProtectedLoreBundle;
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { bundle: EMPTY_PROTECTED_LORE_BUNDLE };
+  }
+  try {
+    const { data, error } = await sb.rpc('admin_get_player_lore_bundle', {
+      p_user_id: targetPlayer.id,
+    });
+    if (!error && data && typeof data === 'object') {
+      const raw = data as Partial<ProtectedLoreBundle>;
+      const area42 =
+        targetPlayer.unlockedState.area42 && raw.area42Intel
+          ? raw.area42Intel
+          : null;
+      return { bundle: normalizeLoreBundle(raw, area42) };
+    }
+
+    // Fallback: берём админский bundle и фильтруем по unlockedState выбранного игрока
+    const adminRes = await fetchUnlockedLoreBundle();
+    const b = adminRes.bundle;
+    const st = targetPlayer.unlockedState;
+    const isTargetAdmin =
+      targetPlayer.role === 'admin' || targetPlayer.role === 'superadmin';
+    if (isTargetAdmin) {
+      return { bundle: b };
+    }
     return {
       bundle: {
-        classificationInfected: Array.isArray(raw.classificationInfected)
-          ? raw.classificationInfected
+        classificationInfected: b.classificationInfected,
+        quantum: st.quantum ? b.quantum : { archiveSections: [], experiments: [] },
+        quantumRadio: b.quantumRadio,
+        docs: st.docs ? b.docs : [],
+        registry: st.registry ? b.registry : null,
+        special: st.special ? b.special : [],
+        staff: st.staff ? b.staff : [],
+        patients: st.patients ? b.patients : [],
+        audio: st.audio ? b.audio : [],
+        photos: st.photos ? b.photos : [],
+        islandPoints: st.island ? b.islandPoints : [],
+        islandFactions: st.island
+          ? b.islandFactions.map((f) =>
+              st.factions[f.id]
+                ? {
+                    ...f,
+                    members: f.members.map((m) =>
+                      st.factionMembers[m.id]
+                        ? m
+                        : {
+                            ...m,
+                            dossierPassword: '',
+                            fullName: '[ЗАШИФРОВАНО]',
+                            role: '[ЗАШИФРОВАНО]',
+                            status: '[ЗАШИФРОВАНО]',
+                            stats: [],
+                            equipment: '[ТРЕБУЕТСЯ ЛИЧНЫЙ КЛЮЧ]',
+                            bio: '[ТРЕБУЕТСЯ ЛИЧНЫЙ КЛЮЧ]',
+                            notes: '[ТРЕБУЕТСЯ ЛИЧНЫЙ КЛЮЧ]',
+                          }
+                    ),
+                  }
+                : { ...f, members: [] }
+            )
           : [],
-        quantum:
-          raw.quantum && typeof raw.quantum === 'object'
-            ? {
-                archiveSections: Array.isArray(raw.quantum.archiveSections)
-                  ? raw.quantum.archiveSections
-                  : [],
-                experiments: Array.isArray(raw.quantum.experiments)
-                  ? raw.quantum.experiments
-                  : [],
-              }
-            : { archiveSections: [], experiments: [] },
-        quantumRadio: Array.isArray(raw.quantumRadio) ? raw.quantumRadio : [],
-        docs: Array.isArray(raw.docs) ? raw.docs : [],
-        registry: raw.registry && typeof raw.registry === 'object' ? raw.registry : null,
-        special: Array.isArray(raw.special) ? raw.special : [],
-        staff: Array.isArray(raw.staff) ? raw.staff : [],
-        patients: Array.isArray(raw.patients) ? raw.patients : [],
-        audio: Array.isArray(raw.audio) ? raw.audio : [],
-        photos: Array.isArray(raw.photos) ? raw.photos : [],
-        islandPoints: Array.isArray(raw.islandPoints) ? raw.islandPoints : [],
-        islandFactions: Array.isArray(raw.islandFactions) ? raw.islandFactions : [],
-        stashes: Array.isArray(raw.stashes) ? raw.stashes : [],
-        area42Intel: rawArea42,
+        stashes: st.stashes
+          ? b.stashes.map((s) =>
+              st.unlockedStashes[s.id]
+                ? s
+                : {
+                    ...s,
+                    password: '',
+                    xPct: 50,
+                    yPct: 50,
+                    gridCoord: '??',
+                    exactCoords: '[ТРЕБУЕТСЯ КЛЮЧ СХРОНА]',
+                    photo: null,
+                    ownerNote: '[ТРЕБУЕТСЯ КЛЮЧ СХРОНА]',
+                    contentsPlaceholder: '[ТРЕБУЕТСЯ КЛЮЧ СХРОНА]',
+                  }
+            )
+          : [],
+        area42Intel: st.area42 ? b.area42Intel : null,
       },
     };
   } catch (err) {
     return {
       bundle: EMPTY_PROTECTED_LORE_BUNDLE,
-      error: err instanceof Error ? err.message : 'Ошибка загрузки архива.',
+      error: err instanceof Error ? err.message : 'Ошибка загрузки архива игрока.',
     };
   }
 }

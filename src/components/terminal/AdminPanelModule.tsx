@@ -30,8 +30,10 @@ import {
   Mail,
   Tag,
   Clock,
+  Eye,
   EyeOff,
   Crown,
+  StickyNote,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -147,6 +149,7 @@ export function AdminPanelModule() {
     refreshProfile,
     loreBundle,
     refreshLoreBundle,
+    startImpersonatingPlayer,
   } = usePlayerAuth();
   const [subTab, setSubTab] = useState<
     'players' | 'events' | 'bans' | 'passwords' | 'factions' | 'site' | 'security'
@@ -1265,6 +1268,16 @@ export function AdminPanelModule() {
                             </span>
                           );
                         })()}
+                        {p.stagAgent && !p.tags.includes('АГЕНТ S.T.A.G.') && (
+                          <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-cyan-200">
+                            S.T.A.G.
+                          </span>
+                        )}
+                        {p.playerNotes?.trim() && (
+                          <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
+                            ЗАМЕТКИ
+                          </span>
+                        )}
                         {p.tags
                           .filter((t) => t !== 'ВЗЛОМЩИК')
                           .slice(0, 2)
@@ -1347,6 +1360,16 @@ export function AdminPanelModule() {
                           <span>АБСОЛЮТНЫЙ ИММУНИТЕТ</span>
                         </span>
                       )}
+                      {(activePlayer.stagAgent ||
+                        activePlayer.tags.includes('АГЕНТ S.T.A.G.')) && (
+                        <span className="inline-flex items-center gap-1 rounded border border-cyan-400/60 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-bold text-cyan-200">
+                          <ShieldCheck className="h-2.5 w-2.5" />
+                          <span>
+                            СЕКРЕТНО: АГЕНТ S.T.A.G.
+                            {activePlayer.stagRank ? ` · ${activePlayer.stagRank}` : ''}
+                          </span>
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-display mt-1 flex items-center gap-2.5 text-2xl font-bold text-white">
                       {activePlayer.steamAvatar && (
@@ -1394,47 +1417,80 @@ export function AdminPanelModule() {
                     </div>
                   </div>
 
-                  {!targetProtectedFromViewer && (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        onClick={() =>
-                          applyPlayerState(
-                            activePlayer,
-                            createFullUnlockState(
-                              ISLAND_FACTION_META.map((f) => f.id),
-                              ISLAND_FACTION_META.flatMap((f) => f.members.map((m) => m.id)),
-                              ISLAND_STASH_META.map((s) => s.id)
-                            )
-                          )
-                        }
-                        disabled={savingId === activePlayer.id}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>Открыть всё</span>
-                      </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startImpersonatingPlayer(activePlayer)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-400/60 bg-cyan-500/20 px-3 py-1.5 font-mono-tech text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/35"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Смотреть от лица игрока</span>
+                    </button>
 
-                      {viewerIsSuperAdmin && !targetIsSuperAdmin && activePlayer.id !== currentAdmin?.id && (
+                    {!targetProtectedFromViewer && (
+                      <>
                         <button
-                          onClick={() => void handleToggleRole(activePlayer)}
+                          onClick={() =>
+                            applyPlayerState(
+                              activePlayer,
+                              createFullUnlockState(
+                                ISLAND_FACTION_META.map((f) => f.id),
+                                ISLAND_FACTION_META.flatMap((f) => f.members.map((m) => m.id)),
+                                ISLAND_STASH_META.map((s) => s.id)
+                              )
+                            )
+                          }
                           disabled={savingId === activePlayer.id}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
                         >
-                          <UserCog className="h-3.5 w-3.5" />
-                          <span>
-                            {activePlayer.role === 'admin' ? 'Снять Админа' : 'Сделать Админом'}
-                          </span>
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>Открыть всё</span>
                         </button>
-                      )}
 
-                      <button
-                        onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
-                        disabled={savingId === activePlayer.id}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>Сбросить пароли</span>
-                      </button>
+                        {viewerIsSuperAdmin && !targetIsSuperAdmin && activePlayer.id !== currentAdmin?.id && (
+                          <button
+                            onClick={() => void handleToggleRole(activePlayer)}
+                            disabled={savingId === activePlayer.id}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                          >
+                            <UserCog className="h-3.5 w-3.5" />
+                            <span>
+                              {activePlayer.role === 'admin' ? 'Снять Админа' : 'Сделать Админом'}
+                            </span>
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => applyPlayerState(activePlayer, createEmptyUnlockState())}
+                          disabled={savingId === activePlayer.id}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-mono-tech text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Сбросить пароли</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* PLAYER PDA NOTES VIEWER (ADMIN) */}
+                <div className="rounded border border-amber-500/35 bg-amber-950/10 p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-mono-tech flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase">
+                      <StickyNote className="h-3.5 w-3.5" />
+                      <span>Личные заметки КПК игрока (автозапись ключей + записи)</span>
+                    </div>
+                    <span className="font-mono-tech text-[10px] text-slate-400">
+                      {(activePlayer.playerNotes ?? '').length} симв.
+                    </span>
+                  </div>
+                  {activePlayer.playerNotes?.trim() ? (
+                    <pre className="font-mono-tech max-h-56 overflow-y-auto whitespace-pre-wrap rounded border border-slate-800 bg-black/75 p-3 text-xs leading-relaxed text-emerald-200">
+                      {activePlayer.playerNotes}
+                    </pre>
+                  ) : (
+                    <div className="rounded border border-slate-800/80 bg-black/45 px-3 py-2.5 font-mono-tech text-xs text-slate-500">
+                      Игрок ещё не делал записей в КПК и не активировал ключи.
                     </div>
                   )}
                 </div>

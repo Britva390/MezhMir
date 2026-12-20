@@ -81,7 +81,8 @@ export function SectionLockGate({
   const [trapGames, setTrapGames] = useState<HackGameId[]>([]);
   const [alarmCountdown, setAlarmCountdown] = useState(10);
 
-  // Военный крипто-взлом для раздела «Персонал» (staff)
+  // Военный крипто-взлом для разделов «Персонал» (staff) и «Фотоархив» (photos)
+  const supportsMilitaryHack = sectionKey === 'staff' || sectionKey === 'photos';
   const [staffHackPhase, setStaffHackPhase] = useState<'none' | 'gate' | 'game'>('none');
   const [hackGateInput, setHackGateInput] = useState('');
   const [hackGateError, setHackGateError] = useState('');
@@ -162,7 +163,7 @@ export function SectionLockGate({
     if (checking) return;
     setChecking(true);
     try {
-      if (sectionKey === 'staff') {
+      if (supportsMilitaryHack) {
         const gateCheck = await verifyStaffHackGateCode(input);
         if (gateCheck.ok) {
           tapeSynth.playTabSwitch();
@@ -367,7 +368,7 @@ export function SectionLockGate({
     );
   }
 
-  if (staffHackPhase === 'gate' && sectionKey === 'staff') {
+  if (staffHackPhase === 'gate' && supportsMilitaryHack) {
     return (
       <div className="mx-auto my-4 max-w-lg rounded-md border border-amber-500/50 bg-[#0b0e13] p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
@@ -376,7 +377,9 @@ export function SectionLockGate({
               ДЕШИФРАТОР S.T.A.G. // ЗАПУСК ПРОТОКОЛА
             </span>
             <h3 className="font-display mt-1 text-xl font-bold text-white uppercase">
-              Военный взлом «Персонала»
+              {sectionKey === 'photos'
+                ? 'Военный взлом «Фотоархива»'
+                : 'Военный взлом «Персонала»'}
             </h3>
             <p className="mt-1 text-xs text-slate-400">
               Введите стартовый код запуска военного дешифратора, чтобы начать 6-ступенчатый каскад взлома.
@@ -436,15 +439,23 @@ export function SectionLockGate({
     );
   }
 
-  if (staffHackPhase === 'game' && sectionKey === 'staff') {
+  if (staffHackPhase === 'game' && supportsMilitaryHack) {
     return (
       <MilitaryCipherGame
         onCancel={() => setStaffHackPhase('none')}
         onCodeRecovered={(code) => {
           setStaffHackPhase('none');
+          setError('');
+          if (sectionKey === 'photos') {
+            void (async () => {
+              tapeSynth.playAlertBeep();
+              await unlockSectionByHack('photos', { perfect: true });
+              onUnlock();
+            })();
+            return;
+          }
           setRecoveredCipherCode(code);
           setInput(code);
-          setError('');
         }}
       />
     );
@@ -511,7 +522,7 @@ export function SectionLockGate({
           <span>{checking ? 'ПРОВЕРКА...' : 'Разблокировать раздел'}</span>
         </button>
 
-        {sectionKey === 'staff' && (
+        {supportsMilitaryHack && (
           <div className="space-y-2 border-t border-slate-800 pt-3.5">
             {recoveredCipherCode && (
               <div className="rounded border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 font-mono-tech text-[11px] text-emerald-200">
