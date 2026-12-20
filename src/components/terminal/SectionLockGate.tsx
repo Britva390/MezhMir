@@ -19,7 +19,10 @@ import {
 } from './games/HackCascadeRunner';
 import { MilitaryCipherGame } from './games/MilitaryCipherGame';
 import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
-import { verifyStaffHackGateCode } from '../../services/tacticalPdaService';
+import {
+  reportMilitaryHackCompleted,
+  verifyStaffHackGateCode,
+} from '../../services/tacticalPdaService';
 
 interface SectionLockGateProps {
   title: string;
@@ -443,6 +446,16 @@ export function SectionLockGate({
     return (
       <MilitaryCipherGame
         onCancel={() => setStaffHackPhase('none')}
+        onWinReport={(stats) => {
+          if (!profile) return;
+          void reportMilitaryHackCompleted({
+            sectionId: sectionKey,
+            userId: profile.id,
+            username: profile.username,
+            durationSec: stats.elapsedSec,
+            errors: stats.errors,
+          });
+        }}
         onCodeRecovered={(code) => {
           setStaffHackPhase('none');
           setError('');

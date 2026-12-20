@@ -48,6 +48,10 @@ import {
   isSuperAdminProfile,
   PersistedUnlockState,
 } from '../../services/playerAuthService';
+import {
+  fetchRecentMilitaryHackAlerts,
+  MilitaryHackAlertItem,
+} from '../../services/tacticalPdaService';
 import { getStagTraceInfo } from '../../utils/stagTrace';
 import { tapeSynth } from '../../utils/tapeSynth';
 import { applyPdaTheme, getSavedPdaTheme, PdaThemeId } from '../../utils/pdaTheme';
@@ -234,6 +238,66 @@ export function DesktopOS() {
       setActiveTab('people');
     }
   }, [impersonatedPlayer, activeTab]);
+
+  // Живое оповещение админа о прохождении 6-ступенчатого Военного взлома
+  const [milHackAlerts, setMilHackAlerts] = useState<MilitaryHackAlertItem[]>([]);
+  const [dismissedMilHackIds, setDismissedMilHackIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('stag_dismissed_mil_hacks_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const lastBeepedMilHackIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isRealAdmin) {
+      setMilHackAlerts([]);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      const items = await fetchRecentMilitaryHackAlerts(5);
+      if (cancelled) return;
+      setMilHackAlerts(items);
+      const newest = items.find((a) => !dismissedMilHackIds.includes(a.id));
+      if (newest && lastBeepedMilHackIdRef.current !== newest.id) {
+        if (lastBeepedMilHackIdRef.current !== null) {
+          tapeSynth.playAlertBeep();
+        }
+        lastBeepedMilHackIdRef.current = newest.id;
+      }
+    };
+    void poll();
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void poll();
+      }
+    }, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [isRealAdmin, dismissedMilHackIds]);
+
+  const unreadMilHackAlerts = useMemo(
+    () => milHackAlerts.filter((a) => !dismissedMilHackIds.includes(a.id)),
+    [milHackAlerts, dismissedMilHackIds]
+  );
+
+  const dismissMilHackAlert = (id: string) => {
+    setDismissedMilHackIds((prev) => {
+      const next = prev.includes(id) ? prev : [id, ...prev].slice(0, 50);
+      try {
+        localStorage.setItem('stag_dismissed_mil_hacks_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const toggleSoundMute = () => {
     const next = !soundMuted;
@@ -974,6 +1038,60 @@ export function DesktopOS() {
               className="stag-tab-scan pointer-events-none absolute inset-x-0 top-0 z-30 h-16 bg-gradient-to-b from-emerald-400/20 via-emerald-400/5 to-transparent"
             />
           )}
+          {isAdmin && unreadMilHackAlerts.length > 0 && (
+            <div className="space-y-2 rounded-md border-2 border-amber-400 bg-gradient-to-r from-amber-950/70 via-[#1a1106] to-red-950/60 p-3.5 font-mono-tech text-xs text-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.28)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-amber-300 uppercase">
+                  <ShieldAlert className="h-4 w-4 animate-pulse text-amber-300" />
+                  <span>
+                    ОПОВЕЩЕНИЕ АДМИНИСТРАТОРУ // ВОЕННЫЙ ВЗЛОМ ВЫПОЛНЕН (
+                    {unreadMilHackAlerts.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchTab('admin')}
+                  className="cursor-pointer rounded border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-200 uppercase hover:bg-amber-500/35"
+                >
+                  Открыть Админ-панель
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {unreadMilHackAlerts.slice(0, 3).map((al) => {
+                  const secTitle =
+                    al.sectionKey === 'photos'
+                      ? 'Фотоархив'
+                      : al.sectionKey === 'staff'
+                        ? 'Персонал'
+                        : al.sectionKey;
+                  return (
+                    <div
+                      key={al.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/35 bg-black/50 px-3 py-2"
+                    >
+                      <div>
+                        Игрок <strong className="text-white">{al.username}</strong> прошёл
+                        6-ступенчатый Военный взлом и открыл{' '}
+                        <strong className="text-emerald-300">«{secTitle}»</strong>{' '}
+                        <span className="text-amber-300">({al.summary})</span> ·{' '}
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(al.createdAt).toLocaleString('ru-RU')}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => dismissMilHackAlert(al.id)}
+                        className="cursor-pointer rounded border border-slate-600 bg-black/60 px-2 py-0.5 text-[10px] text-slate-200 uppercase hover:border-emerald-400 hover:text-emerald-200"
+                      >
+                        Ознакомлен
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {siteSettings.maintenanceMode && isAdmin && (
             <div className="rounded border border-amber-500/50 bg-amber-950/30 px-4 py-2.5 font-mono-tech text-xs text-amber-200">
               ВНИМАНИЕ (АДМИН): Включён режим техработ — обычные игроки сейчас видят экран обслуживания.
