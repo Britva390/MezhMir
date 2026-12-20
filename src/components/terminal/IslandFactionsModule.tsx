@@ -23,6 +23,7 @@ import {
 import { TERMINAL_CONFIG } from '../../config/terminalData';
 import { SectionLockGate } from './SectionLockGate';
 import { IslandMapView } from './IslandMapView';
+import { InvictusArea42Evidence } from './InvictusArea42Evidence';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 
 interface IslandFactionsModuleProps {
@@ -260,20 +261,35 @@ export function IslandFactionsModule({
                 ))}
               </ul>
 
+              {(selectedPoi.id === 'poi-invictus-storm' ||
+                selectedPoi.code.toLowerCase().includes('invictus') ||
+                selectedPoi.name.toLowerCase().includes('invictus')) && (
+                <InvictusArea42Evidence onZoomImage={setZoomedPhoto} />
+              )}
+
               <div className="flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
-                {ISLAND_POINTS.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => setSelectedMapId(p.id)}
-                    className={`cursor-pointer rounded border px-2.5 py-1 font-mono-tech text-[10px] transition-colors ${
-                      selectedMapId === p.id
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                        : 'border-slate-800 bg-black/40 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                    }`}
-                  >
-                    {p.code}
-                  </button>
-                ))}
+                {ISLAND_POINTS.map((p) => {
+                  const hasInvictusQuest =
+                    p.id === 'poi-invictus-storm' ||
+                    p.code.toLowerCase().includes('invictus') ||
+                    p.name.toLowerCase().includes('invictus');
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => setSelectedMapId(p.id)}
+                      className={`cursor-pointer rounded border px-2.5 py-1 font-mono-tech text-[10px] transition-colors ${
+                        selectedMapId === p.id
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                          : hasInvictusQuest
+                            ? 'border-cyan-500/45 bg-cyan-950/35 text-cyan-200 hover:border-cyan-400'
+                            : 'border-slate-800 bg-black/40 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {p.code}
+                      {hasInvictusQuest ? ' ★ УЛИКИ' : ''}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

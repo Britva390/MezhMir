@@ -109,6 +109,7 @@ const SECTION_LABELS: {
   { key: 'quantum', label: 'Квантовые опыты' },
   { key: 'island', label: 'Карта и группировки' },
   { key: 'stashes', label: 'Схроны (вкладка)' },
+  { key: 'area42', label: 'Сектор 42 (Invictus)' },
 ];
 
 const EVENT_LABELS: Record<UnlockEventRecord['eventType'], string> = {

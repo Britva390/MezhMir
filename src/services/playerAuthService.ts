@@ -39,6 +39,7 @@ export interface PersistedUnlockState {
   quantumTrapUsed?: boolean;
   island: boolean;
   stashes: boolean;
+  area42: boolean;
   factions: Record<string, boolean>;
   factionMembers: Record<string, boolean>;
   unlockedStashes: Record<string, boolean>;
@@ -258,6 +259,7 @@ export function createFullUnlockState(
     quantum: true,
     island: true,
     stashes: true,
+    area42: true,
     factions,
     factionMembers,
     unlockedStashes,
@@ -277,6 +279,7 @@ export function createEmptyUnlockState(): PersistedUnlockState {
     quantum: false,
     island: false,
     stashes: false,
+    area42: false,
     factions: {},
     factionMembers: {},
     unlockedStashes: {},
@@ -299,6 +302,7 @@ export function normalizeUnlockState(raw: unknown): PersistedUnlockState {
     ...(obj.quantumTrapUsed ? { quantumTrapUsed: true } : {}),
     island: Boolean(obj.island),
     stashes: Boolean(obj.stashes),
+    area42: Boolean(obj.area42),
     factions: obj.factions && typeof obj.factions === 'object' ? { ...obj.factions } : {},
     factionMembers:
       obj.factionMembers && typeof obj.factionMembers === 'object'
@@ -3183,6 +3187,18 @@ export async function setMyRpCallsign(
   return { username: clean };
 }
 
+export interface Area42IntelPayload {
+  code: string;
+  title: string;
+  author: string;
+  date: string;
+  sector: string;
+  summary: string;
+  findings: string[];
+  coordinatesHint: string;
+  warningNote: string;
+}
+
 export interface ProtectedLoreBundle {
   classificationInfected: InfectedClass[];
   quantum: ProtectedQuantumPayload;
@@ -3197,6 +3213,7 @@ export interface ProtectedLoreBundle {
   islandPoints: IslandPointOfInterest[];
   islandFactions: IslandFaction[];
   stashes: SurvivorStash[];
+  area42Intel: Area42IntelPayload | null;
 }
 
 export const EMPTY_PROTECTED_LORE_BUNDLE: ProtectedLoreBundle = {
@@ -3213,6 +3230,7 @@ export const EMPTY_PROTECTED_LORE_BUNDLE: ProtectedLoreBundle = {
   islandPoints: [],
   islandFactions: [],
   stashes: [],
+  area42Intel: null,
 };
 
 export async function fetchUnlockedLoreBundle(): Promise<{
@@ -3224,11 +3242,20 @@ export async function fetchUnlockedLoreBundle(): Promise<{
     return { bundle: EMPTY_PROTECTED_LORE_BUNDLE };
   }
   try {
-    const { data, error } = await sb.rpc('get_unlocked_lore_bundle');
+    const [{ data, error }, area42Res] = await Promise.all([
+      sb.rpc('get_unlocked_lore_bundle'),
+      sb.rpc('get_area42_intel'),
+    ]);
     if (error) {
       return { bundle: EMPTY_PROTECTED_LORE_BUNDLE, error: error.message };
     }
     const raw = (data && typeof data === 'object' ? data : {}) as Partial<ProtectedLoreBundle>;
+    const rawArea42 =
+      !area42Res.error && area42Res.data && typeof area42Res.data === 'object'
+        ? (area42Res.data as Area42IntelPayload)
+        : raw.area42Intel && typeof raw.area42Intel === 'object'
+          ? raw.area42Intel
+          : null;
     return {
       bundle: {
         classificationInfected: Array.isArray(raw.classificationInfected)
@@ -3256,6 +3283,7 @@ export async function fetchUnlockedLoreBundle(): Promise<{
         islandPoints: Array.isArray(raw.islandPoints) ? raw.islandPoints : [],
         islandFactions: Array.isArray(raw.islandFactions) ? raw.islandFactions : [],
         stashes: Array.isArray(raw.stashes) ? raw.stashes : [],
+        area42Intel: rawArea42,
       },
     };
   } catch (err) {

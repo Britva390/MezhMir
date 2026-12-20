@@ -59,6 +59,7 @@ const TARGET_LABEL_MAP: Record<string, string> = {
   docs: 'Секретные документы',
   island: 'Карта и группировки острова',
   stashes: 'Архив схронов',
+  area42: 'Сектор 42 (Invictus)',
 };
 
 function formatTargetLabel(scope: UnlockScope, targetId: string, logTargetKey: string): string {
