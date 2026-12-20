@@ -17,7 +17,11 @@ import { tapeSynth } from '../../../utils/tapeSynth';
 import { BioMinesweeperGame } from './BioMinesweeperGame';
 
 interface MilitaryCipherGameProps {
-  onCodeRecovered: (code: string) => void;
+  onCodeRecovered: (
+    code: string,
+    stats?: { elapsedSec: number; errors: number }
+  ) => void;
+  onWinReport?: (stats: { elapsedSec: number; errors: number }) => void;
   onCancel: () => void;
 }
 
@@ -125,6 +129,7 @@ function buildXorPuzzle(seedOffset: number) {
 
 export function MilitaryCipherGame({
   onCodeRecovered,
+  onWinReport,
   onCancel,
 }: MilitaryCipherGameProps) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 100));
@@ -506,6 +511,10 @@ export function MilitaryCipherGame({
     setFeedback('');
     setStatus('won');
     tapeSynth.playAlertBeep();
+    onWinReport?.({
+      elapsedSec: Math.max(1, TOTAL_TIME_SEC - timeLeft),
+      errors,
+    });
   };
 
   const formatTimer = (sec: number) => {

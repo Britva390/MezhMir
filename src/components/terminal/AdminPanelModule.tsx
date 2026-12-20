@@ -2296,9 +2296,19 @@ export function AdminPanelModule() {
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-white">{ev.username}</td>
                       <td className="py-2.5 pr-3 text-slate-300">
-                        {EVENT_LABELS[ev.eventType]}
+                        {ev.targetKey.startsWith('MILITARY_HACK:') ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 uppercase">
+                            ВОЕННЫЙ ВЗЛОМ 6/6
+                          </span>
+                        ) : (
+                          EVENT_LABELS[ev.eventType]
+                        )}
                       </td>
-                      <td className="py-2.5 pr-3 text-emerald-300">{ev.targetKey}</td>
+                      <td className="py-2.5 pr-3 text-emerald-300">
+                        {ev.targetKey.startsWith('MILITARY_HACK:')
+                          ? `Фотоархив / ${ev.targetKey.replace('MILITARY_HACK:', '')}`
+                          : ev.targetKey}
+                      </td>
                       <td className="py-2.5 pr-3">
                         {ev.enteredPassword && ev.enteredPassword !== '—' ? (
                           <span className="inline-flex items-center gap-1 rounded border border-slate-700 bg-black/60 px-2 py-0.5 text-amber-300">

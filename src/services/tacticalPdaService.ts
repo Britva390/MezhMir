@@ -1,4 +1,5 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../config/supabaseConfig';
+import { fetchAllEventsAdmin, logPasswordEvent } from './playerAuthService';
 
 /* =========================================================================
  * 1. ДИНАМИЧЕСКИЕ ЗОНЫ УГРОЗ НА КАРТЕ ОСТРОВА
@@ -750,4 +751,89 @@ export async function respondToStagOffer(input: {
   if (res.error) return { error: res.error };
   return { status: res.status };
 }
+
+export interface MilitaryHackAlertItem {
+  id: string;
+  username: string;
+  sectionKey: string;
+  summary: string;
+  createdAt: string;
+}
+
+export async function reportMilitaryHackCompleted(input: {
+  sectionId: string;
+  userId: string;
+  username: string;
+  durationSec: number;
+  errors: number;
+}): Promise<void> {
+  const mins = Math.floor(Math.max(0, input.durationSec) / 60);
+  const secs = Math.max(0, input.durationSec) % 60;
+  const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const summary = `6/6 · время ${timeStr} · ошибок: ${Math.max(0, input.errors)}`;
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { error } = await sb.rpc('report_military_hack_completed', {
+        p_section_id: input.sectionId,
+        p_duration_sec: Math.max(0, Math.round(input.durationSec)),
+        p_errors: Math.max(0, Math.round(input.errors)),
+      });
+      if (!error) return;
+    } catch {
+      // Fallback below if migration_v24 is not yet applied
+    }
+  }
+
+  // Fallback: пишем в unlock_events напрямую (работает на текущей БД без v24)
+  await logPasswordEvent({
+    userId: input.userId,
+    username: input.username,
+    eventType: 'unlock_section',
+    targetKey: `MILITARY_HACK:${input.sectionId}`,
+    enteredPassword: summary,
+    success: true,
+  });
+}
+
+export async function fetchRecentMilitaryHackAlerts(
+  limit = 10
+): Promise<MilitaryHackAlertItem[]> {
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb
+        .from('unlock_events')
+        .select('id, username, target_key, entered_password, created_at')
+        .ilike('target_key', 'MILITARY_HACK:%')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (!error && Array.isArray(data)) {
+        return data.map((row: Record<string, unknown>) => ({
+          id: String(row.id),
+          username: String(row.username ?? 'Выживший'),
+          sectionKey: String(row.target_key ?? '').replace(/^MILITARY_HACK:/, '') || 'photos',
+          summary: String(row.entered_password ?? '6/6'),
+          createdAt: String(row.created_at ?? new Date().toISOString()),
+        }));
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const fallback = await fetchAllEventsAdmin(100);
+  return fallback.events
+    .filter((ev) => ev.targetKey.startsWith('MILITARY_HACK:'))
+    .slice(0, limit)
+    .map((ev) => ({
+      id: ev.id,
+      username: ev.username,
+      sectionKey: ev.targetKey.replace(/^MILITARY_HACK:/, '') || 'photos',
+      summary: ev.enteredPassword || '6/6',
+      createdAt: ev.createdAt,
+    }));
+}
+
 
