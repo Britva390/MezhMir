@@ -17,6 +17,7 @@ import {
   CascadeCompleteResult,
   HackCascadeRunner,
 } from './games/HackCascadeRunner';
+import { MilitaryCipherGame } from './games/MilitaryCipherGame';
 import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
 
 interface SectionLockGateProps {
@@ -78,6 +79,10 @@ export function SectionLockGate({
   const [trapStage, setTrapStage] = useState<TrapStage>('none');
   const [trapGames, setTrapGames] = useState<HackGameId[]>([]);
   const [alarmCountdown, setAlarmCountdown] = useState(10);
+
+  // Военный крипто-взлом для раздела «Персонал» (staff)
+  const [showStaffCipher, setShowStaffCipher] = useState(false);
+  const [recoveredCipherCode, setRecoveredCipherCode] = useState('');
 
   const isQuantumTrap =
     sectionKey === 'quantum' && Boolean(siteSettings?.quantumTrapEnabled ?? true);
@@ -330,6 +335,20 @@ export function SectionLockGate({
     );
   }
 
+  if (showStaffCipher && sectionKey === 'staff') {
+    return (
+      <MilitaryCipherGame
+        onCancel={() => setShowStaffCipher(false)}
+        onCodeRecovered={(code) => {
+          setShowStaffCipher(false);
+          setRecoveredCipherCode(code);
+          setInput(code);
+          setError('');
+        }}
+      />
+    );
+  }
+
   return (
     <div
       className={`mx-auto my-4 max-w-lg rounded-md border border-slate-800 bg-[#0a0f14] p-6 shadow-xl ${
@@ -390,6 +409,25 @@ export function SectionLockGate({
           <Lock className="h-3.5 w-3.5" />
           <span>{checking ? 'ПРОВЕРКА...' : 'Разблокировать раздел'}</span>
         </button>
+
+        {sectionKey === 'staff' && (
+          <div className="space-y-2 border-t border-slate-800 pt-3.5">
+            {recoveredCipherCode && (
+              <div className="rounded border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 font-mono-tech text-[11px] text-emerald-200">
+                Военный шифр вскрыт! Восстановленный ключ{' '}
+                <strong className="text-emerald-300">{recoveredCipherCode}</strong> подставлен в поле выше — нажмите «Разблокировать раздел».
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowStaffCipher(true)}
+              className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-amber-500/55 bg-amber-500/15 px-4 py-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase transition-colors hover:bg-amber-500/25"
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              <span>Взломать военный шифр S.T.A.G. (получить ключ)</span>
+            </button>
+          </div>
+        )}
       </form>
 
       {TERMINAL_CONFIG.showDemoStickyNote && (

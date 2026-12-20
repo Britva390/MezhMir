@@ -31,7 +31,6 @@ import {
   Activity,
   Pencil,
   Crown,
-  Pin,
   MessageSquare,
   Briefcase,
 } from 'lucide-react';
@@ -96,11 +95,6 @@ const RadioFeedModule = lazy(() =>
 const RulesAndHelpModule = lazy(() =>
   import('./RulesAndHelpModule').then((m) => ({ default: m.RulesAndHelpModule }))
 );
-const InvestigationBoardModule = lazy(() =>
-  import('./InvestigationBoardModule').then((m) => ({
-    default: m.InvestigationBoardModule,
-  }))
-);
 const PdaMessengerModule = lazy(() =>
   import('./PdaMessengerModule').then((m) => ({ default: m.PdaMessengerModule }))
 );
@@ -117,7 +111,6 @@ type AppTab =
   | 'registry'
   | 'island'
   | 'stashes'
-  | 'board'
   | 'messenger'
   | 'contracts'
   | 'radio'
@@ -481,12 +474,6 @@ export function DesktopOS() {
         : 'LOCK',
       locked: !unlocks.stashes,
       icon: Package,
-    },
-    {
-      id: 'board',
-      label: 'Доска улик',
-      badge: 'СХЕМА',
-      icon: Pin,
     },
     {
       id: 'messenger',
@@ -1290,8 +1277,6 @@ export function DesktopOS() {
                 onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
               />
             )}
-
-            {activeTab === 'board' && <InvestigationBoardModule />}
 
             {activeTab === 'messenger' && <PdaMessengerModule />}
 
