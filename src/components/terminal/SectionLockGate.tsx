@@ -81,8 +81,8 @@ export function SectionLockGate({
   const [trapGames, setTrapGames] = useState<HackGameId[]>([]);
   const [alarmCountdown, setAlarmCountdown] = useState(10);
 
-  // Военный крипто-взлом для разделов «Персонал» (staff) и «Фотоархив» (photos)
-  const supportsMilitaryHack = sectionKey === 'staff' || sectionKey === 'photos';
+  // Военный крипто-взлом только для раздела «Фотоархив» (photos)
+  const supportsMilitaryHack = sectionKey === 'photos';
   const [staffHackPhase, setStaffHackPhase] = useState<'none' | 'gate' | 'game'>('none');
   const [hackGateInput, setHackGateInput] = useState('');
   const [hackGateError, setHackGateError] = useState('');
