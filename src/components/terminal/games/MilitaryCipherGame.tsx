@@ -7,7 +7,6 @@ import {
   Cpu,
   KeyRound,
   Lock,
-  Radio,
   RotateCcw,
   ShieldAlert,
   Terminal,
@@ -15,6 +14,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { tapeSynth } from '../../../utils/tapeSynth';
+import { BioMinesweeperGame } from './BioMinesweeperGame';
 
 interface MilitaryCipherGameProps {
   onCodeRecovered: (code: string) => void;
@@ -74,41 +74,8 @@ const HACKER_EXPLOIT_SNIPPETS: Record<string, string[]> = {
 };
 
 /* =========================================================================
- * ЭТАП 3: УПРОЩЁННЫЙ РАДИОПЕРЕХВАТ (ЧАСТОТА + ЧИТАЕМЫЙ МОРЗЕ)
+ * ЭТАП 3: БИО-САПЁР КАРАНТИНА (BioMinesweeperGame 6x6)
  * ========================================================================= */
-const MORSE_TABLE: Record<string, string> = {
-  А: '.-',
-  Б: '-...',
-  В: '.--',
-  Г: '--.',
-  Д: '-..',
-  К: '-.-',
-  М: '--',
-  Р: '.-.',
-  С: '...',
-  Т: '-',
-  '1': '.----',
-  '2': '..---',
-  '3': '...--',
-  '4': '....-',
-  '5': '.....',
-  '7': '--...',
-  '8': '---..',
-  '9': '----.',
-};
-const MORSE_CANDIDATES = ['К7Р', 'Б9Т', 'Г5М', 'В3С', 'Д4К'];
-
-function buildRadioMorsePuzzle(seedOffset: number) {
-  const code = MORSE_CANDIDATES[(seedOffset + 1) % MORSE_CANDIDATES.length];
-  const targetFreq = Math.round((102.4 + ((seedOffset * 7) % 52) * 0.1) * 10) / 10;
-  return {
-    targetFreq,
-    targetHash: fnv1aHash(code),
-    symbols: code.split('').map((ch) => MORSE_TABLE[ch] ?? '...'),
-    digitAdjust:
-      (16 - (code.split('').reduce((s, c) => s + c.charCodeAt(0), 0) % 10)) % 10,
-  };
-}
 
 /* =========================================================================
  * ЭТАП 4: SIMON-ПРОТОКОЛ (ПАМЯТЬ РЕГИСТРОВ — 2 СЕРИИ: 3 -> 4)
@@ -196,16 +163,8 @@ export function MilitaryCipherGame({
     { id: 5, name: 'МОСТ Ф-22', hot: false },
   ]);
 
-  /* ---------- Stage 3: Radio Tuner + Visual Morse ---------- */
-  const p3Radio = useMemo(() => buildRadioMorsePuzzle(seed), [seed]);
-  const [freqSlider, setFreqSlider] = useState(101.5);
-  const [s3Input, setS3Input] = useState('');
-  const [morseLit, setMorseLit] = useState(false);
-  const freqLocked = Math.abs(freqSlider - p3Radio.targetFreq) <= 0.4;
-  const signalStrength = Math.max(
-    5,
-    Math.round(100 - Math.min(100, Math.abs(freqSlider - p3Radio.targetFreq) * 28))
-  );
+  /* ---------- Stage 3: Bio Minesweeper ---------- */
+  const [minesweeperRunId, setMinesweeperRunId] = useState(0);
 
   /* ---------- Stage 4: Simon Protocol ---------- */
   const [simonRound, setSimonRound] = useState<1 | 2>(1);
@@ -252,8 +211,7 @@ export function MilitaryCipherGame({
     hackerStepRef.current = 0;
     setFwDownload(0);
     setFwTraceDist(0);
-    setFreqSlider(101.5);
-    setS3Input('');
+    setMinesweeperRunId((v) => v + 1);
     setSimonRound(1);
     setRingIdx(0);
     setRingLocked([false, false, false, false]);
@@ -393,34 +351,28 @@ export function MilitaryCipherGame({
   }, [status, stage, registerMistake]);
 
   /* =========================================================================
-   * STAGE 3 LOGIC: RADIO MORSE PULSE + VISUAL DECODER
+   * STAGE 3 LOGIC: BIO MINESWEEPER
    * ========================================================================= */
-  useEffect(() => {
-    if (status !== 'playing' || stage !== 3 || !freqLocked) {
-      setMorseLit(false);
-      return;
-    }
-    const id = window.setInterval(() => {
-      setMorseLit((v) => !v);
-    }, 450);
-    return () => window.clearInterval(id);
-  }, [status, stage, freqLocked]);
-
-  const submitStage3 = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = s3Input.trim().toUpperCase();
-    if (fnv1aHash(clean) !== p3Radio.targetHash) {
-      registerMistake('ЭТАП III [Радиоперехват]: неверно расшифрован 3-символьный позывной Морзе.');
-      return;
-    }
-    const d2 = String(
-      (clean.split('').reduce((s, c) => s + c.charCodeAt(0), 0) + p3Radio.digitAdjust) % 10
-    );
+  const handleMinesweeperWin = useCallback(() => {
     tapeSynth.playTabSwitch();
-    setDigits((prev) => [prev[0], d2, null, null]);
+    setDigits((prev) => {
+      const base = Number(prev[0] ?? '4');
+      const d2 = String((base + 2) % 10);
+      return [prev[0], d2, null, null];
+    });
     setFeedback('');
     setStage(4);
-  };
+  }, []);
+
+  const handleMinesweeperFail = useCallback(
+    (reason: string) => {
+      registerMistake(`ЭТАП III [Био-сапёр]: ${reason}`);
+      window.setTimeout(() => {
+        setMinesweeperRunId((v) => v + 1);
+      }, 650);
+    },
+    [registerMistake]
+  );
 
   /* =========================================================================
    * STAGE 4 LOGIC: SIMON PROTOCOL (2 ROUNDS: 3 -> 4)
@@ -833,100 +785,15 @@ export function MilitaryCipherGame({
         </div>
       )}
 
-      {/* ================= STAGE 3: SIMPLIFIED RADIO + VISUAL MORSE ================= */}
+      {/* ================= STAGE 3: BIO MINESWEEPER ================= */}
       {status === 'playing' && stage === 3 && (
-        <form onSubmit={submitStage3} className="mt-4 space-y-4 rounded border border-slate-800 bg-black/55 p-4">
-          <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-amber-300 uppercase">
-            <Radio className="h-4 w-4" />
-            <span>ЭТАП III // РАДИОПЕРЕХВАТ: СИНХРОНИЗАЦИЯ ЧАСТОТЫ И МОРЗЕ</span>
-          </div>
-
-          <div className="rounded border border-slate-800 bg-[#070d14] p-3">
-            <div className="flex items-center justify-between font-mono-tech text-xs">
-              <span className="text-slate-300">
-                Тюнер частоты: <strong className="text-cyan-300">{freqSlider.toFixed(1)} МГц</strong>
-              </span>
-              <span className={freqLocked ? 'font-bold text-emerald-400' : 'text-amber-300'}>
-                {freqLocked
-                  ? 'НЕСУЩАЯ ЗАХВАЧЕНА (100%)'
-                  : `Уровень сигнала: ${signalStrength}%`}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={101.0}
-              max={108.0}
-              step={0.1}
-              value={freqSlider}
-              onChange={(e) => setFreqSlider(Number(e.target.value))}
-              className="mt-2 w-full accent-cyan-400"
-            />
-          </div>
-
-          {freqLocked ? (
-            <>
-              <div className="space-y-2 rounded border border-emerald-500/35 bg-[#05080b] p-4">
-                <div className="flex items-center justify-center gap-3 font-mono-tech text-xs text-emerald-300">
-                  <span
-                    className={`h-3.5 w-3.5 rounded-full ${
-                      morseLit
-                        ? 'bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.9)]'
-                        : 'bg-slate-700'
-                    }`}
-                  />
-                  <span>ПЕРЕХВАЧЕННЫЙ РАДИОСИГНАЛ (СВЕРЬТЕ ПО ТАБЛИЦЕ НИЖЕ):</span>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                  {p3Radio.symbols.map((sym, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded border border-amber-400/60 bg-amber-500/15 px-4 py-2 text-center font-mono-tech"
-                    >
-                      <div className="text-[10px] text-slate-400">СИМВОЛ {idx + 1}</div>
-                      <div className="mt-0.5 text-lg font-bold tracking-[0.25em] text-amber-200">
-                        {sym}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                {Object.entries(MORSE_TABLE).map(([ch, m]) => (
-                  <div
-                    key={ch}
-                    className="flex items-center justify-between rounded border border-slate-800 bg-black/60 px-2 py-1 font-mono-tech text-[11px]"
-                  >
-                    <span className="font-bold text-emerald-300">{ch}</span>
-                    <span className="text-amber-200">{m}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={s3Input}
-                  onChange={(e) => setS3Input(e.target.value)}
-                  placeholder="Введите 3 символа (напр. К7Р)..."
-                  maxLength={3}
-                  required
-                  className="font-mono-tech flex-1 rounded border border-slate-700 bg-black/80 px-3.5 py-2 text-sm text-emerald-200 uppercase focus:border-amber-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="cursor-pointer rounded bg-amber-500 px-5 py-2 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-amber-400"
-                >
-                  Подтвердить позывной
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="rounded border border-slate-800 bg-black/60 p-4 text-center font-mono-tech text-xs text-slate-400">
-              Двигайте ползунок частоты (101.0 – 108.0 МГц), пока сигнал не достигнет максимума — откроется перехваченный код Морзе.
-            </div>
-          )}
-        </form>
+        <div className="mt-4">
+          <BioMinesweeperGame
+            key={minesweeperRunId}
+            onWin={handleMinesweeperWin}
+            onFail={handleMinesweeperFail}
+          />
+        </div>
       )}
 
       {/* ================= STAGE 4: SIMON PROTOCOL ================= */}
