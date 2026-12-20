@@ -523,7 +523,7 @@ export function MilitaryCipherGame({
         <div>
           <div className="font-mono-tech flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-emerald-400 uppercase">
             <Cpu className="h-3.5 w-3.5" />
-            <span>ВОЕННЫЙ ВЗЛОМ S.T.A.G. // 6-ЭТАПНЫЙ КАСКАД «ПЕРСОНАЛ»</span>
+            <span>ВОЕННЫЙ ВЗЛОМ S.T.A.G. // 6-ЭТАПНЫЙ КАСКАД «ФОТОАРХИВ»</span>
           </div>
           <h3 className="font-display mt-1 text-lg font-bold text-white uppercase sm:text-xl">
             Протокол принудительной дешифровки
@@ -631,14 +631,10 @@ export function MilitaryCipherGame({
             ВСЕ 6 СТУПЕНЕЙ ВОЕННОГО ВЗЛОМА ПРОЙДЕНЫ
           </div>
           <h4 className="font-display text-2xl font-bold text-white uppercase">
-            Ключ доступа к разделу «Персонал» извлечён
+            Шлюз «Фотоархива» успешно взломан!
           </h4>
-          <div className="mx-auto inline-flex items-center gap-3 rounded border-2 border-emerald-400 bg-black/80 px-6 py-3 font-mono-tech text-3xl font-bold tracking-[0.35em] text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.35)]">
-            <KeyRound className="h-6 w-6 text-emerald-400" />
-            <span>{recoveredCode}</span>
-          </div>
           <p className="font-mono-tech text-xs text-slate-300">
-            Нажмите кнопку ниже, чтобы подставить ключ в терминал и разблокировать досье персонала.
+            Протокол защиты S.T.A.G. подавлен. Нажмите кнопку ниже, чтобы открыть «Фотоархив».
           </p>
           <button
             type="button"
@@ -646,7 +642,7 @@ export function MilitaryCipherGame({
             className="inline-flex cursor-pointer items-center gap-2 rounded bg-emerald-500 px-5 py-2.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-emerald-400"
           >
             <Lock className="h-4 w-4" />
-            <span>Подставить ключ {recoveredCode} и открыть «Персонал»</span>
+            <span>Открыть «Фотоархив»</span>
           </button>
         </div>
       )}
