@@ -754,6 +754,7 @@ export async function respondToStagOffer(input: {
 
 export interface MilitaryHackAlertItem {
   id: string;
+  userId?: string;
   username: string;
   sectionKey: string;
   summary: string;
@@ -805,13 +806,14 @@ export async function fetchRecentMilitaryHackAlerts(
     try {
       const { data, error } = await sb
         .from('unlock_events')
-        .select('id, username, target_key, entered_password, created_at')
+        .select('id, user_id, username, target_key, entered_password, created_at')
         .ilike('target_key', 'MILITARY_HACK:%')
         .order('created_at', { ascending: false })
         .limit(limit);
       if (!error && Array.isArray(data)) {
         return data.map((row: Record<string, unknown>) => ({
           id: String(row.id),
+          userId: row.user_id ? String(row.user_id) : undefined,
           username: String(row.username ?? 'Выживший'),
           sectionKey: String(row.target_key ?? '').replace(/^MILITARY_HACK:/, '') || 'photos',
           summary: String(row.entered_password ?? '6/6'),
@@ -829,6 +831,7 @@ export async function fetchRecentMilitaryHackAlerts(
     .slice(0, limit)
     .map((ev) => ({
       id: ev.id,
+      userId: ev.userId ?? undefined,
       username: ev.username,
       sectionKey: ev.targetKey.replace(/^MILITARY_HACK:/, '') || 'photos',
       summary: ev.enteredPassword || '6/6',

@@ -91,6 +91,10 @@ import {
   VaultPasswordRow,
   WarningSeverity,
 } from '../../services/playerAuthService';
+import {
+  fetchRecentMilitaryHackAlerts,
+  MilitaryHackAlertItem,
+} from '../../services/tacticalPdaService';
 import { REVEAL_SPOILERS_TAB_FLAG } from '../../config/visibilityRules';
 
 const SECTION_LABELS: {
@@ -156,6 +160,7 @@ export function AdminPanelModule() {
   >('players');
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [events, setEvents] = useState<UnlockEventRecord[]>([]);
+  const [milHackAlerts, setMilHackAlerts] = useState<MilitaryHackAlertItem[]>([]);
   const [bannedIps, setBannedIps] = useState<BannedIpEntry[]>([]);
   const [bannedDevices, setBannedDevices] = useState<BannedDeviceEntry[]>([]);
   const [vaultRows, setVaultRows] = useState<VaultPasswordRow[]>([]);
@@ -323,7 +328,7 @@ export function AdminPanelModule() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, eRes, bRes, secRes, vRes, sRes, otkRes] = await Promise.all([
+      const [pRes, eRes, bRes, secRes, vRes, sRes, otkRes, milAlerts] = await Promise.all([
         fetchAllPlayersAdmin(),
         fetchAllEventsAdmin(eventLimitRef.current),
         fetchBansAdmin(),
@@ -331,12 +336,14 @@ export function AdminPanelModule() {
         fetchVaultPasswordsAdmin(),
         fetchSiteSettings(),
         fetchOneTimeKeysAdmin(),
+        fetchRecentMilitaryHackAlerts(100),
       ]);
       if (pRes.error || eRes.error) {
         setErrorMsg(pRes.error || eRes.error || 'Ошибка загрузки данных');
       }
       setPlayers(pRes.players);
       setEvents(eRes.events);
+      setMilHackAlerts(milAlerts);
       setBannedIps(bRes.ips);
       setBannedDevices(bRes.devices);
       setSecurityStatus(secRes);
@@ -417,6 +424,63 @@ export function AdminPanelModule() {
     setTagsInput(activePlayer.tags.join(', '));
     setHackerFlagInput(activePlayer.hackerFlag);
   }, [activePlayer?.id]);
+
+  const militaryHacksByUser = useMemo(() => {
+    const map = new Map<string, MilitaryHackAlertItem[]>();
+    const pushItem = (key: string, item: MilitaryHackAlertItem) => {
+      if (!key) return;
+      const list = map.get(key) ?? [];
+      if (!list.some((x) => x.id === item.id)) {
+        list.push(item);
+        map.set(key, list);
+      }
+    };
+
+    for (const al of milHackAlerts) {
+      if (al.userId) pushItem(`id:${al.userId}`, al);
+      pushItem(`name:${al.username.toLowerCase()}`, al);
+    }
+
+    for (const ev of events) {
+      if (
+        ev.targetKey.startsWith('MILITARY_HACK:') ||
+        (ev.targetKey === 'photos' && ev.enteredPassword === 'CMD_HACK_CASCADE')
+      ) {
+        const item: MilitaryHackAlertItem = {
+          id: ev.id,
+          userId: ev.userId,
+          username: ev.username,
+          sectionKey: ev.targetKey.startsWith('MILITARY_HACK:')
+            ? ev.targetKey.replace('MILITARY_HACK:', '')
+            : 'photos',
+          summary:
+            ev.enteredPassword && ev.enteredPassword !== 'CMD_HACK_CASCADE'
+              ? ev.enteredPassword
+              : '6/6 этапов (Фотоархив вскрыт)',
+          createdAt: ev.createdAt,
+        };
+        if (ev.userId) pushItem(`id:${ev.userId}`, item);
+        pushItem(`name:${ev.username.toLowerCase()}`, item);
+      }
+    }
+
+    return map;
+  }, [milHackAlerts, events]);
+
+  const getPlayerMilitaryHacks = useCallback(
+    (p: PlayerProfile | null): MilitaryHackAlertItem[] => {
+      if (!p) return [];
+      const byId = militaryHacksByUser.get(`id:${p.id}`) ?? [];
+      if (byId.length > 0) return byId;
+      return militaryHacksByUser.get(`name:${p.username.toLowerCase()}`) ?? [];
+    },
+    [militaryHacksByUser]
+  );
+
+  const activePlayerMilitaryHacks = useMemo(
+    () => getPlayerMilitaryHacks(activePlayer),
+    [activePlayer, getPlayerMilitaryHacks]
+  );
 
   const activePlayerEvents = useMemo(() => {
     if (!activePlayer) return [];
@@ -1268,6 +1332,11 @@ export function AdminPanelModule() {
                             </span>
                           );
                         })()}
+                        {getPlayerMilitaryHacks(p).length > 0 && (
+                          <span className="rounded border border-amber-400/70 bg-amber-500/20 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-amber-200">
+                            ВОЕННЫЙ ВЗЛОМ
+                          </span>
+                        )}
                         {p.stagAgent && !p.tags.includes('АГЕНТ S.T.A.G.') && (
                           <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-cyan-200">
                             S.T.A.G.
@@ -1368,6 +1437,12 @@ export function AdminPanelModule() {
                             СЕКРЕТНО: АГЕНТ S.T.A.G.
                             {activePlayer.stagRank ? ` · ${activePlayer.stagRank}` : ''}
                           </span>
+                        </span>
+                      )}
+                      {activePlayerMilitaryHacks.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-400/70 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          <span>ПРОЙДЕН ВОЕННЫЙ ВЗЛОМ ({activePlayerMilitaryHacks.length})</span>
                         </span>
                       )}
                     </div>
@@ -1472,6 +1547,41 @@ export function AdminPanelModule() {
                     )}
                   </div>
                 </div>
+
+                {activePlayerMilitaryHacks.length > 0 && (
+                  <div className="rounded border-2 border-amber-400/60 bg-gradient-to-r from-amber-950/35 via-[#171105] to-black/60 p-4">
+                    <div className="font-mono-tech mb-2 flex items-center gap-2 text-[11px] font-bold text-amber-300 uppercase">
+                      <AlertTriangle className="h-4 w-4 text-amber-300" />
+                      <span>
+                        Прохождение 6-ступенчатого Военного взлома ({activePlayerMilitaryHacks.length})
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {activePlayerMilitaryHacks.map((mh) => {
+                        const secTitle =
+                          mh.sectionKey === 'photos'
+                            ? 'Фотоархив'
+                            : mh.sectionKey === 'staff'
+                              ? 'Персонал'
+                              : mh.sectionKey;
+                        return (
+                          <div
+                            key={mh.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/30 bg-black/60 px-3 py-2 font-mono-tech text-xs"
+                          >
+                            <div>
+                              <span className="font-bold text-emerald-300">«{secTitle}»</span>{' '}
+                              <span className="text-amber-200">({mh.summary})</span>
+                            </div>
+                            <span className="text-[11px] text-slate-400">
+                              {formatDateTime(mh.createdAt)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* PLAYER PDA NOTES VIEWER (ADMIN) */}
                 <div className="rounded border border-amber-500/35 bg-amber-950/10 p-4">
