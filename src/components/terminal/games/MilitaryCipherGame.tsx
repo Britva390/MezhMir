@@ -12,8 +12,6 @@ import {
   ShieldAlert,
   Terminal,
   Timer,
-  Volume2,
-  VolumeX,
   Wifi,
 } from 'lucide-react';
 import { tapeSynth } from '../../../utils/tapeSynth';
@@ -23,8 +21,8 @@ interface MilitaryCipherGameProps {
   onCancel: () => void;
 }
 
-const TOTAL_TIME_SEC = 360; // 6 минут на все 6 боевых этапов
-const MAX_ERRORS = 3;
+const TOTAL_TIME_SEC = 480; // 8 минут на все 6 этапов
+const MAX_ERRORS = 5;
 
 function fnv1aHash(str: string): number {
   let h = 0x811c9dc5;
@@ -36,7 +34,7 @@ function fnv1aHash(str: string): number {
 }
 
 /* =========================================================================
- * ЭТАП 1: ХАКЕР ТЕРМИНАЛ v5.1 (10-СЕКУНДНЫЙ ЭКСПЛОЙТ MIL.GOV)
+ * ЭТАП 1: ХАКЕР ТЕРМИНАЛ v5.1 (ЭКСПЛОЙТ MIL.GOV)
  * ========================================================================= */
 const HACKER_EXPLOIT_SNIPPETS: Record<string, string[]> = {
   Пентагон: [
@@ -76,7 +74,7 @@ const HACKER_EXPLOIT_SNIPPETS: Record<string, string[]> = {
 };
 
 /* =========================================================================
- * ЭТАП 3: РАДИОПЕРЕХВАТ (ЧАСТОТА + МОРЗЕ)
+ * ЭТАП 3: УПРОЩЁННЫЙ РАДИОПЕРЕХВАТ (ЧАСТОТА + ЧИТАЕМЫЙ МОРЗЕ)
  * ========================================================================= */
 const MORSE_TABLE: Record<string, string> = {
   А: '.-',
@@ -98,11 +96,11 @@ const MORSE_TABLE: Record<string, string> = {
   '8': '---..',
   '9': '----.',
 };
-const MORSE_CANDIDATES = ['К7Р4', 'Б9Т2', 'Г5М8', 'В3С7', 'Д4К9'];
+const MORSE_CANDIDATES = ['К7Р', 'Б9Т', 'Г5М', 'В3С', 'Д4К'];
 
 function buildRadioMorsePuzzle(seedOffset: number) {
   const code = MORSE_CANDIDATES[(seedOffset + 1) % MORSE_CANDIDATES.length];
-  const targetFreq = Math.round((102.4 + ((seedOffset * 7) % 52) * 0.1) * 10) / 10; // 102.4..107.5
+  const targetFreq = Math.round((102.4 + ((seedOffset * 7) % 52) * 0.1) * 10) / 10;
   return {
     targetFreq,
     targetHash: fnv1aHash(code),
@@ -113,7 +111,7 @@ function buildRadioMorsePuzzle(seedOffset: number) {
 }
 
 /* =========================================================================
- * ЭТАП 4: SIMON-ПРОТОКОЛ (ПАМЯТЬ РЕГИСТРОВ)
+ * ЭТАП 4: SIMON-ПРОТОКОЛ (ПАМЯТЬ РЕГИСТРОВ — 2 СЕРИИ: 3 -> 4)
  * ========================================================================= */
 const SIMON_PADS = [
   { id: 0, label: 'HEX-0A', freq: 330, cls: 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200', litCls: 'border-emerald-200 bg-emerald-400 text-slate-950 shadow-[0_0_24px_rgba(52,211,153,0.9)]' },
@@ -125,7 +123,7 @@ const SIMON_PADS = [
 ];
 
 /* =========================================================================
- * ЭТАП 6: БИТОВАЯ XOR-МАТРИЦА
+ * ЭТАП 6: БИТОВАЯ XOR-МАТРИЦА (ТОЛЬКО ТУМБЛЕРЫ 0/1, БЕЗ HEX)
  * ========================================================================= */
 function buildXorPuzzle(seedOffset: number) {
   const base = [
@@ -178,17 +176,17 @@ export function MilitaryCipherGame({
   /* ---------- Stage 1: Hacker Terminal v5.1 ---------- */
   const [hackerMode, setHackerMode] = useState<'Пентагон' | 'Хакер' | 'Матрица'>('Пентагон');
   const [hackerProgress, setHackerProgress] = useState(0);
-  const [hackerTimeLeft, setHackerTimeLeft] = useState(14);
+  const [hackerTimeLeft, setHackerTimeLeft] = useState(16);
   const [hackerLogLines, setHackerLogLines] = useState<string[]>([
     '>_ ХАКЕР ТЕРМИНАЛ v5.1.0 - ДОСТУП: ROOT',
-    '>_ Нажимайте ЛЮБЫЕ клавиши на клавиатуре (или кнопку «ВЛИТЬ КОД»), чтобы залить эксплойт за 14 сек!',
+    '>_ Нажимайте ЛЮБЫЕ клавиши на клавиатуре (или кнопку «ВЛИТЬ КОД»), чтобы залить эксплойт за 16 сек!',
   ]);
   const hackerTermRef = useRef<HTMLDivElement | null>(null);
   const hackerStepRef = useRef(0);
 
   /* ---------- Stage 2: Satellite Firewall Trace-Break ---------- */
   const [fwDownload, setFwDownload] = useState(0);
-  const [fwTraceDist, setFwTraceDist] = useState(0); // 0..100 (100 = breach!)
+  const [fwTraceDist, setFwTraceDist] = useState(0);
   const [fwGates, setFwGates] = useState<Array<{ id: number; name: string; hot: boolean }>>([
     { id: 0, name: 'ШЛЮЗ А-01', hot: false },
     { id: 1, name: 'УЗЕЛ Б-04', hot: true },
@@ -198,30 +196,27 @@ export function MilitaryCipherGame({
     { id: 5, name: 'МОСТ Ф-22', hot: false },
   ]);
 
-  /* ---------- Stage 3: Radio Tuner + Morse ---------- */
+  /* ---------- Stage 3: Radio Tuner + Visual Morse ---------- */
   const p3Radio = useMemo(() => buildRadioMorsePuzzle(seed), [seed]);
   const [freqSlider, setFreqSlider] = useState(101.5);
   const [s3Input, setS3Input] = useState('');
   const [morseLit, setMorseLit] = useState(false);
-  const [morseSlotIdx, setMorseSlotIdx] = useState(0);
-  const [morseSlow, setMorseSlow] = useState(false);
-  const [morseAudioOn, setMorseAudioOn] = useState(false);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const freqLocked = Math.abs(freqSlider - p3Radio.targetFreq) <= 0.25;
+  const freqLocked = Math.abs(freqSlider - p3Radio.targetFreq) <= 0.4;
   const signalStrength = Math.max(
     5,
-    Math.round(100 - Math.min(100, Math.abs(freqSlider - p3Radio.targetFreq) * 32))
+    Math.round(100 - Math.min(100, Math.abs(freqSlider - p3Radio.targetFreq) * 28))
   );
 
   /* ---------- Stage 4: Simon Protocol ---------- */
-  const [simonRound, setSimonRound] = useState<1 | 2 | 3>(1);
+  const [simonRound, setSimonRound] = useState<1 | 2>(1);
   const [simonSeq, setSimonSeq] = useState<number[]>([]);
   const [simonPlayerIdx, setSimonPlayerIdx] = useState(0);
   const [simonPlayingBack, setSimonPlayingBack] = useState(false);
   const [simonLitId, setSimonLitId] = useState<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   /* ---------- Stage 5: Concentric Safe Rings ---------- */
-  const [ringIdx, setRingIdx] = useState(0); // 0..3
+  const [ringIdx, setRingIdx] = useState(0);
   const [ringAngles, setRingAngles] = useState<[number, number, number, number]>([0, 90, 180, 270]);
   const [ringTargets] = useState<[number, number, number, number]>([45, 210, 130, 305]);
   const [ringLocked, setRingLocked] = useState<[boolean, boolean, boolean, boolean]>([
@@ -239,7 +234,6 @@ export function MilitaryCipherGame({
     [0, 0, 0, 0],
     [0, 0, 0, 0],
   ]);
-  const [s6HexInput, setS6HexInput] = useState('');
 
   const resetFullOperation = useCallback(() => {
     setSeed((s) => s + 1);
@@ -250,10 +244,10 @@ export function MilitaryCipherGame({
     setFeedback('');
     setStatus('playing');
     setHackerProgress(0);
-    setHackerTimeLeft(14);
+    setHackerTimeLeft(16);
     setHackerLogLines([
       '>_ ХАКЕР ТЕРМИНАЛ v5.1.0 - ДОСТУП: ROOT',
-      '>_ Нажимайте ЛЮБЫЕ клавиши на клавиатуре (или кнопку «ВЛИТЬ КОД»), чтобы залить эксплойт за 14 сек!',
+      '>_ Нажимайте ЛЮБЫЕ клавиши на клавиатуре (или кнопку «ВЛИТЬ КОД»), чтобы залить эксплойт за 16 сек!',
     ]);
     hackerStepRef.current = 0;
     setFwDownload(0);
@@ -269,28 +263,24 @@ export function MilitaryCipherGame({
       [0, 0, 0, 0],
       [0, 0, 0, 0],
     ]);
-    setS6HexInput('');
   }, []);
 
-  const registerMistake = useCallback(
-    (reason: string) => {
-      tapeSynth.playAlertBeep();
-      setErrors((prev) => {
-        const nextErr = prev + 1;
-        if (nextErr >= MAX_ERRORS) {
-          tapeSynth.playCriticalAlarm();
-          setStatus('failed');
-          setFeedback(
-            `${reason} Превышен лимит ошибок (3/3). Система безопасности сбросила взлом.`
-          );
-        } else {
-          setFeedback(`${reason} Осталось попыток: ${MAX_ERRORS - nextErr}.`);
-        }
-        return nextErr;
-      });
-    },
-    []
-  );
+  const registerMistake = useCallback((reason: string) => {
+    tapeSynth.playAlertBeep();
+    setErrors((prev) => {
+      const nextErr = prev + 1;
+      if (nextErr >= MAX_ERRORS) {
+        tapeSynth.playCriticalAlarm();
+        setStatus('failed');
+        setFeedback(
+          `${reason} Превышен лимит ошибок (${MAX_ERRORS}/${MAX_ERRORS}). Система сбросила взлом.`
+        );
+      } else {
+        setFeedback(`${reason} Осталось попыток: ${MAX_ERRORS - nextErr}.`);
+      }
+      return nextErr;
+    });
+  }, []);
 
   // Main Countdown
   useEffect(() => {
@@ -320,10 +310,10 @@ export function MilitaryCipherGame({
     hackerStepRef.current += 1;
     setHackerLogLines((prev) => [...prev.slice(-22), line]);
     setHackerProgress((prev) => {
-      const next = Math.min(100, prev + 3.6);
+      const next = Math.min(100, prev + 4.2);
       if (next >= 100 && prev < 100) {
         tapeSynth.playTabSwitch();
-        const d1 = String((52 - 48) % 10); // computed digit from exploit completion
+        const d1 = String((52 - 48) % 10);
         setDigits([d1, null, null, null]);
         setFeedback('');
         setStage(2);
@@ -357,7 +347,7 @@ export function MilitaryCipherGame({
         if (prev <= 1) {
           setHackerProgress(0);
           registerMistake('ЭТАП I [Хакер-терминал]: анти-трейс засёк медленную инъекцию!');
-          return 14;
+          return 16;
         }
         return prev - 1;
       });
@@ -374,7 +364,7 @@ export function MilitaryCipherGame({
       setFwGates((prev) => {
         const hotCount = prev.filter((g) => g.hot).length;
         setFwTraceDist((td) => {
-          const nextTd = Math.max(0, td + (hotCount > 0 ? hotCount * 4.5 : -6));
+          const nextTd = Math.max(0, td + (hotCount > 0 ? hotCount * 3.2 : -8));
           if (nextTd >= 100) {
             setFwDownload(0);
             registerMistake('ЭТАП II [Фаервол]: красная волна трассировки дошла до вашего КПК!');
@@ -383,7 +373,7 @@ export function MilitaryCipherGame({
           return nextTd;
         });
         setFwDownload((dl) => {
-          const nextDl = Math.min(100, dl + (hotCount <= 1 ? 6.5 : 1.5));
+          const nextDl = Math.min(100, dl + (hotCount <= 1 ? 8 : 2.5));
           if (nextDl >= 100 && dl < 100) {
             tapeSynth.playTabSwitch();
             setFeedback('');
@@ -392,78 +382,35 @@ export function MilitaryCipherGame({
           return nextDl;
         });
 
-        // Occasionally ignite a new random gate
-        if (Math.random() < 0.62) {
+        if (Math.random() < 0.48) {
           const idx = Math.floor(Math.random() * prev.length);
           return prev.map((g, i) => (i === idx ? { ...g, hot: true } : g));
         }
         return prev;
       });
-    }, 550);
+    }, 600);
     return () => window.clearInterval(tick);
   }, [status, stage, registerMistake]);
 
   /* =========================================================================
-   * STAGE 3 LOGIC: RADIO MORSE LOOP
+   * STAGE 3 LOGIC: RADIO MORSE PULSE + VISUAL DECODER
    * ========================================================================= */
   useEffect(() => {
     if (status !== 'playing' || stage !== 3 || !freqLocked) {
       setMorseLit(false);
       return;
     }
-
-    const timeline: Array<{ on: boolean; slot: number }> = [];
-    p3Radio.symbols.forEach((sym, slotIdx) => {
-      for (const dotDash of sym) {
-        if (dotDash === '.') {
-          timeline.push({ on: true, slot: slotIdx });
-          timeline.push({ on: false, slot: slotIdx });
-        } else {
-          timeline.push({ on: true, slot: slotIdx });
-          timeline.push({ on: true, slot: slotIdx });
-          timeline.push({ on: true, slot: slotIdx });
-          timeline.push({ on: false, slot: slotIdx });
-        }
-      }
-      timeline.push({ on: false, slot: slotIdx });
-      timeline.push({ on: false, slot: slotIdx });
-      timeline.push({ on: false, slot: slotIdx });
-    });
-    for (let k = 0; k < 5; k++) timeline.push({ on: false, slot: 0 });
-
-    let step = 0;
-    const unitMs = morseSlow ? 320 : 200;
     const id = window.setInterval(() => {
-      const cur = timeline[step % timeline.length];
-      setMorseLit(cur.on);
-      setMorseSlotIdx(cur.slot);
-      if (morseAudioOn && cur.on) {
-        try {
-          if (!audioCtxRef.current) audioCtxRef.current = new AudioContext();
-          const ctx = audioCtxRef.current;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.frequency.value = 720;
-          gain.gain.value = 0.04;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + (unitMs * 0.72) / 1000);
-        } catch {
-          // ignore
-        }
-      }
-      step += 1;
-    }, unitMs);
-
+      setMorseLit((v) => !v);
+    }, 450);
     return () => window.clearInterval(id);
-  }, [status, stage, freqLocked, p3Radio.symbols, morseSlow, morseAudioOn]);
+  }, [status, stage, freqLocked]);
 
   const submitStage3 = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = s3Input.trim().toUpperCase();
     if (fnv1aHash(clean) !== p3Radio.targetHash) {
-      registerMistake('ЭТАП III [Радиоперехват]: неверно расшифрован позывной Морзе.');
+      registerMistake('ЭТАП III [Радиоперехват]: неверно расшифрован 3-символьный позывной Морзе.');
       return;
     }
     const d2 = String(
@@ -476,7 +423,7 @@ export function MilitaryCipherGame({
   };
 
   /* =========================================================================
-   * STAGE 4 LOGIC: SIMON PROTOCOL (3 ROUNDS: 4 -> 5 -> 6)
+   * STAGE 4 LOGIC: SIMON PROTOCOL (2 ROUNDS: 3 -> 4)
    * ========================================================================= */
   const playSimonSequence = useCallback((seq: number[]) => {
     setSimonPlayingBack(true);
@@ -490,25 +437,25 @@ export function MilitaryCipherGame({
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.frequency.value = SIMON_PADS[padId].freq;
-          gain.gain.value = 0.045;
+          gain.gain.value = 0.04;
           osc.connect(gain);
           gain.connect(ctx.destination);
           osc.start();
-          osc.stop(ctx.currentTime + 0.24);
+          osc.stop(ctx.currentTime + 0.28);
         } catch {
           // ignore
         }
-        window.setTimeout(() => setSimonLitId(null), 260);
-      }, 450 + i * 430);
+        window.setTimeout(() => setSimonLitId(null), 320);
+      }, 450 + i * 520);
     });
     window.setTimeout(() => {
       setSimonPlayingBack(false);
-    }, 520 + seq.length * 430);
+    }, 520 + seq.length * 520);
   }, []);
 
   useEffect(() => {
     if (status !== 'playing' || stage !== 4) return;
-    const len = 3 + simonRound; // 4, 5, 6
+    const len = 2 + simonRound; // 3, 4
     const nextSeq = Array.from({ length: len }, () => Math.floor(Math.random() * 6));
     setSimonSeq(nextSeq);
     playSimonSequence(nextSeq);
@@ -527,12 +474,12 @@ export function MilitaryCipherGame({
 
     const nextIdx = simonPlayerIdx + 1;
     if (nextIdx >= simonSeq.length) {
-      if (simonRound < 3) {
+      if (simonRound < 2) {
         tapeSynth.playTabSwitch();
-        setSimonRound((r) => (r + 1) as 1 | 2 | 3);
+        setSimonRound(2);
       } else {
         tapeSynth.playTabSwitch();
-        const d3 = String((simonSeq.length * 3 - 13) % 10); // 5 when length is 6
+        const d3 = String((simonSeq.length * 4 - 11) % 10); // 5 when length is 4
         setDigits((prev) => [prev[0], prev[1], d3, null]);
         setFeedback('');
         setStage(5);
@@ -543,7 +490,7 @@ export function MilitaryCipherGame({
   };
 
   /* =========================================================================
-   * STAGE 5 LOGIC: CONCENTRIC SAFE RINGS
+   * STAGE 5 LOGIC: CONCENTRIC SAFE RINGS (SMOOTH & WIDE TOLERANCE)
    * ========================================================================= */
   useEffect(() => {
     if (status !== 'playing' || stage !== 5) return;
@@ -551,7 +498,7 @@ export function MilitaryCipherGame({
       setRingAngles((prev) =>
         prev.map((ang, idx) => {
           if (ringLocked[idx]) return ang;
-          const speed = (idx % 2 === 0 ? 1 : -1) * (4.2 + idx * 2.1);
+          const speed = (idx % 2 === 0 ? 1 : -1) * (2.2 + idx * 1.1);
           return (ang + speed + 360) % 360;
         }) as [number, number, number, number]
       );
@@ -564,7 +511,7 @@ export function MilitaryCipherGame({
     const curAng = ringAngles[ringIdx];
     const tgt = ringTargets[ringIdx];
     const diff = Math.min(Math.abs(curAng - tgt), 360 - Math.abs(curAng - tgt));
-    if (diff <= 26) {
+    if (diff <= 38) {
       tapeSynth.playTabSwitch();
       const nextLocked = [...ringLocked] as [boolean, boolean, boolean, boolean];
       nextLocked[ringIdx] = true;
@@ -581,25 +528,21 @@ export function MilitaryCipherGame({
   }, [status, stage, ringAngles, ringIdx, ringTargets, ringLocked, registerMistake]);
 
   /* =========================================================================
-   * STAGE 6 LOGIC: BITWISE XOR MATRIX
+   * STAGE 6 LOGIC: BITWISE XOR MATRIX (NO HEX TYPING NEEDED)
    * ========================================================================= */
   const submitStage6 = (e: React.FormEvent) => {
     e.preventDefault();
     const matrixHex = s6Bits
       .map((row) => (row[0] * 8 + row[1] * 4 + row[2] * 2 + row[3]).toString(16).toUpperCase())
       .join('');
-    const typedHex = s6HexInput.trim().toUpperCase();
 
     if (fnv1aHash(matrixHex) !== p6Xor.targetHash) {
-      registerMistake('ЭТАП VI [XOR-Матрица]: битовые тумблеры не совпадают с R XOR M.');
+      registerMistake('ЭТАП VI [XOR-Матрица]: проверьте тумблеры (1 если биты разные, 0 если одинаковые).');
       return;
     }
-    if (fnv1aHash(typedHex) !== p6Xor.targetHash) {
-      registerMistake('ЭТАП VI [XOR-Матрица]: неверный HEX-код.');
-      return;
-    }
+
     const d4 = String(
-      (typedHex.split('').reduce((s, c) => s + c.charCodeAt(0), 0) + p6Xor.digitAdjust) % 10
+      (matrixHex.split('').reduce((s, c) => s + c.charCodeAt(0), 0) + p6Xor.digitAdjust) % 10
     );
     const finalArr: [string, string, string, string] = [
       digits[0] ?? '0',
@@ -772,7 +715,7 @@ export function MilitaryCipherGame({
                   onClick={() => setHackerMode(m)}
                   className={`cursor-pointer border px-2 py-0.5 text-[10px] ${
                     hackerMode === m
-                      ? 'border-emerald-300 bg-emerald-500 text-black font-bold'
+                      ? 'border-emerald-300 bg-emerald-500 font-bold text-black'
                       : 'border-emerald-700 text-emerald-400 hover:bg-emerald-950'
                   }`}
                 >
@@ -798,7 +741,7 @@ export function MilitaryCipherGame({
           <div className="space-y-2.5 border-t border-emerald-500/40 bg-[#031107] p-3">
             <div className="flex items-center justify-between font-mono-tech text-xs text-emerald-300">
               <span>ИНЪЕКЦИЯ ЭКСПЛОЙТА: {Math.round(hackerProgress)}%</span>
-              <span className={hackerTimeLeft <= 4 ? 'animate-pulse text-red-400 font-bold' : 'text-amber-300'}>
+              <span className={hackerTimeLeft <= 4 ? 'animate-pulse font-bold text-red-400' : 'text-amber-300'}>
                 АНТИ-ТРЕЙС ЧЕРЕЗ: {hackerTimeLeft} сек
               </span>
             </div>
@@ -838,7 +781,7 @@ export function MilitaryCipherGame({
           </div>
 
           <p className="text-xs text-slate-300">
-            Перехватывайте и отключайте <strong>КРАСНЫЕ шлюзы</strong> (кликайте по ним), пока трассировка S.T.A.G. не добралась до вашего КПК (100%). Пока шлюзы зелёные — загрузка идёт быстро!
+            Кликайте по <strong>КРАСНЫМ шлюзам</strong>, чтобы обрывать трассировку S.T.A.G., пока скачивается зашифрованный пакет.
           </p>
 
           <div className="space-y-1.5">
@@ -890,35 +833,12 @@ export function MilitaryCipherGame({
         </div>
       )}
 
-      {/* ================= STAGE 3: RADIO TUNER + MORSE ================= */}
+      {/* ================= STAGE 3: SIMPLIFIED RADIO + VISUAL MORSE ================= */}
       {status === 'playing' && stage === 3 && (
         <form onSubmit={submitStage3} className="mt-4 space-y-4 rounded border border-slate-800 bg-black/55 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-amber-300 uppercase">
-              <Radio className="h-4 w-4" />
-              <span>ЭТАП III // РАДИОПЕРЕХВАТ: СИНХРОНИЗАЦИЯ ЧАСТОТЫ И МОРЗЕ</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMorseSlow((v) => !v)}
-                className="cursor-pointer rounded border border-slate-700 bg-black/60 px-2 py-1 font-mono-tech text-[10px] text-slate-300"
-              >
-                Скорость: {morseSlow ? '0.6x' : '1.0x'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMorseAudioOn((v) => !v)}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[10px] ${
-                  morseAudioOn
-                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                    : 'border-slate-700 bg-black/60 text-slate-400'
-                }`}
-              >
-                {morseAudioOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
-                <span>Звук</span>
-              </button>
-            </div>
+          <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-amber-300 uppercase">
+            <Radio className="h-4 w-4" />
+            <span>ЭТАП III // РАДИОПЕРЕХВАТ: СИНХРОНИЗАЦИЯ ЧАСТОТЫ И МОРЗЕ</span>
           </div>
 
           <div className="rounded border border-slate-800 bg-[#070d14] p-3">
@@ -945,26 +865,28 @@ export function MilitaryCipherGame({
 
           {freqLocked ? (
             <>
-              <div className="flex flex-wrap items-center justify-center gap-4 rounded border border-emerald-500/35 bg-[#05080b] p-4">
-                <div
-                  className={`h-11 w-11 rounded-full border-2 ${
-                    morseLit
-                      ? 'border-amber-200 bg-amber-400 shadow-[0_0_26px_rgba(251,191,36,0.95)]'
-                      : 'border-slate-700 bg-slate-900'
-                  }`}
-                />
-                <div className="flex gap-1.5">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <span
+              <div className="space-y-2 rounded border border-emerald-500/35 bg-[#05080b] p-4">
+                <div className="flex items-center justify-center gap-3 font-mono-tech text-xs text-emerald-300">
+                  <span
+                    className={`h-3.5 w-3.5 rounded-full ${
+                      morseLit
+                        ? 'bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.9)]'
+                        : 'bg-slate-700'
+                    }`}
+                  />
+                  <span>ПЕРЕХВАЧЕННЫЙ РАДИОСИГНАЛ (СВЕРЬТЕ ПО ТАБЛИЦЕ НИЖЕ):</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  {p3Radio.symbols.map((sym, idx) => (
+                    <div
                       key={idx}
-                      className={`rounded border px-2.5 py-1 font-mono-tech text-xs font-bold ${
-                        morseSlotIdx === idx
-                          ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                          : 'border-slate-800 bg-black/60 text-slate-500'
-                      }`}
+                      className="rounded border border-amber-400/60 bg-amber-500/15 px-4 py-2 text-center font-mono-tech"
                     >
-                      С-{idx + 1}
-                    </span>
+                      <div className="text-[10px] text-slate-400">СИМВОЛ {idx + 1}</div>
+                      <div className="mt-0.5 text-lg font-bold tracking-[0.25em] text-amber-200">
+                        {sym}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -986,8 +908,8 @@ export function MilitaryCipherGame({
                   type="text"
                   value={s3Input}
                   onChange={(e) => setS3Input(e.target.value)}
-                  placeholder="Введите 4 символа Морзе (напр. К7Р4)..."
-                  maxLength={4}
+                  placeholder="Введите 3 символа (напр. К7Р)..."
+                  maxLength={3}
                   required
                   className="font-mono-tech flex-1 rounded border border-slate-700 bg-black/80 px-3.5 py-2 text-sm text-emerald-200 uppercase focus:border-amber-400 focus:outline-none"
                 />
@@ -1001,7 +923,7 @@ export function MilitaryCipherGame({
             </>
           ) : (
             <div className="rounded border border-slate-800 bg-black/60 p-4 text-center font-mono-tech text-xs text-slate-400">
-              Двигайте ползунок частоты (101.0 – 108.0 МГц), пока сигнал не достигнет максимума и не проявится маяк Морзе.
+              Двигайте ползунок частоты (101.0 – 108.0 МГц), пока сигнал не достигнет максимума — откроется перехваченный код Морзе.
             </div>
           )}
         </form>
@@ -1015,9 +937,19 @@ export function MilitaryCipherGame({
               <Activity className="h-4 w-4" />
               <span>ЭТАП IV // ПАМЯТЬ РЕГИСТРОВ: SIMON-ПРОТОКОЛ</span>
             </div>
-            <span className="font-mono-tech text-xs text-cyan-300">
-              Серия: <strong>{simonRound} / 3</strong> ({3 + simonRound} импульсов)
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono-tech text-xs text-cyan-300">
+                Серия: <strong>{simonRound} / 2</strong> ({2 + simonRound} импульсов)
+              </span>
+              <button
+                type="button"
+                disabled={simonPlayingBack}
+                onClick={() => playSimonSequence(simonSeq)}
+                className="cursor-pointer rounded border border-slate-700 bg-black/60 px-2.5 py-1 font-mono-tech text-[10px] text-slate-300 hover:text-white disabled:opacity-40"
+              >
+                Повторить
+              </button>
+            </div>
           </div>
 
           <p className="text-xs text-slate-300">
@@ -1054,7 +986,7 @@ export function MilitaryCipherGame({
             ЭТАП V // КОНЦЕНТРИЧЕСКИЙ ЗАМОК БРОНЕСЕЙФА (КОЛЬЦО {ringIdx + 1} ИЗ 4)
           </div>
           <p className="text-xs text-slate-300">
-            Поймайте вращающийся маркер активного кольца точно в <strong>зелёном секторе допуска</strong>!
+            Поймайте вращающийся маркер активного кольца в <strong>зелёном круге допуска</strong>!
           </p>
 
           <div className="mx-auto flex justify-center">
@@ -1083,11 +1015,11 @@ export function MilitaryCipherGame({
                       stroke={locked ? '#10b981' : active ? '#f59e0b' : '#1e293b'}
                       strokeWidth={active ? 4 : 2.5}
                     />
-                    <circle cx={tx} cy={ty} r={8} fill="#10b981" fillOpacity={0.35} stroke="#34d399" strokeWidth={2} />
+                    <circle cx={tx} cy={ty} r={11} fill="#10b981" fillOpacity={0.35} stroke="#34d399" strokeWidth={2} />
                     <circle
                       cx={mx}
                       cy={my}
-                      r={5.5}
+                      r={6}
                       fill={locked ? '#34d399' : active ? '#fbbf24' : '#64748b'}
                     />
                   </g>
@@ -1106,20 +1038,17 @@ export function MilitaryCipherGame({
         </div>
       )}
 
-      {/* ================= STAGE 6: BITWISE XOR MATRIX ================= */}
+      {/* ================= STAGE 6: BITWISE XOR MATRIX (SWITCHES ONLY) ================= */}
       {status === 'playing' && stage === 6 && (
         <form onSubmit={submitStage6} className="mt-4 space-y-4 rounded border border-slate-800 bg-black/55 p-4">
           <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-amber-300 uppercase">
             <Binary className="h-4 w-4" />
-            <span>ЭТАП VI // ФИНАЛ: БИТОВАЯ XOR-МАТРИЦА ШИФРОМАШИНЫ</span>
+            <span>ЭТАП VI // ФИНАЛ: БИТОВАЯ XOR-МАТРИЦА</span>
           </div>
           <p className="text-xs leading-relaxed text-slate-300">
-            Выставьте тумблеры 4 регистров по правилу{' '}
-            <code className="rounded bg-black/70 px-1 text-cyan-300">
-              РЕЗУЛЬТАТ = СИГНАЛ XOR МАСКА
-            </code>{' '}
-            (1 если биты разные, 0 если одинаковые) и впишите итоговый{' '}
-            <strong>4-значный HEX-ключ</strong> (0–9, A–F).
+            Выставьте тумблеры 4 регистров по простому правилу:{' '}
+            <strong className="text-emerald-300">1</strong> если биты разные,{' '}
+            <strong className="text-slate-200">0</strong> если биты одинаковые (например, <code>1 XOR 1 = 0</code>, <code>1 XOR 0 = 1</code>).
           </p>
 
           <div className="space-y-2">
@@ -1146,7 +1075,7 @@ export function MilitaryCipherGame({
                           )
                         )
                       }
-                      className={`h-8 w-8 cursor-pointer rounded border font-bold ${
+                      className={`h-9 w-9 cursor-pointer rounded border font-bold ${
                         bit === 1
                           ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
                           : 'border-slate-700 bg-black/75 text-slate-400'
@@ -1160,23 +1089,12 @@ export function MilitaryCipherGame({
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={s6HexInput}
-              onChange={(e) => setS6HexInput(e.target.value)}
-              placeholder="4-значный HEX итог (напр. 6A3F)..."
-              maxLength={4}
-              required
-              className="font-mono-tech flex-1 rounded border border-slate-700 bg-black/80 px-3.5 py-2.5 text-sm text-emerald-200 uppercase focus:border-amber-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="cursor-pointer rounded bg-emerald-500 px-5 py-2.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-emerald-400"
-            >
-              Извлечь ключ раздела
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="w-full cursor-pointer rounded bg-emerald-500 px-5 py-2.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-emerald-400"
+          >
+            Извлечь финальный ключ раздела
+          </button>
         </form>
       )}
     </div>
