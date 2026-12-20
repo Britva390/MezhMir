@@ -16,6 +16,7 @@ import {
   fetchSiteSettings,
   fetchUnlockedLoreBundle,
   getCurrentSessionProfile,
+  getLocalPlayerNotesFallback,
   isAdminRole,
   isSuperAdminProfile,
   loginPlayer,
@@ -40,6 +41,7 @@ import {
   verifyAndUnlockPassword,
   VerifyUnlockResult,
 } from '../services/playerAuthService';
+import { ISLAND_FACTION_META, ISLAND_STASH_META } from '../config/islandFactionsData';
 import { getStagTraceInfo } from '../utils/stagTrace';
 import { tapeSynth } from '../utils/tapeSynth';
 import {
@@ -57,6 +59,8 @@ const TARGET_LABEL_MAP: Record<string, string> = {
   audio: 'Аудиозаписи лаборатории',
   photos: 'Фотоархив',
   docs: 'Секретные документы',
+  registry: 'Сводный реестр дампа',
+  quantum: 'Квантовые опыты (Архив 04)',
   island: 'Карта и группировки острова',
   stashes: 'Архив схронов',
   area42: 'Сектор 42 (Invictus)',
@@ -70,6 +74,39 @@ function formatTargetLabel(scope: UnlockScope, targetId: string, logTargetKey: s
   if (scope === 'docs_cmd') return 'Документы (CMD)';
   if (scope === 'stash_global') return 'Раздел схронов';
   return logTargetKey || targetId;
+}
+
+const AUTO_KEYS_HEADER = '=== ПОДОШЕДШИЕ ПАРОЛИ (АВТОЗАПИСЬ КПК) ===';
+
+function appendKeyToPlayerNotesText(
+  existingNotes: string,
+  targetName: string,
+  enteredKey: string
+): string | null {
+  const cleanKey = enteredKey.trim();
+  if (!cleanKey) return null;
+  const dedupeSig = `${targetName} → ${cleanKey}`;
+  if (existingNotes.includes(dedupeSig)) return null;
+
+  const stamp = new Date().toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const newLine = `[${stamp}] ${dedupeSig}`;
+
+  const trimmed = existingNotes.trimEnd();
+  let updated: string;
+  if (!trimmed) {
+    updated = `${AUTO_KEYS_HEADER}\n${newLine}`;
+  } else if (trimmed.includes(AUTO_KEYS_HEADER)) {
+    updated = `${trimmed}\n${newLine}`;
+  } else {
+    updated = `${trimmed}\n\n${AUTO_KEYS_HEADER}\n${newLine}`;
+  }
+
+  return updated.slice(0, 6000);
 }
 
 export interface SuspicionToast {
@@ -483,6 +520,55 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         return res;
       }
 
+      // Автоматическая запись подошедшего пароля в КПК-блокнот игрока
+      if (input.scope !== 'docs_cmd' && input.enteredPassword.trim()) {
+        const effectiveId = res.unlockedId ?? input.targetId;
+        let resolvedPlace = targetLabel;
+        if (input.scope === 'section' && TARGET_LABEL_MAP[effectiveId]) {
+          resolvedPlace = TARGET_LABEL_MAP[effectiveId];
+        } else if (input.scope === 'stash' || input.scope === 'stash_global') {
+          const stObj = loreBundle.stashes.find((s) => s.id === effectiveId);
+          const stMeta = ISLAND_STASH_META.find((s) => s.id === effectiveId);
+          resolvedPlace = stObj
+            ? `${stObj.code} (${stObj.title})`
+            : stMeta
+              ? stMeta.code
+              : `Схрон (${effectiveId})`;
+        } else if (input.scope === 'faction') {
+          const facObj = loreBundle.islandFactions.find((f) => f.id === effectiveId);
+          const facMeta = ISLAND_FACTION_META.find((f) => f.id === effectiveId);
+          resolvedPlace = facObj
+            ? `Группировка ${facObj.code} — ${facObj.name}`
+            : facMeta
+              ? `Группировка ${facMeta.code} — ${facMeta.name}`
+              : `Группировка (${effectiveId})`;
+        } else if (input.scope === 'member') {
+          const memObj = loreBundle.islandFactions
+            .flatMap((f) => f.members)
+            .find((m) => m.id === effectiveId);
+          const memMeta = ISLAND_FACTION_META.flatMap((f) => f.members).find(
+            (m) => m.id === effectiveId
+          );
+          resolvedPlace = memObj
+            ? `Боец группировки: ${memObj.callsign}`
+            : memMeta
+              ? `Боец группировки: ${memMeta.callsign}`
+              : `Участник (${effectiveId})`;
+        }
+
+        const currentNotesText =
+          profile.playerNotes || getLocalPlayerNotesFallback(profile.id) || '';
+        const nextNotesText = appendKeyToPlayerNotesText(
+          currentNotesText,
+          resolvedPlace,
+          input.enteredPassword
+        );
+        if (nextNotesText) {
+          setProfile((prev) => (prev ? { ...prev, playerNotes: nextNotesText } : prev));
+          void saveMyPlayerNotes(profile.id, nextNotesText);
+        }
+      }
+
       // Пароль верный! Бросок 50% шанса на тревогу / подозрительную активность (для игроков и режима предпросмотра)
       const suspicionTriggered = !effectiveIsAdmin && Math.random() < 0.5;
 
@@ -544,7 +630,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
       return res;
     },
-    [profile, effectiveIsAdmin, flagCmdHackerFail]
+    [profile, effectiveIsAdmin, flagCmdHackerFail, loreBundle.stashes, loreBundle.islandFactions]
   );
 
   const recordAttempt = useCallback(
