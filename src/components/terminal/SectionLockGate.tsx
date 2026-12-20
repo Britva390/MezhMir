@@ -140,11 +140,39 @@ export function SectionLockGate({
     onUnlock();
   };
 
+  const handleHackGateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (hackGateChecking) return;
+    setHackGateChecking(true);
+    setHackGateError('');
+    const res = await verifyStaffHackGateCode(hackGateInput);
+    setHackGateChecking(false);
+    if (!res.ok) {
+      tapeSynth.playAlertBeep();
+      setHackGateError(res.error ?? 'Неверный стартовый код военного взлома.');
+      return;
+    }
+    tapeSynth.playTabSwitch();
+    setHackGateInput('');
+    setStaffHackPhase('game');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (checking) return;
     setChecking(true);
     try {
+      if (sectionKey === 'staff') {
+        const gateCheck = await verifyStaffHackGateCode(input);
+        if (gateCheck.ok) {
+          tapeSynth.playTabSwitch();
+          setError('');
+          setInput('');
+          setStaffHackPhase('game');
+          return;
+        }
+      }
+
       const res = await verifyUnlock({
         scope: 'section',
         targetId: sectionKey,
@@ -336,6 +364,89 @@ export function SectionLockGate({
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (staffHackPhase === 'gate' && sectionKey === 'staff') {
+    return (
+      <div className="mx-auto my-4 max-w-lg rounded-md border border-amber-500/50 bg-[#0b0e13] p-6 shadow-xl">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <span className="font-mono-tech text-[10px] tracking-[0.2em] text-amber-400 uppercase">
+              ДЕШИФРАТОР S.T.A.G. // ЗАПУСК ПРОТОКОЛА
+            </span>
+            <h3 className="font-display mt-1 text-xl font-bold text-white uppercase">
+              Военный взлом «Персонала»
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Введите стартовый код запуска военного дешифратора, чтобы начать 6-ступенчатый каскад взлома.
+            </p>
+          </div>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-amber-500/40 bg-amber-500/15 text-amber-300">
+            <Terminal className="h-5 w-5" />
+          </div>
+        </div>
+
+        <form onSubmit={handleHackGateSubmit} className="mt-5 space-y-3.5">
+          <div className="relative">
+            <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-amber-400" />
+            <input
+              type="password"
+              value={hackGateInput}
+              onChange={(e) => {
+                setHackGateInput(e.target.value);
+                if (hackGateError) setHackGateError('');
+              }}
+              placeholder="Введите код запуска взлома..."
+              autoComplete="off"
+              autoFocus
+              className="font-mono-tech w-full rounded border border-slate-700 bg-[#05080b] py-3 pr-4 pl-10 text-xs tracking-wider text-amber-200 placeholder:text-slate-600 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+
+          {hackGateError && (
+            <div className="flex items-start gap-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 font-mono-tech text-[11px] text-red-300">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+              <span>{hackGateError}</span>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={hackGateChecking}
+              className="font-mono-tech flex flex-1 cursor-pointer items-center justify-center gap-2 rounded bg-amber-500 px-4 py-2.5 text-xs font-bold tracking-wider text-slate-950 uppercase hover:bg-amber-400 disabled:opacity-60"
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              <span>{hackGateChecking ? 'ПРОВЕРКА...' : 'Запустить взлом'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStaffHackPhase('none');
+                setHackGateError('');
+              }}
+              className="font-mono-tech cursor-pointer rounded border border-slate-700 bg-black/60 px-4 py-2.5 text-xs text-slate-300 uppercase hover:text-white"
+            >
+              Назад
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (staffHackPhase === 'game' && sectionKey === 'staff') {
+    return (
+      <MilitaryCipherGame
+        onCancel={() => setStaffHackPhase('none')}
+        onCodeRecovered={(code) => {
+          setStaffHackPhase('none');
+          setRecoveredCipherCode(code);
+          setInput(code);
+          setError('');
+        }}
+      />
     );
   }
 
