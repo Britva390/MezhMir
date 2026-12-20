@@ -19,6 +19,7 @@ import {
 } from './games/HackCascadeRunner';
 import { MilitaryCipherGame } from './games/MilitaryCipherGame';
 import { HACK_GAMES_CATALOG, HackGameId } from './games/types';
+import { verifyStaffHackGateCode } from '../../services/tacticalPdaService';
 
 interface SectionLockGateProps {
   title: string;
@@ -81,7 +82,10 @@ export function SectionLockGate({
   const [alarmCountdown, setAlarmCountdown] = useState(10);
 
   // Военный крипто-взлом для раздела «Персонал» (staff)
-  const [showStaffCipher, setShowStaffCipher] = useState(false);
+  const [staffHackPhase, setStaffHackPhase] = useState<'none' | 'gate' | 'game'>('none');
+  const [hackGateInput, setHackGateInput] = useState('');
+  const [hackGateError, setHackGateError] = useState('');
+  const [hackGateChecking, setHackGateChecking] = useState(false);
   const [recoveredCipherCode, setRecoveredCipherCode] = useState('');
 
   const isQuantumTrap =
@@ -335,20 +339,6 @@ export function SectionLockGate({
     );
   }
 
-  if (showStaffCipher && sectionKey === 'staff') {
-    return (
-      <MilitaryCipherGame
-        onCancel={() => setShowStaffCipher(false)}
-        onCodeRecovered={(code) => {
-          setShowStaffCipher(false);
-          setRecoveredCipherCode(code);
-          setInput(code);
-          setError('');
-        }}
-      />
-    );
-  }
-
   return (
     <div
       className={`mx-auto my-4 max-w-lg rounded-md border border-slate-800 bg-[#0a0f14] p-6 shadow-xl ${
@@ -420,11 +410,14 @@ export function SectionLockGate({
             )}
             <button
               type="button"
-              onClick={() => setShowStaffCipher(true)}
+              onClick={() => {
+                setHackGateError('');
+                setStaffHackPhase('gate');
+              }}
               className="font-mono-tech flex w-full cursor-pointer items-center justify-center gap-2 rounded border border-amber-500/55 bg-amber-500/15 px-4 py-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase transition-colors hover:bg-amber-500/25"
             >
               <Terminal className="h-3.5 w-3.5" />
-              <span>Взломать военный шифр S.T.A.G. (получить ключ)</span>
+              <span>Военный взлом</span>
             </button>
           </div>
         )}

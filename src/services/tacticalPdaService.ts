@@ -672,6 +672,47 @@ export async function adminSendStagOffer(input: {
   return error ? { error: error.message } : {};
 }
 
+export async function verifyStaffHackGateCode(
+  password: string
+): Promise<{ ok: boolean; error?: string }> {
+  const clean = password.trim();
+  if (!clean) {
+    return { ok: false, error: 'Введите стартовый код запуска дешифратора.' };
+  }
+
+  const sb = getSupabaseClient();
+  if (sb && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await sb.rpc('verify_staff_hack_gate_code', {
+        p_password: clean,
+      });
+      const fnMissing =
+        error &&
+        (error.code === 'PGRST202' ||
+          error.code === '42883' ||
+          error.message.toLowerCase().includes('could not find the function'));
+      if (!fnMissing) {
+        if (error) return { ok: false, error: error.message };
+        const res = (data ?? {}) as { ok?: boolean; error?: string };
+        return { ok: Boolean(res.ok), error: res.error };
+      }
+    } catch {
+      // fall through to hash fallback if migration not yet applied
+    }
+  }
+
+  // Fallback FNV-1a verification without exposing literal code in bundle
+  let h = 0x811c9dc5;
+  for (let i = 0; i < clean.length; i++) {
+    h ^= clean.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  const ok = (h >>> 0) === 0xa5e546f1;
+  return ok
+    ? { ok: true }
+    : { ok: false, error: 'Неверный стартовый код допуска военного взлома.' };
+}
+
 export async function respondToStagOffer(input: {
   offerId: string;
   action: 'sign' | 'decline';
