@@ -143,6 +143,9 @@ function makeAllUnlockedState(): PersistedUnlockState {
 export function DesktopOS() {
   const {
     profile,
+    realProfile,
+    impersonatedPlayer,
+    stopImpersonatingPlayer,
     siteSettings,
     adminPreviewAsPlayer,
     setAdminPreviewAsPlayer,
@@ -156,7 +159,7 @@ export function DesktopOS() {
   } = usePlayerAuth();
   const isAdmin = effectiveIsAdmin;
   const isSuperAdmin = effectiveIsSuperAdmin;
-  const isRealAdmin = isAdminRole(profile?.role);
+  const isRealAdmin = isAdminRole(realProfile?.role);
 
   const [activeTab, setActiveTab] = useState<AppTab>('people');
   const [dossierCategory, setDossierCategory] = useState<DossierCategory>('special');
@@ -225,6 +228,12 @@ export function DesktopOS() {
     }
     prevPersonalMessageRef.current = msg;
   }, [profile?.personalMessage]);
+
+  useEffect(() => {
+    if (impersonatedPlayer && activeTab === 'admin') {
+      setActiveTab('people');
+    }
+  }, [impersonatedPlayer, activeTab]);
 
   const toggleSoundMute = () => {
     const next = !soundMuted;
@@ -484,7 +493,10 @@ export function DesktopOS() {
     {
       id: 'contracts',
       label: 'Контракты / S.T.A.G.',
-      badge: profile?.tags?.includes('АГЕНТ S.T.A.G.') ? 'АГЕНТ' : 'ЗАДАЧИ',
+      badge:
+        profile?.stagAgent || profile?.tags?.includes('АГЕНТ S.T.A.G.')
+          ? 'АГЕНТ'
+          : 'ЗАДАЧИ',
       icon: Briefcase,
     },
     {
@@ -679,6 +691,11 @@ export function DesktopOS() {
             {isRealAdmin && (
               <button
                 onClick={() => {
+                  if (impersonatedPlayer) {
+                    stopImpersonatingPlayer();
+                    setActiveTab('admin');
+                    return;
+                  }
                   const next = !adminPreviewAsPlayer;
                   setAdminPreviewAsPlayer(next);
                   if (next && activeTab === 'admin') {
@@ -687,12 +704,12 @@ export function DesktopOS() {
                 }}
                 title="Переключить режим просмотра глазами обычного игрока"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono-tech text-[10px] font-semibold transition-colors sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-                  adminPreviewAsPlayer
+                  adminPreviewAsPlayer || impersonatedPlayer
                     ? 'border-cyan-500 bg-cyan-500/20 text-cyan-200'
                     : 'border-slate-700 bg-black/40 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200'
                 }`}
               >
-                {adminPreviewAsPlayer ? (
+                {adminPreviewAsPlayer || impersonatedPlayer ? (
                   <>
                     <EyeOff className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Вернуться в Админа</span>
@@ -963,7 +980,37 @@ export function DesktopOS() {
             </div>
           )}
 
-          {adminPreviewAsPlayer && (
+          {impersonatedPlayer && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-400/60 bg-amber-950/35 px-4 py-2.5 font-mono-tech text-xs text-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.18)]">
+              <span>
+                РЕЖИМ «ГЛАЗАМИ ИГРОКА»:{' '}
+                <strong className="text-amber-300">{impersonatedPlayer.username}</strong> — вы
+                видите сайт ровно так, как он открыт у этого пользователя (его разделы,
+                заметки и личные сообщения).
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNotesOpen(true)}
+                  className="cursor-pointer rounded border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-200 uppercase hover:bg-emerald-500/35"
+                >
+                  Заметки игрока
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopImpersonatingPlayer();
+                    setActiveTab('admin');
+                  }}
+                  className="cursor-pointer rounded border border-amber-400/60 bg-amber-500/25 px-2.5 py-1 text-[10px] font-bold text-white uppercase hover:bg-amber-500/40"
+                >
+                  Вернуться в Админа
+                </button>
+              </div>
+            </div>
+          )}
+
+          {adminPreviewAsPlayer && !impersonatedPlayer && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-cyan-500/50 bg-cyan-950/30 px-4 py-2.5 font-mono-tech text-xs text-cyan-200">
               <span>
                 РЕЖИМ ПРЕДПРОСМОТРА: Вы видите терминал глазами обычного игрока (пароли,

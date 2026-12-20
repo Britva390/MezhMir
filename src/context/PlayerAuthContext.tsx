@@ -12,6 +12,7 @@ import {
   createEmptyUnlockState,
   DEFAULT_SITE_SETTINGS,
   EMPTY_PROTECTED_LORE_BUNDLE,
+  fetchLoreBundleForPlayerAdmin,
   fetchMyFailCount,
   fetchSiteSettings,
   fetchUnlockedLoreBundle,
@@ -117,6 +118,10 @@ export interface SuspicionToast {
 
 interface PlayerAuthContextValue {
   profile: PlayerProfile | null;
+  realProfile: PlayerProfile | null;
+  impersonatedPlayer: PlayerProfile | null;
+  startImpersonatingPlayer: (player: PlayerProfile) => void;
+  stopImpersonatingPlayer: () => void;
   accessBan: AccessBanInfo;
   siteSettings: SiteSettings;
   failCount: number;
@@ -183,6 +188,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [failCount, setFailCount] = useState(0);
   const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState(false);
+  const [impersonatedPlayer, setImpersonatedPlayer] = useState<PlayerProfile | null>(null);
   const [steamAuthError, setSteamAuthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [suspicionToast, setSuspicionToast] = useState<SuspicionToast | null>(null);
@@ -197,8 +203,27 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const lastBurstFlagAtRef = useRef<number>(0);
   const lastDecaySyncAtRef = useRef<number>(0);
 
-  const effectiveIsSuperAdmin = isSuperAdminProfile(profile) && !adminPreviewAsPlayer;
-  const effectiveIsAdmin = isAdminRole(profile?.role) && !adminPreviewAsPlayer;
+  const activeViewProfile =
+    impersonatedPlayer && isAdminRole(profile?.role) ? impersonatedPlayer : profile;
+  const isImpersonating = Boolean(impersonatedPlayer && isAdminRole(profile?.role));
+
+  const effectiveIsSuperAdmin =
+    isSuperAdminProfile(profile) && !adminPreviewAsPlayer && !isImpersonating;
+  const effectiveIsAdmin =
+    isAdminRole(profile?.role) && !adminPreviewAsPlayer && !isImpersonating;
+
+  const startImpersonatingPlayer = useCallback(
+    (target: PlayerProfile) => {
+      if (!isAdminRole(profile?.role)) return;
+      setImpersonatedPlayer(target);
+      setAdminPreviewAsPlayer(false);
+    },
+    [profile?.role]
+  );
+
+  const stopImpersonatingPlayer = useCallback(() => {
+    setImpersonatedPlayer(null);
+  }, []);
 
   const dismissSuspicionToast = useCallback(() => {
     setSuspicionToast(null);
@@ -312,6 +337,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setAccessBan({ banned: false });
         setProfile(res.profile);
         setAdminPreviewAsPlayer(false);
+        setImpersonatedPlayer(null);
         recentFileOpensRef.current = [];
         lastOpenedFileKeyRef.current = null;
         void refreshSiteSettings();
@@ -354,6 +380,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     setProfile(null);
     setFailCount(0);
     setAdminPreviewAsPlayer(false);
+    setImpersonatedPlayer(null);
     setSuspicionToast(null);
     recentFileOpensRef.current = [];
     lastOpenedFileKeyRef.current = null;
@@ -363,6 +390,17 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const updateUnlockState = useCallback(
     (updater: (prev: PersistedUnlockState) => PersistedUnlockState) => {
+      if (isImpersonating) {
+        setImpersonatedPlayer((prev) =>
+          prev
+            ? {
+                ...prev,
+                unlockedState: updater(prev.unlockedState ?? createEmptyUnlockState()),
+              }
+            : prev
+        );
+        return;
+      }
       setProfile((prev) => {
         if (!prev) return prev;
         const nextUnlocks = updater(prev.unlockedState ?? createEmptyUnlockState());
@@ -373,7 +411,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         };
       });
     },
-    []
+    [isImpersonating]
   );
 
   const flagCmdHackerFail = useCallback(
@@ -685,11 +723,17 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const savePlayerNotes = useCallback(
     async (notes: string) => {
+      if (isImpersonating) {
+        return {
+          error:
+            'Вы просматриваете терминал глазами игрока: чужие заметки доступны только для чтения.',
+        };
+      }
       if (!profile) return { error: 'Требуется авторизация.' };
       setProfile((prev) => (prev ? { ...prev, playerNotes: notes } : prev));
       return saveMyPlayerNotes(profile.id, notes);
     },
-    [profile]
+    [profile, isImpersonating]
   );
 
   const rewardStagTraceMasking = useCallback(
@@ -824,15 +868,20 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     }
     setLoreLoading(true);
     try {
-      const res = await fetchUnlockedLoreBundle();
-      setLoreBundle(res.bundle);
+      if (isImpersonating && impersonatedPlayer) {
+        const res = await fetchLoreBundleForPlayerAdmin(impersonatedPlayer);
+        setLoreBundle(res.bundle);
+      } else {
+        const res = await fetchUnlockedLoreBundle();
+        setLoreBundle(res.bundle);
+      }
     } finally {
       setLoreLoading(false);
     }
-  }, [profile?.id]);
+  }, [profile?.id, isImpersonating, impersonatedPlayer]);
 
-  const unlockedKey = profile?.unlockedState
-    ? JSON.stringify(profile.unlockedState)
+  const unlockedKey = activeViewProfile?.unlockedState
+    ? JSON.stringify(activeViewProfile.unlockedState)
     : '';
   const hiddenTabsKey = JSON.stringify(siteSettings.hiddenTabs ?? []);
 
@@ -842,12 +891,23 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       return;
     }
     void refreshLoreBundle();
-  }, [profile?.id, profile?.role, unlockedKey, hiddenTabsKey, refreshLoreBundle]);
+  }, [
+    profile?.id,
+    profile?.role,
+    impersonatedPlayer?.id,
+    unlockedKey,
+    hiddenTabsKey,
+    refreshLoreBundle,
+  ]);
 
   return (
     <PlayerAuthContext.Provider
       value={{
-        profile,
+        profile: activeViewProfile,
+        realProfile: profile,
+        impersonatedPlayer: isImpersonating ? impersonatedPlayer : null,
+        startImpersonatingPlayer,
+        stopImpersonatingPlayer,
         accessBan,
         siteSettings,
         failCount,

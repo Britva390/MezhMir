@@ -88,11 +88,9 @@ export function PdaMessengerModule() {
     const senderBadge =
       effectiveIsAdmin && adminAlias !== 'self'
         ? aliasObj?.badge ?? 'ШТАБ'
-        : profile.tags?.includes('АГЕНТ S.T.A.G.')
-          ? 'АГЕНТ S.T.A.G.'
-          : effectiveIsAdmin
-            ? 'ОПЕРАТОР'
-            : '';
+        : effectiveIsAdmin
+          ? 'ОПЕРАТОР'
+          : '';
 
     const res = await sendPdaMessage({
       channel: tab,
@@ -207,7 +205,7 @@ export function PdaMessengerModule() {
               {recipients.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.username}
-                  {r.stagAgent ? ' [АГЕНТ S.T.A.G.]' : ''}
+                  {effectiveIsAdmin && r.stagAgent ? ' [АГЕНТ S.T.A.G.]' : ''}
                 </option>
               ))}
             </select>
