@@ -9,10 +9,14 @@ import {
   Siren,
   Volume2,
   Lock,
+  Compass,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import { shouldHideSpoilers } from '../../config/visibilityRules';
 import { tapeSynth } from '../../utils/tapeSynth';
+import { InvictusArea42Evidence } from './InvictusArea42Evidence';
 import {
   adminCreateRadioPost,
   adminDeleteRadioPost,
@@ -27,6 +31,8 @@ export function RadioFeedModule() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeArchiveId, setActiveArchiveId] = useState<string | null>(null);
+  const [showInvictusRecon, setShowInvictusRecon] = useState(false);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ src: string; caption: string } | null>(null);
   const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
 
   // Admin composer
@@ -353,6 +359,104 @@ export function RadioFeedModule() {
           </div>
         )}
       </div>
+
+      {/* Оперативная заметка разведки: Инцидент на USS Invictus и Сектор 42 */}
+      <div className="space-y-3 rounded-md border border-amber-500/40 bg-[#0a0f14] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <div className="font-mono-tech flex items-center gap-1.5 text-[10px] tracking-[0.2em] text-amber-400 uppercase">
+              <Compass className="h-3.5 w-3.5" />
+              <span>ОТЧЁТ РАЗВЕДКИ // ПАЛУБА USS INVICTUS → МАЯК</span>
+            </div>
+            <h3 className="font-display mt-1 text-lg font-bold text-white uppercase">
+              Зашифрованный след неизвестного агента (Сектор 42)
+            </h3>
+          </div>
+          <span className="rounded border border-amber-500/45 bg-amber-500/15 px-2.5 py-0.5 font-mono-tech text-[10px] font-bold text-amber-200 uppercase">
+            {hideSpoilers ? 'ЗАШИФРОВАНО' : 'УЛИКИ // ПОЛЕВОЙ ПОИСК'}
+          </span>
+        </div>
+
+        {hideSpoilers ? (
+          <div className="flex items-center gap-2 rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
+            <Lock className="h-4 w-4 shrink-0" />
+            <span>
+              Сводка разведки по борту USS Invictus и Сектору 42 скрыта режимом ограничения
+              спойлеров.
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2 rounded border border-slate-800 bg-black/45 p-3.5 text-xs leading-relaxed text-slate-300">
+              <p>
+                <strong className="text-amber-300">Оперативная заметка:</strong> На палубе
+                авианосца <strong>USS Invictus</strong> неизвестный сталкер или бывший агент
+                оставил прибитую колышком бумагу с выжженной меткой <strong>X</strong> и
+                английской фразой про <em>«7,5 миллионов лет, потраченных на вычисление следующей
+                цели»</em>. По заключению аналитиков, эта отсылка указывает на подземную
+                аномалию в <strong>Секторе 42 (Area 42)</strong>.
+              </p>
+              <p className="text-slate-400">
+                Одновременно с этим наблюдатель на маяке зафиксировал в снегу на поляне живую
+                изгородь в форме гигантской латинской литеры. Оба снимка подшиты к делу —
+                объедините подсказки в единый составной ключ для расшифровки протокола.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                tapeSynth.playTabSwitch();
+                setShowInvictusRecon((v) => !v);
+              }}
+              className="inline-flex cursor-pointer items-center gap-2 rounded border border-cyan-500/45 bg-cyan-500/15 px-3 py-2 font-mono-tech text-xs font-bold text-cyan-200 uppercase hover:bg-cyan-500/25"
+            >
+              {showInvictusRecon ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+              <span>
+                {showInvictusRecon
+                  ? 'Скрыть снимки и терминал расшифровки'
+                  : 'Открыть снимки улик и ввести шифр Сектора 42'}
+              </span>
+            </button>
+
+            {showInvictusRecon && (
+              <InvictusArea42Evidence compact onZoomImage={setZoomedPhoto} />
+            )}
+          </>
+        )}
+      </div>
+
+      {zoomedPhoto && (
+        <div
+          onClick={() => setZoomedPhoto(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl overflow-hidden rounded-lg border border-cyan-500/50 bg-[#070b10] shadow-2xl"
+          >
+            <img
+              src={zoomedPhoto.src}
+              alt={zoomedPhoto.caption}
+              className="max-h-[80vh] w-full object-contain"
+            />
+            <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 font-mono-tech text-xs text-slate-300">
+              <span>{zoomedPhoto.caption}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedPhoto(null)}
+                className="cursor-pointer rounded border border-slate-700 bg-black/50 px-2.5 py-1 text-[11px] text-slate-200 hover:border-cyan-500"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

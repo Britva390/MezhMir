@@ -121,6 +121,7 @@ function makeAllUnlockedState(): PersistedUnlockState {
     quantum: true,
     island: true,
     stashes: true,
+    area42: true,
     factions: Object.fromEntries(ISLAND_FACTION_META.map((f) => [f.id, true])),
     factionMembers: Object.fromEntries(
       ISLAND_FACTION_META.flatMap((f) => f.members.map((m) => [m.id, true]))
@@ -289,6 +290,7 @@ export function DesktopOS() {
       quantum: applyCollapse('quantum', base.quantum),
       island: applyCollapse('island', base.island),
       stashes: applyCollapse('stashes', base.stashes),
+      area42: Boolean(base.area42),
       factions: filteredFactions,
       factionMembers: filteredMembers,
       unlockedStashes: filteredStashes,
