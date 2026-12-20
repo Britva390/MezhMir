@@ -31,6 +31,9 @@ import {
   Activity,
   Pencil,
   Crown,
+  Pin,
+  MessageSquare,
+  Briefcase,
 } from 'lucide-react';
 import {
   DossierCategory,
@@ -93,6 +96,17 @@ const RadioFeedModule = lazy(() =>
 const RulesAndHelpModule = lazy(() =>
   import('./RulesAndHelpModule').then((m) => ({ default: m.RulesAndHelpModule }))
 );
+const InvestigationBoardModule = lazy(() =>
+  import('./InvestigationBoardModule').then((m) => ({
+    default: m.InvestigationBoardModule,
+  }))
+);
+const PdaMessengerModule = lazy(() =>
+  import('./PdaMessengerModule').then((m) => ({ default: m.PdaMessengerModule }))
+);
+const ContractsStagModule = lazy(() =>
+  import('./ContractsStagModule').then((m) => ({ default: m.ContractsStagModule }))
+);
 
 type AppTab =
   | 'people'
@@ -103,6 +117,9 @@ type AppTab =
   | 'registry'
   | 'island'
   | 'stashes'
+  | 'board'
+  | 'messenger'
+  | 'contracts'
   | 'radio'
   | 'achievements'
   | 'help'
@@ -464,6 +481,24 @@ export function DesktopOS() {
         : 'LOCK',
       locked: !unlocks.stashes,
       icon: Package,
+    },
+    {
+      id: 'board',
+      label: 'Доска улик',
+      badge: 'СХЕМА',
+      icon: Pin,
+    },
+    {
+      id: 'messenger',
+      label: 'КПК-связь',
+      badge: '104.2',
+      icon: MessageSquare,
+    },
+    {
+      id: 'contracts',
+      label: 'Контракты / S.T.A.G.',
+      badge: profile?.tags?.includes('АГЕНТ S.T.A.G.') ? 'АГЕНТ' : 'ЗАДАЧИ',
+      icon: Briefcase,
     },
     {
       id: 'radio',
@@ -1255,6 +1290,12 @@ export function DesktopOS() {
                 onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
               />
             )}
+
+            {activeTab === 'board' && <InvestigationBoardModule />}
+
+            {activeTab === 'messenger' && <PdaMessengerModule />}
+
+            {activeTab === 'contracts' && <ContractsStagModule />}
 
             {activeTab === 'radio' && <RadioFeedModule />}
 
