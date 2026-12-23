@@ -1400,8 +1400,24 @@ export function AdminPanelModule() {
           {/* Players List */}
           <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1 lg:col-span-5 lg:max-h-[760px]">
             {filteredPlayers.length === 0 ? (
-              <div className="rounded border border-slate-800 bg-[#0a0f14] p-6 text-center font-mono-tech text-xs text-slate-500">
-                Игроки не найдены.
+              <div className="space-y-3 rounded border border-slate-800 bg-[#0a0f14] p-6 text-center font-mono-tech text-xs text-slate-400">
+                <div>
+                  {loading
+                    ? 'Загрузка списка игроков из Supabase...'
+                    : errorMsg || (dbDiag && !dbDiag.ok)
+                      ? 'Не удалось получить список игроков из-за сбоя связи / доступа к БД.'
+                      : 'Игроки не найдены.'}
+                </div>
+                {!loading && (errorMsg || (dbDiag && !dbDiag.ok)) && (
+                  <button
+                    type="button"
+                    onClick={() => void loadData()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Повторить загрузку</span>
+                  </button>
+                )}
               </div>
             ) : (
               filteredPlayers.map((p) => {

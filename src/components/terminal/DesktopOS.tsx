@@ -161,6 +161,8 @@ export function DesktopOS() {
     trackFileOpen,
     logout,
     loreBundle,
+    loreError,
+    refreshLoreBundle,
   } = usePlayerAuth();
   const isAdmin = effectiveIsAdmin;
   const isSuperAdmin = effectiveIsSuperAdmin;
@@ -1141,6 +1143,33 @@ export function DesktopOS() {
               >
                 Выйти из предпросмотра
               </button>
+            </div>
+          )}
+
+          {loreError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-500/60 bg-red-950/55 px-4 py-3 font-mono-tech text-xs text-red-100">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                <span>
+                  Сбой загрузки архива (Supabase): {loreError}. Если вы видите «0 об.», проверьте интернет/VPN или обновите страницу.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void refreshLoreBundle()}
+                  className="cursor-pointer rounded border border-red-400/60 bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-red-200 hover:bg-black/80"
+                >
+                  Повторить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="cursor-pointer rounded border border-amber-400/50 bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-black/80"
+                >
+                  Перезагрузить
+                </button>
+              </div>
             </div>
           )}
 
