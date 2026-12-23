@@ -34,6 +34,7 @@ import {
   EyeOff,
   Crown,
   StickyNote,
+  Wifi,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../config/supabaseConfig';
 import { TERMINAL_CONFIG } from '../../config/terminalData';
@@ -69,6 +70,7 @@ import {
   BannedDeviceEntry,
   BannedIpEntry,
   checkServerSecurityStatus,
+  checkSupabaseConnectionDiagnostics,
   createEmptyUnlockState,
   createFullUnlockState,
   DEFAULT_SITE_SETTINGS,
@@ -87,6 +89,7 @@ import {
   PlayerWarning,
   ServerSecurityStatus,
   SiteSettings,
+  SupabaseDiagnosticsResult,
   UnlockEventRecord,
   VaultPasswordRow,
   WarningSeverity,
@@ -182,6 +185,8 @@ export function AdminPanelModule() {
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [dbDiag, setDbDiag] = useState<SupabaseDiagnosticsResult | null>(null);
+  const [checkingDiag, setCheckingDiag] = useState(false);
 
   // Warning form
   const [warnSeverity, setWarnSeverity] = useState<WarningSeverity>('reprimand');
@@ -324,11 +329,31 @@ export function AdminPanelModule() {
 
   const cloudConnected = isSupabaseConfigured();
 
+  const runDiagnostics = useCallback(async () => {
+    setCheckingDiag(true);
+    try {
+      const diag = await checkSupabaseConnectionDiagnostics();
+      setDbDiag(diag);
+    } finally {
+      setCheckingDiag(false);
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, eRes, bRes, secRes, vRes, sRes, otkRes, milAlerts] = await Promise.all([
+      const [
+        pSettled,
+        eSettled,
+        bSettled,
+        secSettled,
+        vSettled,
+        sSettled,
+        otkSettled,
+        milSettled,
+        diagSettled,
+      ] = await Promise.allSettled([
         fetchAllPlayersAdmin(),
         fetchAllEventsAdmin(eventLimitRef.current),
         fetchBansAdmin(),
@@ -337,51 +362,119 @@ export function AdminPanelModule() {
         fetchSiteSettings(),
         fetchOneTimeKeysAdmin(),
         fetchRecentMilitaryHackAlerts(100),
+        checkSupabaseConnectionDiagnostics(),
       ]);
-      if (pRes.error || eRes.error) {
-        setErrorMsg(pRes.error || eRes.error || 'Ошибка загрузки данных');
+
+      const errors: string[] = [];
+
+      if (diagSettled.status === 'fulfilled') {
+        setDbDiag(diagSettled.value);
+        if (diagSettled.value.configured && !diagSettled.value.ok) {
+          errors.push(`Связь с Supabase: ${diagSettled.value.detail}`);
+        }
       }
-      setPlayers(pRes.players);
-      setEvents(eRes.events);
-      setMilHackAlerts(milAlerts);
-      setBannedIps(bRes.ips);
-      setBannedDevices(bRes.devices);
-      setSecurityStatus(secRes);
-      const rowsList = [...vRes.rows];
-      const hasRegistryRow = rowsList.some(
-        (r) => r.scope === 'section' && r.targetId === 'registry'
-      );
-      if (!hasRegistryRow) {
-        rowsList.push({
-          scope: 'section',
-          targetId: 'registry',
-          passwords: ['491836502'],
-        });
-      }
-      const hasQuantumRow = rowsList.some(
-        (r) => r.scope === 'section' && r.targetId === 'quantum'
-      );
-      if (!hasQuantumRow) {
-        rowsList.push({
-          scope: 'section',
-          targetId: 'quantum',
-          passwords: ['4153'],
-        });
-      }
-      setVaultRows(rowsList);
-      setVaultError(vRes.error ?? '');
-      const draftMap: Record<string, string> = {};
-      for (const r of rowsList) {
-        draftMap[`${r.scope}:${r.targetId}`] = r.passwords.join(', ');
-      }
-      setVaultEdits(draftMap);
-      setSiteDraft(sRes);
-      setOneTimeKeys(otkRes.keys);
-      if (pRes.players.length > 0) {
-        setSelectedPlayerId((prev) =>
-          pRes.players.some((p) => p.id === prev) ? prev : pRes.players[0].id
+
+      if (pSettled.status === 'fulfilled') {
+        const pRes = pSettled.value;
+        if (pRes.error) errors.push(`Игроки: ${pRes.error}`);
+        setPlayers(pRes.players);
+        if (pRes.players.length > 0) {
+          setSelectedPlayerId((prev) =>
+            pRes.players.some((p) => p.id === prev) ? prev : pRes.players[0].id
+          );
+        }
+      } else {
+        errors.push(
+          `Игроки: ${pSettled.reason instanceof Error ? pSettled.reason.message : String(pSettled.reason)}`
         );
       }
+
+      if (eSettled.status === 'fulfilled') {
+        const eRes = eSettled.value;
+        if (eRes.error) errors.push(`Журнал: ${eRes.error}`);
+        setEvents(eRes.events);
+      } else {
+        errors.push(
+          `Журнал: ${eSettled.reason instanceof Error ? eSettled.reason.message : String(eSettled.reason)}`
+        );
+      }
+
+      if (milSettled.status === 'fulfilled') {
+        setMilHackAlerts(milSettled.value);
+      }
+
+      if (bSettled.status === 'fulfilled') {
+        const bRes = bSettled.value;
+        if (bRes.error) errors.push(`Баны: ${bRes.error}`);
+        setBannedIps(bRes.ips);
+        setBannedDevices(bRes.devices);
+      } else {
+        errors.push(
+          `Баны: ${bSettled.reason instanceof Error ? bSettled.reason.message : String(bSettled.reason)}`
+        );
+      }
+
+      if (secSettled.status === 'fulfilled') {
+        setSecurityStatus(secSettled.value);
+      }
+
+      if (vSettled.status === 'fulfilled') {
+        const vRes = vSettled.value;
+        const rowsList = [...vRes.rows];
+        const hasRegistryRow = rowsList.some(
+          (r) => r.scope === 'section' && r.targetId === 'registry'
+        );
+        if (!hasRegistryRow) {
+          rowsList.push({
+            scope: 'section',
+            targetId: 'registry',
+            passwords: ['491836502'],
+          });
+        }
+        const hasQuantumRow = rowsList.some(
+          (r) => r.scope === 'section' && r.targetId === 'quantum'
+        );
+        if (!hasQuantumRow) {
+          rowsList.push({
+            scope: 'section',
+            targetId: 'quantum',
+            passwords: ['4153'],
+          });
+        }
+        setVaultRows(rowsList);
+        setVaultError(vRes.error ?? '');
+        if (vRes.error) errors.push(`Пароли: ${vRes.error}`);
+        const draftMap: Record<string, string> = {};
+        for (const r of rowsList) {
+          draftMap[`${r.scope}:${r.targetId}`] = r.passwords.join(', ');
+        }
+        setVaultEdits(draftMap);
+      } else {
+        const vMsg =
+          vSettled.reason instanceof Error
+            ? vSettled.reason.message
+            : String(vSettled.reason);
+        setVaultError(vMsg);
+        errors.push(`Пароли: ${vMsg}`);
+      }
+
+      if (sSettled.status === 'fulfilled') {
+        setSiteDraft(sSettled.value);
+      }
+
+      if (otkSettled.status === 'fulfilled') {
+        setOneTimeKeys(otkSettled.value.keys);
+      }
+
+      if (errors.length > 0) {
+        setErrorMsg(errors.join(' | '));
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? `Критическая ошибка загрузки Админ-панели: ${err.message}`
+          : 'Критическая ошибка загрузки Админ-панели'
+      );
     } finally {
       setLoading(false);
     }
@@ -1113,6 +1206,36 @@ export function AdminPanelModule() {
             <Database className="h-3.5 w-3.5" />
             <span>{cloudConnected ? 'Supabase Cloud' : 'Локальная БД (тест)'}</span>
           </span>
+
+          {dbDiag && (
+            <span
+              title={dbDiag.detail}
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono-tech text-[11px] ${
+                dbDiag.ok
+                  ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
+                  : 'border-red-500/50 bg-red-500/15 text-red-200'
+              }`}
+            >
+              <Wifi className="h-3.5 w-3.5" />
+              <span>
+                {dbDiag.ok
+                  ? `Пинг БД: ${dbDiag.latencyMs} мс`
+                  : dbDiag.statusCode
+                    ? `БД HTTP ${dbDiag.statusCode}`
+                    : 'БД недоступна'}
+              </span>
+            </span>
+          )}
+
+          <button
+            onClick={() => void runDiagnostics()}
+            disabled={checkingDiag}
+            title="Проверить доступность Supabase и исключить DDoS / 429 / блокировку"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 font-mono-tech text-[11px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+          >
+            <Wifi className="h-3.5 w-3.5" />
+            <span>{checkingDiag ? 'Пинг...' : 'Проверить связь'}</span>
+          </button>
 
           <button
             onClick={() => void loadData()}

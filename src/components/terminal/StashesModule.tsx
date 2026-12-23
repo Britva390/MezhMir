@@ -123,9 +123,11 @@ export function StashesModule({
     if (!res.ok || !res.unlockedId) {
       setGlobalStatus({
         type: 'err',
-        text: res.rateLimited
-          ? `[ЗАЩИТА] ${res.error}`
-          : '[ERR 403] Ключ не подошёл ни к одному из 20 схронов.',
+        text: res.networkError
+          ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+          : res.rateLimited
+            ? `[ЗАЩИТА] ${res.error}`
+            : '[ERR 403] Ключ не подошёл ни к одному из 20 схронов.',
       });
       return;
     }
@@ -163,9 +165,11 @@ export function StashesModule({
       return;
     }
     setSlotError(
-      res.rateLimited
-        ? `[ЗАЩИТА] ${res.error}`
-        : '[ERR 403] Неверный ключ для этого схрона.'
+      res.networkError
+        ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+        : res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : '[ERR 403] Неверный ключ для этого схрона.'
     );
   };
 

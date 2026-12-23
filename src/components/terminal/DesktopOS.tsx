@@ -68,6 +68,7 @@ import { DocsModule } from './DocsModule';
 import { GlobalSearchModal, SearchDestination } from './GlobalSearchModal';
 import { PlayerNotesModal } from './PlayerNotesModal';
 import { ThemePickerModal } from './ThemePickerModal';
+import { ErrorBoundary } from './ErrorBoundary';
 import { StagBrandLogo } from './StagBrandLogo';
 import { PdaTelemetryWidget } from './PdaTelemetryWidget';
 import { PdaDiagnosticsModal } from './PdaDiagnosticsModal';
@@ -1387,74 +1388,80 @@ export function DesktopOS() {
             />
           )}
 
-          <Suspense
-            fallback={
-              <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-8 text-center font-mono-tech text-xs text-slate-400">
-                Загрузка модуля терминала...
-              </div>
-            }
-          >
-            {activeTab === 'classification' && (
-              <ClassificationModule
-                onOpenPerson={openPersonById}
-                isQuantumUnlocked={unlocks.quantum}
-                onUnlockQuantum={() => updateUnlock('quantum', true)}
-                onLockQuantum={() => updateUnlock('quantum', false)}
-              />
-            )}
+          <ErrorBoundary moduleName={`Раздел «${activeTab}»`}>
+            <Suspense
+              fallback={
+                <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-8 text-center font-mono-tech text-xs text-slate-400">
+                  Загрузка модуля терминала...
+                </div>
+              }
+            >
+              {activeTab === 'classification' && (
+                <ClassificationModule
+                  onOpenPerson={openPersonById}
+                  isQuantumUnlocked={unlocks.quantum}
+                  onUnlockQuantum={() => updateUnlock('quantum', true)}
+                  onLockQuantum={() => updateUnlock('quantum', false)}
+                />
+              )}
 
-            {activeTab === 'registry' && (
-              <ArchiveRegistryModule
-                isUnlocked={unlocks.registry}
-                onUnlock={() => updateUnlock('registry', true)}
-                onLock={() => updateUnlock('registry', false)}
-                onOpenPerson={openPersonById}
-              />
-            )}
+              {activeTab === 'registry' && (
+                <ArchiveRegistryModule
+                  isUnlocked={unlocks.registry}
+                  onUnlock={() => updateUnlock('registry', true)}
+                  onLock={() => updateUnlock('registry', false)}
+                  onOpenPerson={openPersonById}
+                />
+              )}
 
-            {activeTab === 'island' && (
-              <IslandFactionsModule
-                isUnlocked={unlocks.island}
-                unlockedFactions={unlocks.factions}
-                unlockedMembers={unlocks.factionMembers}
-                unlockedStashes={unlocks.unlockedStashes}
-                onUnlockSection={() => updateUnlock('island', true)}
-                onLockSection={() => updateUnlock('island', false)}
-                onUnlockFaction={(id) => updateNestedUnlock('factions', id, true)}
-                onLockFaction={(id) => updateNestedUnlock('factions', id, false)}
-                onUnlockMember={(id) => updateNestedUnlock('factionMembers', id, true)}
-                onLockMember={(id) => updateNestedUnlock('factionMembers', id, false)}
-                onJumpToStash={(stashId) => {
-                  setJumpStashId(stashId);
-                  setActiveTab('stashes');
-                }}
-              />
-            )}
+              {activeTab === 'island' && (
+                <IslandFactionsModule
+                  isUnlocked={unlocks.island}
+                  unlockedFactions={unlocks.factions}
+                  unlockedMembers={unlocks.factionMembers}
+                  unlockedStashes={unlocks.unlockedStashes}
+                  onUnlockSection={() => updateUnlock('island', true)}
+                  onLockSection={() => updateUnlock('island', false)}
+                  onUnlockFaction={(id) => updateNestedUnlock('factions', id, true)}
+                  onLockFaction={(id) => updateNestedUnlock('factions', id, false)}
+                  onUnlockMember={(id) => updateNestedUnlock('factionMembers', id, true)}
+                  onLockMember={(id) => updateNestedUnlock('factionMembers', id, false)}
+                  onJumpToStash={(stashId) => {
+                    setJumpStashId(stashId);
+                    setActiveTab('stashes');
+                  }}
+                />
+              )}
 
-            {activeTab === 'stashes' && (
-              <StashesModule
-                isUnlocked={unlocks.stashes}
-                unlockedStashes={unlocks.unlockedStashes}
-                initialStashId={jumpStashId}
-                onUnlockSection={() => updateUnlock('stashes', true)}
-                onLockSection={() => updateUnlock('stashes', false)}
-                onUnlockStash={(id) => updateNestedUnlock('unlockedStashes', id, true)}
-                onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
-              />
-            )}
+              {activeTab === 'stashes' && (
+                <StashesModule
+                  isUnlocked={unlocks.stashes}
+                  unlockedStashes={unlocks.unlockedStashes}
+                  initialStashId={jumpStashId}
+                  onUnlockSection={() => updateUnlock('stashes', true)}
+                  onLockSection={() => updateUnlock('stashes', false)}
+                  onUnlockStash={(id) => updateNestedUnlock('unlockedStashes', id, true)}
+                  onLockStash={(id) => updateNestedUnlock('unlockedStashes', id, false)}
+                />
+              )}
 
-            {activeTab === 'messenger' && <PdaMessengerModule />}
+              {activeTab === 'messenger' && <PdaMessengerModule />}
 
-            {activeTab === 'contracts' && <ContractsStagModule />}
+              {activeTab === 'contracts' && <ContractsStagModule />}
 
-            {activeTab === 'radio' && <RadioFeedModule />}
+              {activeTab === 'radio' && <RadioFeedModule />}
 
-            {activeTab === 'achievements' && <AchievementsLeaderboardModule />}
+              {activeTab === 'achievements' && <AchievementsLeaderboardModule />}
 
-            {activeTab === 'help' && <RulesAndHelpModule />}
+              {activeTab === 'help' && <RulesAndHelpModule />}
 
-            {activeTab === 'admin' && isAdmin && <AdminPanelModule />}
-          </Suspense>
+              {activeTab === 'admin' && isAdmin && (
+                <ErrorBoundary moduleName="Админ-панель">
+                  <AdminPanelModule />
+                </ErrorBoundary>
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 
