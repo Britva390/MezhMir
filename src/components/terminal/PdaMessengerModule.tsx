@@ -45,26 +45,33 @@ export function PdaMessengerModule() {
   const [recipientId, setRecipientId] = useState('');
   const [adminAlias, setAdminAlias] = useState('self');
 
-  const loadAll = useCallback(async () => {
-    const [mRes, recList] = await Promise.all([
-      fetchPdaMessages(),
-      fetchPdaRecipients(),
-    ]);
+  const loadMessages = useCallback(async () => {
+    const mRes = await fetchPdaMessages();
     setMessages(mRes.messages);
     if (mRes.error && !mRes.error.includes('does not exist')) {
       setError(mRes.error);
     }
-    setRecipients(recList.filter((r) => r.id !== profile?.id));
     setLoading(false);
+  }, []);
+
+  const loadRecipients = useCallback(async () => {
+    const recList = await fetchPdaRecipients();
+    setRecipients(recList.filter((r) => r.id !== profile?.id));
   }, [profile?.id]);
+
+  const loadAll = useCallback(async () => {
+    await Promise.all([loadMessages(), loadRecipients()]);
+  }, [loadMessages, loadRecipients]);
 
   useEffect(() => {
     void loadAll();
     const timer = window.setInterval(() => {
-      void loadAll();
-    }, 12000);
+      if (document.visibilityState === 'visible') {
+        void loadMessages();
+      }
+    }, 25000);
     return () => window.clearInterval(timer);
-  }, [loadAll]);
+  }, [loadAll, loadMessages]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

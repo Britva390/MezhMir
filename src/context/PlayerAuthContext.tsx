@@ -138,7 +138,7 @@ interface PlayerAuthContextValue {
   register: (username: string, password: string) => Promise<{ error?: string }>;
   loginWithSteam: () => Promise<{ error?: string }>;
   logout: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: (opts?: { light?: boolean }) => Promise<void>;
   refreshSiteSettings: () => Promise<void>;
   updateUnlockState: (
     updater: (prev: PersistedUnlockState) => PersistedUnlockState
@@ -174,7 +174,7 @@ interface PlayerAuthContextValue {
   loreBundle: ProtectedLoreBundle;
   loreLoading: boolean;
   loreError: string | null;
-  refreshLoreBundle: () => Promise<void>;
+  refreshLoreBundle: (force?: boolean) => Promise<void>;
 }
 
 const FILE_BURST_WINDOW_MS = 12_000;
@@ -246,25 +246,31 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   const clearSteamAuthError = useCallback(() => setSteamAuthError(null), []);
 
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback(async (opts?: { light?: boolean }) => {
     try {
-      const steamCb = await consumeSteamAuthCallbackFromUrl();
-      if (steamCb.error) {
-        setSteamAuthError(steamCb.error);
+      if (!opts?.light) {
+        const steamCb = await consumeSteamAuthCallbackFromUrl();
+        if (steamCb.error) {
+          setSteamAuthError(steamCb.error);
+        }
       }
 
       const [res, s] = await Promise.all([
-        getCurrentSessionProfile(),
+        getCurrentSessionProfile({ light: opts?.light }),
         fetchSiteSettings(),
       ]);
       setProfile(res.profile);
-      setAccessBan(res.accessBan);
+      if (!opts?.light) {
+        setAccessBan(res.accessBan);
+      }
       setSiteSettings(s);
-      if (res.profile) {
-        const fc = await fetchMyFailCount(res.profile.id);
-        setFailCount(fc);
-      } else {
-        setFailCount(0);
+      if (!opts?.light) {
+        if (res.profile) {
+          const fc = await fetchMyFailCount(res.profile.id);
+          setFailCount(fc);
+        } else {
+          setFailCount(0);
+        }
       }
     } finally {
       setLoading(false);
@@ -281,14 +287,14 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         lastAutoRefreshAt = Date.now();
-        void refreshProfile();
+        void refreshProfile({ light: true });
       }
-    }, 60_000);
+    }, 180_000);
     const onFocus = () => {
       const now = Date.now();
-      if (now - lastAutoRefreshAt < 30_000) return;
+      if (now - lastAutoRefreshAt < 120_000) return;
       lastAutoRefreshAt = now;
-      void refreshProfile();
+      void refreshProfile({ light: true });
     };
     window.addEventListener('focus', onFocus);
     return () => {
@@ -872,12 +878,34 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     [profile]
   );
 
-  const refreshLoreBundle = useCallback(async () => {
+  const unlockedKey = activeViewProfile?.unlockedState
+    ? JSON.stringify(activeViewProfile.unlockedState)
+    : '';
+
+  const refreshLoreBundle = useCallback(async (force = false) => {
     if (!profile) {
       setLoreBundle(EMPTY_PROTECTED_LORE_BUNDLE);
       setLoreError(null);
       return;
     }
+
+    const cacheKey = `stag_lore_cache_v1:${profile.id}:${profile.role}:${isImpersonating ? impersonatedPlayer?.id ?? '' : 'self'}:${unlockedKey}`;
+    if (!force) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { ts: number; bundle: ProtectedLoreBundle };
+          if (parsed && Date.now() - parsed.ts < 10 * 60_000 && parsed.bundle) {
+            setLoreBundle(parsed.bundle);
+            setLoreError(null);
+            return;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
     setLoreLoading(true);
     try {
       if (isImpersonating && impersonatedPlayer) {
@@ -887,6 +915,11 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         } else {
           setLoreError(null);
           setLoreBundle(res.bundle);
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), bundle: res.bundle }));
+          } catch {
+            // ignore quota errors
+          }
         }
       } else {
         const res = await fetchUnlockedLoreBundle();
@@ -895,16 +928,18 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         } else {
           setLoreError(null);
           setLoreBundle(res.bundle);
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), bundle: res.bundle }));
+          } catch {
+            // ignore quota errors
+          }
         }
       }
     } finally {
       setLoreLoading(false);
     }
-  }, [profile?.id, isImpersonating, impersonatedPlayer]);
+  }, [profile?.id, profile?.role, isImpersonating, impersonatedPlayer, unlockedKey]);
 
-  const unlockedKey = activeViewProfile?.unlockedState
-    ? JSON.stringify(activeViewProfile.unlockedState)
-    : '';
   const hiddenTabsKey = JSON.stringify(siteSettings.hiddenTabs ?? []);
 
   useEffect(() => {
