@@ -52,6 +52,7 @@ import {
   adminCreateOneTimeKey,
   adminDeleteOneTimeKey,
   adminDeletePlayer,
+  adminPruneOldLogs,
   adminRenamePlayer,
   adminResetPlayerPassword,
   adminSetPlayerRole,
@@ -73,10 +74,12 @@ import {
   checkSupabaseConnectionDiagnostics,
   createEmptyUnlockState,
   createFullUnlockState,
+  DbFootprintResult,
   DEFAULT_SITE_SETTINGS,
   fetchAllEventsAdmin,
   fetchAllPlayersAdmin,
   fetchBansAdmin,
+  fetchDbFootprintAdmin,
   fetchOneTimeKeysAdmin,
   fetchSiteSettings,
   fetchVaultPasswordsAdmin,
@@ -179,14 +182,16 @@ export function AdminPanelModule() {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState<'all' | 'ok' | 'fail' | 'auth'>('all');
-  const [eventLimit, setEventLimit] = useState<number>(200);
-  const eventLimitRef = useRef<number>(200);
+  const [eventLimit, setEventLimit] = useState<number>(100);
+  const eventLimitRef = useRef<number>(100);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [dbDiag, setDbDiag] = useState<SupabaseDiagnosticsResult | null>(null);
   const [checkingDiag, setCheckingDiag] = useState(false);
+  const [dbFootprint, setDbFootprint] = useState<DbFootprintResult | null>(null);
+  const [pruningLogs, setPruningLogs] = useState(false);
 
   // Warning form
   const [warnSeverity, setWarnSeverity] = useState<WarningSeverity>('reprimand');
@@ -343,27 +348,24 @@ export function AdminPanelModule() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [
-        pSettled,
-        eSettled,
-        bSettled,
-        secSettled,
-        vSettled,
-        sSettled,
-        otkSettled,
-        milSettled,
-        diagSettled,
-      ] = await Promise.allSettled([
+      // Волна 1: диагностика + игроки + пароли + настройки (снижаем пиковую нагрузку на 500 МБ ОЗУ БД)
+      const [diagSettled, pSettled, vSettled, sSettled] = await Promise.allSettled([
+        checkSupabaseConnectionDiagnostics(),
         fetchAllPlayersAdmin(),
-        fetchAllEventsAdmin(eventLimitRef.current),
-        fetchBansAdmin(),
-        checkServerSecurityStatus(),
         fetchVaultPasswordsAdmin(),
         fetchSiteSettings(),
-        fetchOneTimeKeysAdmin(),
-        fetchRecentMilitaryHackAlerts(100),
-        checkSupabaseConnectionDiagnostics(),
       ]);
+
+      // Волна 2: журнал, баны, статус защиты, одноразовые ключи, алерты, размер БД
+      const [eSettled, bSettled, secSettled, otkSettled, milSettled, fpSettled] =
+        await Promise.allSettled([
+          fetchAllEventsAdmin(eventLimitRef.current),
+          fetchBansAdmin(),
+          checkServerSecurityStatus(),
+          fetchOneTimeKeysAdmin(),
+          fetchRecentMilitaryHackAlerts(50),
+          fetchDbFootprintAdmin(),
+        ]);
 
       const errors: string[] = [];
 
@@ -401,6 +403,10 @@ export function AdminPanelModule() {
 
       if (milSettled.status === 'fulfilled') {
         setMilHackAlerts(milSettled.value);
+      }
+
+      if (fpSettled.status === 'fulfilled') {
+        setDbFootprint(fpSettled.value);
       }
 
       if (bSettled.status === 'fulfilled') {
@@ -2810,6 +2816,51 @@ export function AdminPanelModule() {
                   ? 'Сейчас включён тестовый режим подсказок (showDemoStickyNote: true). Перед финальной игрой их можно отключить, чтобы игроки находили ключи только по РП.'
                   : 'Подсказки на экране скрыты. Игроки должны вводить настоящие ключи.'}
               </p>
+            </div>
+          </div>
+
+          {/* Бесплатный тариф Supabase: лимит 500 МБ БД и очистка логов */}
+          <div className="rounded border border-cyan-500/35 bg-cyan-950/15 p-4 text-xs leading-relaxed text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-mono-tech text-[11px] font-bold text-cyan-300 uppercase">
+                  Нагрузка на бесплатный тариф Supabase (500 МБ БД / 5 ГБ трафика)
+                </div>
+                <p className="mt-1 text-slate-400">
+                  {dbFootprint?.ok
+                    ? `Занято в БД: ${dbFootprint.dbMb ?? 0} МБ из 500 МБ · Аккаунтов: ${dbFootprint.profilesCount ?? 0} · Событий в журнале: ${dbFootprint.eventsCount ?? 0} · Сообщений КПК: ${dbFootprint.messagesCount ?? 0}`
+                    : 'Чтобы видеть точный размер БД и чистить старые логи прямо из админки, выполните supabase/migration_v25_free_tier_optimization.sql в Supabase SQL Editor.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={pruningLogs}
+                onClick={async () => {
+                  setPruningLogs(true);
+                  setErrorMsg('');
+                  setStatusMsg('');
+                  try {
+                    const res = await adminPruneOldLogs(14);
+                    if (!res.ok) {
+                      setErrorMsg(
+                        res.error ??
+                          'Ошибка очистки (проверьте выполнение migration_v25_free_tier_optimization.sql).'
+                      );
+                    } else {
+                      setStatusMsg(
+                        `Очистка выполнена: удалено старых событий (${res.deletedEvents ?? 0}) и сообщений КПК (${res.deletedMessages ?? 0}) старше 14 дней.`
+                      );
+                      await loadData();
+                    }
+                  } finally {
+                    setPruningLogs(false);
+                  }
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 font-mono-tech text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{pruningLogs ? 'Очистка...' : 'Очистить логи старше 14 дн.'}</span>
+              </button>
             </div>
           </div>
 

@@ -743,7 +743,9 @@ export async function checkCurrentClientBan(): Promise<AccessBanInfo> {
 // PUBLIC AUTH & PERSISTENCE API
 // =====================================================================
 
-export async function getCurrentSessionProfile(): Promise<{
+export async function getCurrentSessionProfile(options?: {
+  light?: boolean;
+}): Promise<{
   profile: PlayerProfile | null;
   accessBan: AccessBanInfo;
 }> {
@@ -751,10 +753,11 @@ export async function getCurrentSessionProfile(): Promise<{
   const sb = getSupabaseClient();
 
   if (sb && isSupabaseConfigured()) {
-    const [{ data: sessionData }, accessBan] = await Promise.all([
+    const [sessionRes, accessBan] = await Promise.all([
       sb.auth.getSession(),
-      checkCurrentClientBan(),
+      options?.light ? Promise.resolve({ banned: false } as AccessBanInfo) : checkCurrentClientBan(),
     ]);
+    const sessionData = sessionRes.data;
 
     const user = sessionData.session?.user;
     if (!user) return { profile: null, accessBan };
@@ -762,8 +765,10 @@ export async function getCurrentSessionProfile(): Promise<{
     const prof = await fetchProfileRowSafe(user.id);
     if (!prof) return { profile: null, accessBan };
 
-    // Обновляем IP и устройство в фоне
-    void fetchPublicIp().then((ip) => touchClientMeta(prof.id, ip, deviceId));
+    // Обновляем IP и устройство в фоне (уже троттлится раз в 5 мин)
+    if (!options?.light) {
+      void fetchPublicIp().then((ip) => touchClientMeta(prof.id, ip, deviceId));
+    }
 
     if (!isAdminRole(prof.role) && isAccountBanActive(prof)) {
       const untilTxt = prof.banUntil
@@ -3622,4 +3627,81 @@ export async function adminUpsertFactionMember(params: {
     };
   }
 }
+
+export interface DbFootprintResult {
+  ok: boolean;
+  dbMb?: number;
+  profilesCount?: number;
+  eventsCount?: number;
+  messagesCount?: number;
+  error?: string;
+}
+
+export async function fetchDbFootprintAdmin(): Promise<DbFootprintResult> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase не настроен.' };
+  }
+  try {
+    const { data, error } = await sb.rpc('admin_get_db_footprint');
+    if (error) return { ok: false, error: error.message };
+    const obj = (data && typeof data === 'object' ? data : {}) as {
+      ok?: boolean;
+      db_mb?: number;
+      profiles_count?: number;
+      events_count?: number;
+      messages_count?: number;
+      error?: string;
+    };
+    if (!obj.ok) return { ok: false, error: obj.error ?? 'Нет доступа' };
+    return {
+      ok: true,
+      dbMb: Number(obj.db_mb ?? 0),
+      profilesCount: Number(obj.profiles_count ?? 0),
+      eventsCount: Number(obj.events_count ?? 0),
+      messagesCount: Number(obj.messages_count ?? 0),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Ошибка получения размера БД.',
+    };
+  }
+}
+
+export async function adminPruneOldLogs(keepDays = 14): Promise<{
+  ok: boolean;
+  deletedEvents?: number;
+  deletedMessages?: number;
+  error?: string;
+}> {
+  const sb = getSupabaseClient();
+  if (!sb || !isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase не настроен.' };
+  }
+  try {
+    const { data, error } = await sb.rpc('admin_prune_old_logs', {
+      p_keep_days: keepDays,
+    });
+    if (error) return { ok: false, error: error.message };
+    const obj = (data && typeof data === 'object' ? data : {}) as {
+      ok?: boolean;
+      deleted_events?: number;
+      deleted_messages?: number;
+      error?: string;
+    };
+    if (!obj.ok) return { ok: false, error: obj.error ?? 'Ошибка очистки' };
+    return {
+      ok: true,
+      deletedEvents: Number(obj.deleted_events ?? 0),
+      deletedMessages: Number(obj.deleted_messages ?? 0),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Ошибка очистки старых логов.',
+    };
+  }
+}
+
 

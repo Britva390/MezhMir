@@ -254,6 +254,8 @@ export function DesktopOS() {
     }
   });
   const lastBeepedMilHackIdRef = useRef<string | null>(null);
+  const dismissedMilHackIdsRef = useRef<string[]>(dismissedMilHackIds);
+  dismissedMilHackIdsRef.current = dismissedMilHackIds;
 
   useEffect(() => {
     if (!isRealAdmin) {
@@ -265,7 +267,7 @@ export function DesktopOS() {
       const items = await fetchRecentMilitaryHackAlerts(5);
       if (cancelled) return;
       setMilHackAlerts(items);
-      const newest = items.find((a) => !dismissedMilHackIds.includes(a.id));
+      const newest = items.find((a) => !dismissedMilHackIdsRef.current.includes(a.id));
       if (newest && lastBeepedMilHackIdRef.current !== newest.id) {
         if (lastBeepedMilHackIdRef.current !== null) {
           tapeSynth.playAlertBeep();
@@ -278,12 +280,12 @@ export function DesktopOS() {
       if (document.visibilityState === 'visible') {
         void poll();
       }
-    }, 15_000);
+    }, 35_000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [isRealAdmin, dismissedMilHackIds]);
+  }, [isRealAdmin]);
 
   const unreadMilHackAlerts = useMemo(
     () => milHackAlerts.filter((a) => !dismissedMilHackIds.includes(a.id)),
@@ -1157,7 +1159,7 @@ export function DesktopOS() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => void refreshLoreBundle()}
+                  onClick={() => void refreshLoreBundle(true)}
                   className="cursor-pointer rounded border border-red-400/60 bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-red-200 hover:bg-black/80"
                 >
                   Повторить
