@@ -35,9 +35,11 @@ export function DocsLockGate({ onUnlock }: DocsLockGateProps) {
       } else {
         tapeSynth.playClick(220);
         setAdminError(
-          res.rateLimited
-            ? `[ЗАЩИТА] ${res.error}`
-            : 'ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ ПАРОЛЬ ДОСТУПА'
+          res.networkError
+            ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+            : res.rateLimited
+              ? `[ЗАЩИТА] ${res.error}`
+              : 'ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ ПАРОЛЬ ДОСТУПА'
         );
         setAdminShake(true);
         setTimeout(() => setAdminShake(false), 450);

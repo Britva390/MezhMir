@@ -275,12 +275,17 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (!profile?.id) return;
+    let lastAutoRefreshAt = Date.now();
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
+        lastAutoRefreshAt = Date.now();
         void refreshProfile();
       }
-    }, 25_000);
+    }, 60_000);
     const onFocus = () => {
+      const now = Date.now();
+      if (now - lastAutoRefreshAt < 30_000) return;
+      lastAutoRefreshAt = now;
       void refreshProfile();
     };
     window.addEventListener('focus', onFocus);
@@ -533,6 +538,10 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
       window.clearInterval(progressTimer);
 
       if (!res.ok) {
+        if (res.networkError) {
+          setPasswordOverlay(null);
+          return res;
+        }
         setPasswordOverlay({
           phase: 'failed',
           progress: 58,
@@ -542,7 +551,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         await sleep(800);
         setPasswordOverlay(null);
         setFailCount((c) => c + 1);
-        if (!effectiveIsAdmin) {
+        if (!effectiveIsAdmin && !res.rateLimited) {
           void flagCmdHackerFail(`ПАРОЛЬ: неверный ключ (${input.logTargetKey})`);
         }
         return res;

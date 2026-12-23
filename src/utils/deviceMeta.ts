@@ -78,18 +78,35 @@ export function getDeviceFingerprintId(): string {
   return cachedDeviceId;
 }
 
-export async function fetchPublicIp(timeoutMs = 2200): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch('https://api.ipify.org?format=json', {
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ip?: string };
-    return data.ip?.trim() || null;
-  } catch {
-    return null;
-  }
+let cachedPublicIp: string | null | undefined = undefined;
+let inflightIpPromise: Promise<string | null> | null = null;
+
+export async function fetchPublicIp(timeoutMs = 1200): Promise<string | null> {
+  if (cachedPublicIp !== undefined) return cachedPublicIp;
+  if (inflightIpPromise) return inflightIpPromise;
+
+  inflightIpPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      const res = await fetch('https://api.ipify.org?format=json', {
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) {
+        cachedPublicIp = null;
+        return null;
+      }
+      const data = (await res.json()) as { ip?: string };
+      cachedPublicIp = data.ip?.trim() || null;
+      return cachedPublicIp;
+    } catch {
+      cachedPublicIp = null;
+      return null;
+    } finally {
+      inflightIpPromise = null;
+    }
+  })();
+
+  return inflightIpPromise;
 }

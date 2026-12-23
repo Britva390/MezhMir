@@ -94,11 +94,15 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
         return;
       }
 
-      setAttempts((a) => a + 1);
+      if (!res.networkError) {
+        setAttempts((a) => a + 1);
+      }
       setErrorMsg(
-        res.rateLimited
-          ? `[ЗАЩИТА] ${res.error}`
-          : `[ERR 403] НЕВЕРНЫЙ КЛЮЧ ДОСТУПА. ПОПЫТКА #${attempts + 1} ЗАФИКСИРОВАНА В ЖУРНАЛЕ.`
+        res.networkError
+          ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером авторизации (Supabase).'}`
+          : res.rateLimited
+            ? `[ЗАЩИТА] ${res.error}`
+            : `[ERR 403] НЕВЕРНЫЙ КЛЮЧ ДОСТУПА. ПОПЫТКА #${attempts + 1} ЗАФИКСИРОВАНА В ЖУРНАЛЕ.`
       );
       setShaking(true);
       setTimeout(() => setShaking(false), 380);

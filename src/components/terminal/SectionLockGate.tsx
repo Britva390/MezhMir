@@ -198,9 +198,11 @@ export function SectionLockGate({
       setError(
         res.trapBurned
           ? `[ERR 410] ${res.error ?? 'Попытка взлома QIT-06 уже израсходована и аннулирована.'}`
-          : res.rateLimited
-            ? `[ЗАЩИТА] ${res.error}`
-            : '[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.'
+          : res.networkError
+            ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки паролей.'}`
+            : res.rateLimited
+              ? `[ЗАЩИТА] ${res.error}`
+              : '[ERR 403] ОТКАЗАНО В ДОСТУПЕ: НЕВЕРНЫЙ КЛЮЧ РАЗДЕЛА.'
       );
       setShaking(true);
       setTimeout(() => setShaking(false), 380);

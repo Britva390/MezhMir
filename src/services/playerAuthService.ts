@@ -674,9 +674,19 @@ async function fetchProfileRowSafe(userId: string): Promise<PlayerProfile | null
   return mapDbRowToProfile(basicRes.data as unknown as Record<string, unknown>);
 }
 
+let lastTouchMetaAt = 0;
+let lastTouchUserId = '';
+
 async function touchClientMeta(userId: string, ip: string | null, deviceId: string): Promise<void> {
   const sb = getSupabaseClient();
   if (!sb || !isSupabaseConfigured()) return;
+
+  const now = Date.now();
+  if (lastTouchUserId === userId && now - lastTouchMetaAt < 5 * 60_000) {
+    return;
+  }
+  lastTouchUserId = userId;
+  lastTouchMetaAt = now;
 
   const payload: Record<string, unknown> = {
     last_login_at: new Date().toISOString(),
@@ -1397,7 +1407,92 @@ export interface VerifyUnlockResult {
   rateLimited?: boolean;
   trapBurned?: boolean;
   serverVerified?: boolean;
+  networkError?: boolean;
   error?: string;
+}
+
+export interface SupabaseDiagnosticsResult {
+  configured: boolean;
+  ok: boolean;
+  statusCode: number | null;
+  latencyMs: number;
+  detail: string;
+}
+
+export async function checkSupabaseConnectionDiagnostics(): Promise<SupabaseDiagnosticsResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      ok: false,
+      statusCode: null,
+      latencyMs: 0,
+      detail: 'Supabase не настроен (локальный режим).',
+    };
+  }
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 5500);
+  try {
+    const res = await fetch(
+      `${SUPABASE_CONFIG.url}/rest/v1/site_settings?select=id&limit=1`,
+      {
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
+        },
+        signal: controller.signal,
+      }
+    );
+    const latencyMs = Date.now() - started;
+    if (res.status === 429) {
+      return {
+        configured: true,
+        ok: false,
+        statusCode: 429,
+        latencyMs,
+        detail: 'HTTP 429 (превышен лимит запросов / возможный флуд или DDoS).',
+      };
+    }
+    if (res.status >= 500) {
+      return {
+        configured: true,
+        ok: false,
+        statusCode: res.status,
+        latencyMs,
+        detail: `HTTP ${res.status} (временный сбой сервера Supabase или пауза проекта).`,
+      };
+    }
+    if (!res.ok) {
+      return {
+        configured: true,
+        ok: false,
+        statusCode: res.status,
+        latencyMs,
+        detail: `HTTP ${res.status} (${res.statusText || 'ошибка доступа к БД'}).`,
+      };
+    }
+    return {
+      configured: true,
+      ok: true,
+      statusCode: res.status,
+      latencyMs,
+      detail: `Подключение стабильно (${latencyMs} мс).`,
+    };
+  } catch (err) {
+    const latencyMs = Date.now() - started;
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      configured: true,
+      ok: false,
+      statusCode: null,
+      latencyMs,
+      detail: isAbort
+        ? 'Таймаут >5.5с: Supabase не отвечает (блокировка провайдера / перегрузка).'
+        : `Нет связи с Supabase (${err instanceof Error ? err.message : 'Failed to fetch'}).`,
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export interface ServerSecurityStatus {
@@ -1469,7 +1564,26 @@ export async function verifyAndUnlockPassword(input: {
 
       if (!fnMissing) {
         if (error) {
-          return { ok: false, error: error.message };
+          const msg = (error.message || '').toLowerCase();
+          const isRateLimit = msg.includes('429') || msg.includes('too many') || msg.includes('rate');
+          const isNetOrServer =
+            isRateLimit ||
+            msg.includes('fetch') ||
+            msg.includes('network') ||
+            msg.includes('timeout') ||
+            msg.includes('502') ||
+            msg.includes('503') ||
+            msg.includes('504') ||
+            msg.includes('500') ||
+            msg.includes('jwt');
+          return {
+            ok: false,
+            networkError: isNetOrServer || true,
+            rateLimited: isRateLimit,
+            error: isRateLimit
+              ? 'Сервер временно ограничил запросы (HTTP 429). Подождите 10–15 сек.'
+              : `Ошибка связи с сервером проверки паролей: ${error.message}`,
+          };
         }
         const res = (data ?? {}) as {
           ok?: boolean;
@@ -1519,9 +1633,22 @@ export async function verifyAndUnlockPassword(input: {
             error: res.error,
           };
         }
+        return {
+          ok: false,
+          networkError: true,
+          error: `Ошибка связи с сервером проверки паролей: ${fbErr.message}`,
+        };
       }
-    } catch {
-      // Переходим на резервную проверку, если миграция безопасности ещё не запущена
+    } catch (err) {
+      // Если облачный Supabase настроен, сетевой сбой НЕ должен маскироваться под неверный пароль
+      if (isSupabaseConfigured()) {
+        const msg = err instanceof Error ? err.message : 'Сбой сети';
+        return {
+          ok: false,
+          networkError: true,
+          error: `Нет связи с сервером авторизации (Supabase): ${msg}. Проверьте интернет / VPN.`,
+        };
+      }
     }
   }
 

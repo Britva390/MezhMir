@@ -142,9 +142,11 @@ export function IslandFactionsModule({
       return;
     }
     setFactionError(
-      res.rateLimited
-        ? `[ЗАЩИТА] ${res.error}`
-        : '[ERR 403] Неверный ключ группировки.'
+      res.networkError
+        ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+        : res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : '[ERR 403] Неверный ключ группировки.'
     );
   };
 
@@ -164,9 +166,11 @@ export function IslandFactionsModule({
       return;
     }
     setMemberError(
-      res.rateLimited
-        ? `[ЗАЩИТА] ${res.error}`
-        : '[ERR 403] Неверный персональный пароль личного дела.'
+      res.networkError
+        ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+        : res.rateLimited
+          ? `[ЗАЩИТА] ${res.error}`
+          : '[ERR 403] Неверный персональный пароль личного дела.'
     );
   };
 

@@ -53,9 +53,11 @@ export function InvictusArea42Evidence({
       });
       if (!res.ok) {
         setErrorMsg(
-          res.rateLimited
-            ? `[ЗАЩИТА] ${res.error}`
-            : '[ERR 403] Неверный составной ключ. Сложите числовые подсказки с записки и литеру с маяка.'
+          res.networkError
+            ? `[СЕТЬ / СЕРВЕР] ${res.error ?? 'Нет связи с сервером проверки.'}`
+            : res.rateLimited
+              ? `[ЗАЩИТА] ${res.error}`
+              : '[ERR 403] Неверный составной ключ. Сложите числовые подсказки с записки и литеру с маяка.'
         );
         return;
       }
