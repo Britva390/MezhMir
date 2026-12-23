@@ -173,6 +173,7 @@ interface PlayerAuthContextValue {
   setMyCallsign: (callsign: string) => Promise<{ error?: string }>;
   loreBundle: ProtectedLoreBundle;
   loreLoading: boolean;
+  loreError: string | null;
   refreshLoreBundle: () => Promise<void>;
 }
 
@@ -197,6 +198,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
     EMPTY_PROTECTED_LORE_BUNDLE
   );
   const [loreLoading, setLoreLoading] = useState(false);
+  const [loreError, setLoreError] = useState<string | null>(null);
 
   const recentFileOpensRef = useRef<{ key: string; ts: number }[]>([]);
   const lastOpenedFileKeyRef = useRef<string | null>(null);
@@ -873,16 +875,27 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
   const refreshLoreBundle = useCallback(async () => {
     if (!profile) {
       setLoreBundle(EMPTY_PROTECTED_LORE_BUNDLE);
+      setLoreError(null);
       return;
     }
     setLoreLoading(true);
     try {
       if (isImpersonating && impersonatedPlayer) {
         const res = await fetchLoreBundleForPlayerAdmin(impersonatedPlayer);
-        setLoreBundle(res.bundle);
+        if (res.error) {
+          setLoreError(res.error);
+        } else {
+          setLoreError(null);
+          setLoreBundle(res.bundle);
+        }
       } else {
         const res = await fetchUnlockedLoreBundle();
-        setLoreBundle(res.bundle);
+        if (res.error) {
+          setLoreError(res.error);
+        } else {
+          setLoreError(null);
+          setLoreBundle(res.bundle);
+        }
       }
     } finally {
       setLoreLoading(false);
@@ -946,6 +959,7 @@ export function PlayerAuthProvider({ children }: { children: React.ReactNode }) 
         setMyCallsign,
         loreBundle,
         loreLoading,
+        loreError,
         refreshLoreBundle,
       }}
     >

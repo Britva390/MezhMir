@@ -1094,83 +1094,90 @@ export async function fetchAllPlayersAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const v19 = await sb
-      .from('profiles')
-      .select(V19_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
+    try {
+      const v19 = await sb
+        .from('profiles')
+        .select(V19_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
 
-    if (!v19.error && v19.data) {
+      if (!v19.error && v19.data) {
+        return {
+          players: v19.data.map((r) =>
+            mapDbRowToProfile(r as unknown as Record<string, unknown>)
+          ),
+        };
+      }
+
+      const v10 = await sb
+        .from('profiles')
+        .select(V10_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
+
+      if (!v10.error && v10.data) {
+        return {
+          players: v10.data.map((r) =>
+            mapDbRowToProfile(r as unknown as Record<string, unknown>)
+          ),
+        };
+      }
+
+      const v9 = await sb
+        .from('profiles')
+        .select(V9_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
+
+      if (!v9.error && v9.data) {
+        return {
+          players: v9.data.map((r) =>
+            mapDbRowToProfile(r as unknown as Record<string, unknown>)
+          ),
+        };
+      }
+
+      const v3 = await sb
+        .from('profiles')
+        .select(V3_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
+
+      if (!v3.error && v3.data) {
+        return {
+          players: v3.data.map((r) =>
+            mapDbRowToProfile(r as unknown as Record<string, unknown>)
+          ),
+        };
+      }
+
+      const full = await sb
+        .from('profiles')
+        .select(FULL_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
+
+      if (!full.error && full.data) {
+        return {
+          players: full.data.map((r) =>
+            mapDbRowToProfile(r as unknown as Record<string, unknown>)
+          ),
+        };
+      }
+
+      // Fallback если миграция moderation ещё не применена
+      const basic = await sb
+        .from('profiles')
+        .select(BASIC_PROFILE_SELECT)
+        .order('last_login_at', { ascending: false });
+
+      if (basic.error) return { players: [], error: basic.error.message };
       return {
-        players: v19.data.map((r) =>
+        players: (basic.data ?? []).map((r) =>
           mapDbRowToProfile(r as unknown as Record<string, unknown>)
         ),
       };
-    }
-
-    const v10 = await sb
-      .from('profiles')
-      .select(V10_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
-
-    if (!v10.error && v10.data) {
+    } catch (err) {
       return {
-        players: v10.data.map((r) =>
-          mapDbRowToProfile(r as unknown as Record<string, unknown>)
-        ),
+        players: [],
+        error: err instanceof Error ? err.message : 'Сетевой сбой загрузки игроков',
       };
     }
-
-    const v9 = await sb
-      .from('profiles')
-      .select(V9_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
-
-    if (!v9.error && v9.data) {
-      return {
-        players: v9.data.map((r) =>
-          mapDbRowToProfile(r as unknown as Record<string, unknown>)
-        ),
-      };
-    }
-
-    const v3 = await sb
-      .from('profiles')
-      .select(V3_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
-
-    if (!v3.error && v3.data) {
-      return {
-        players: v3.data.map((r) =>
-          mapDbRowToProfile(r as unknown as Record<string, unknown>)
-        ),
-      };
-    }
-
-    const full = await sb
-      .from('profiles')
-      .select(FULL_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
-
-    if (!full.error && full.data) {
-      return {
-        players: full.data.map((r) =>
-          mapDbRowToProfile(r as unknown as Record<string, unknown>)
-        ),
-      };
-    }
-
-    // Fallback если миграция moderation ещё не применена
-    const basic = await sb
-      .from('profiles')
-      .select(BASIC_PROFILE_SELECT)
-      .order('last_login_at', { ascending: false });
-
-    if (basic.error) return { players: [], error: basic.error.message };
-    return {
-      players: (basic.data ?? []).map((r) =>
-        mapDbRowToProfile(r as unknown as Record<string, unknown>)
-      ),
-    };
   }
 
   const local = loadLocalPlayers()
@@ -1185,26 +1192,33 @@ export async function fetchAllEventsAdmin(limit = 200): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const { data, error } = await sb
-      .from('unlock_events')
-      .select('id, user_id, username, event_type, target_key, entered_password, success, created_at')
-      .order('created_at', { ascending: false })
-      .limit(limit);
+    try {
+      const { data, error } = await sb
+        .from('unlock_events')
+        .select('id, user_id, username, event_type, target_key, entered_password, success, created_at')
+        .order('created_at', { ascending: false })
+        .limit(limit);
 
-    if (error) return { events: [], error: error.message };
+      if (error) return { events: [], error: error.message };
 
-    return {
-      events: (data ?? []).map((row) => ({
-        id: String(row.id),
-        userId: row.user_id,
-        username: row.username,
-        eventType: row.event_type as UnlockEventType,
-        targetKey: row.target_key,
-        enteredPassword: row.entered_password ?? '',
-        success: Boolean(row.success),
-        createdAt: row.created_at,
-      })),
-    };
+      return {
+        events: (data ?? []).map((row) => ({
+          id: String(row.id),
+          userId: row.user_id,
+          username: row.username,
+          eventType: row.event_type as UnlockEventType,
+          targetKey: row.target_key,
+          enteredPassword: row.entered_password ?? '',
+          success: Boolean(row.success),
+          createdAt: row.created_at,
+        })),
+      };
+    } catch (err) {
+      return {
+        events: [],
+        error: err instanceof Error ? err.message : 'Сетевой сбой загрузки журнала',
+      };
+    }
   }
 
   return { events: loadLocalEvents().slice(0, limit) };
@@ -1294,31 +1308,39 @@ export async function fetchBansAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const [ipRes, devRes] = await Promise.all([
-      sb.from('banned_ips').select('ip, reason, banned_by, created_at').order('created_at', { ascending: false }),
-      sb.from('banned_devices').select('device_id, reason, banned_by, created_at').order('created_at', { ascending: false }),
-    ]);
-    if (ipRes.error || devRes.error) {
+    try {
+      const [ipRes, devRes] = await Promise.all([
+        sb.from('banned_ips').select('ip, reason, banned_by, created_at').order('created_at', { ascending: false }),
+        sb.from('banned_devices').select('device_id, reason, banned_by, created_at').order('created_at', { ascending: false }),
+      ]);
+      if (ipRes.error || devRes.error) {
+        return {
+          ips: [],
+          devices: [],
+          error: ipRes.error?.message || devRes.error?.message,
+        };
+      }
+      return {
+        ips: (ipRes.data ?? []).map((r) => ({
+          ip: r.ip,
+          reason: r.reason ?? '',
+          bannedBy: r.banned_by ?? 'Админ',
+          createdAt: r.created_at,
+        })),
+        devices: (devRes.data ?? []).map((r) => ({
+          deviceId: r.device_id,
+          reason: r.reason ?? '',
+          bannedBy: r.banned_by ?? 'Админ',
+          createdAt: r.created_at,
+        })),
+      };
+    } catch (err) {
       return {
         ips: [],
         devices: [],
-        error: ipRes.error?.message || devRes.error?.message,
+        error: err instanceof Error ? err.message : 'Сетевой сбой загрузки банов',
       };
     }
-    return {
-      ips: (ipRes.data ?? []).map((r) => ({
-        ip: r.ip,
-        reason: r.reason ?? '',
-        bannedBy: r.banned_by ?? 'Админ',
-        createdAt: r.created_at,
-      })),
-      devices: (devRes.data ?? []).map((r) => ({
-        deviceId: r.device_id,
-        reason: r.reason ?? '',
-        bannedBy: r.banned_by ?? 'Админ',
-        createdAt: r.created_at,
-      })),
-    };
   }
 
   return { ips: loadLocalBannedIps(), devices: loadLocalBannedDevices() };
@@ -1930,21 +1952,28 @@ export async function fetchVaultPasswordsAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const { data, error } = await sb
-      .from('vault_passwords')
-      .select('scope, target_id, passwords')
-      .order('scope', { ascending: true })
-      .order('target_id', { ascending: true });
-    if (error) {
-      return { rows: [], error: error.message };
+    try {
+      const { data, error } = await sb
+        .from('vault_passwords')
+        .select('scope, target_id, passwords')
+        .order('scope', { ascending: true })
+        .order('target_id', { ascending: true });
+      if (error) {
+        return { rows: [], error: error.message };
+      }
+      return {
+        rows: (data ?? []).map((r) => ({
+          scope: r.scope,
+          targetId: r.target_id,
+          passwords: Array.isArray(r.passwords) ? r.passwords.map(String) : [],
+        })),
+      };
+    } catch (err) {
+      return {
+        rows: [],
+        error: err instanceof Error ? err.message : 'Сетевой сбой загрузки паролей',
+      };
     }
-    return {
-      rows: (data ?? []).map((r) => ({
-        scope: r.scope,
-        targetId: r.target_id,
-        passwords: Array.isArray(r.passwords) ? r.passwords.map(String) : [],
-      })),
-    };
   }
   return { rows: [] };
 }
@@ -2271,26 +2300,33 @@ export async function fetchOneTimeKeysAdmin(): Promise<{
 }> {
   const sb = getSupabaseClient();
   if (sb && isSupabaseConfigured()) {
-    const { data, error } = await sb
-      .from('one_time_keys')
-      .select(
-        'code, scope, target_id, max_uses, uses_count, note, created_by, created_at, expires_at'
-      )
-      .order('created_at', { ascending: false });
-    if (error) return { keys: [], error: error.message };
-    return {
-      keys: (data ?? []).map((r) => ({
-        code: r.code,
-        scope: r.scope as OneTimeKeyEntry['scope'],
-        targetId: r.target_id,
-        maxUses: Number(r.max_uses ?? 1),
-        usesCount: Number(r.uses_count ?? 0),
-        note: r.note ?? null,
-        createdBy: r.created_by ?? null,
-        createdAt: r.created_at,
-        expiresAt: r.expires_at ?? null,
-      })),
-    };
+    try {
+      const { data, error } = await sb
+        .from('one_time_keys')
+        .select(
+          'code, scope, target_id, max_uses, uses_count, note, created_by, created_at, expires_at'
+        )
+        .order('created_at', { ascending: false });
+      if (error) return { keys: [], error: error.message };
+      return {
+        keys: (data ?? []).map((r) => ({
+          code: r.code,
+          scope: r.scope as OneTimeKeyEntry['scope'],
+          targetId: r.target_id,
+          maxUses: Number(r.max_uses ?? 1),
+          usesCount: Number(r.uses_count ?? 0),
+          note: r.note ?? null,
+          createdBy: r.created_by ?? null,
+          createdAt: r.created_at,
+          expiresAt: r.expires_at ?? null,
+        })),
+      };
+    } catch (err) {
+      return {
+        keys: [],
+        error: err instanceof Error ? err.message : 'Сетевой сбой загрузки одноразовых ключей',
+      };
+    }
   }
 
   try {
