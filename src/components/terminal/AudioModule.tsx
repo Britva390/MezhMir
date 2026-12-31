@@ -8,20 +8,15 @@ import {
   MapPin,
   User,
   FileAudio,
-  Lock,
-  Unlock,
+  Headphones,
 } from 'lucide-react';
-import { AudioLog, TERMINAL_CONFIG } from '../../config/terminalData';
+import { AudioLog } from '../../config/terminalData';
 import { tapeSynth } from '../../utils/tapeSynth';
-import { SectionLockGate } from './SectionLockGate';
 import { ScrambleText } from './ScrambleText';
 
 interface AudioModuleProps {
   logs: AudioLog[];
   selectedId: string;
-  isUnlocked: boolean;
-  onUnlock: () => void;
-  onLock: () => void;
   onSelectLog: (id: string) => void;
   onOpenPerson: (personId: string) => void;
 }
@@ -36,9 +31,6 @@ function formatTime(sec: number): string {
 export function AudioModule({
   logs,
   selectedId,
-  isUnlocked,
-  onUnlock,
-  onLock,
   onSelectLog,
   onOpenPerson,
 }: AudioModuleProps) {
@@ -90,7 +82,7 @@ export function AudioModule({
     return () => {
       stopAll();
     };
-  }, [activeLog?.id, isUnlocked]);
+  }, [activeLog?.id]);
 
   useEffect(() => {
     const effective = muted ? 0 : volume;
@@ -99,21 +91,6 @@ export function AudioModule({
       audioRef.current.volume = effective;
     }
   }, [volume, muted]);
-
-  if (!isUnlocked) {
-    return (
-      <SectionLockGate
-        title="Архив аудиозаписей и допросов"
-        subtitle="Закрытый звуковой фонд спецблока. Требуется отдельный ключ доступа."
-        badge="АУДИОАРХИВ // СЕКРЕТНО"
-        sectionKey="audio"
-        targetKey="AUDIO"
-        expectedPasswords={TERMINAL_CONFIG.passwords.audio}
-        hintCode={TERMINAL_CONFIG.passwords.audio[0] ?? ''}
-        onUnlock={onUnlock}
-      />
-    );
-  }
 
   const togglePlay = () => {
     if (!activeLog) return;
@@ -170,19 +147,9 @@ export function AudioModule({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0a0f14] px-4 py-2.5">
         <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
-          <Unlock className="h-3.5 w-3.5" />
-          <span>АУДИОАРХИВ РАСШИФРОВАН ({logs.length} ЗАП.)</span>
+          <Headphones className="h-3.5 w-3.5" />
+          <span>АУДИОАРХИВ И СТЕНОГРАММЫ ({logs.length} ЗАП.)</span>
         </div>
-        <button
-          onClick={() => {
-            stopAll();
-            onLock();
-          }}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
-        >
-          <Lock className="h-3 w-3" />
-          <span>Закрыть аудиоархив</span>
-        </button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

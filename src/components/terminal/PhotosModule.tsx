@@ -6,66 +6,30 @@ import {
   Camera,
   User,
   Maximize2,
-  Lock,
-  Unlock,
+  Image as ImageIcon,
 } from 'lucide-react';
-import { PhotoRecord, TERMINAL_CONFIG } from '../../config/terminalData';
-import {
-  ALLOWED_MINIMAL_PHOTO_IDS,
-  shouldHideSpoilers,
-} from '../../config/visibilityRules';
-import { usePlayerAuth } from '../../context/PlayerAuthContext';
-import { SectionLockGate } from './SectionLockGate';
+import { PhotoRecord } from '../../config/terminalData';
 
 interface PhotosModuleProps {
   photos: PhotoRecord[];
   initialPhotoId?: string | null;
-  isUnlocked: boolean;
-  onUnlock: () => void;
-  onLock: () => void;
   onOpenPerson: (personId: string) => void;
 }
 
 export function PhotosModule({
   photos,
   initialPhotoId,
-  isUnlocked,
-  onUnlock,
-  onLock,
   onOpenPerson,
 }: PhotosModuleProps) {
-  const { trackFileOpen, effectiveIsAdmin, siteSettings } = usePlayerAuth();
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId ?? null);
-
-  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
-  const visiblePhotos = hideSpoilers
-    ? photos.filter((p) => ALLOWED_MINIMAL_PHOTO_IDS.has(p.id))
-    : photos;
 
   useEffect(() => {
     if (initialPhotoId) {
-      if (!hideSpoilers || ALLOWED_MINIMAL_PHOTO_IDS.has(initialPhotoId)) {
-        setSelectedPhotoId(initialPhotoId);
-      }
+      setSelectedPhotoId(initialPhotoId);
     }
-  }, [initialPhotoId, hideSpoilers]);
+  }, [initialPhotoId]);
 
-  if (!isUnlocked) {
-    return (
-      <SectionLockGate
-        title="Фотоархив полевых материалов"
-        subtitle="Закрытый фонд фотографий и сканов плёнки с Оленьего острова. Требуется отдельный ключ доступа."
-        badge="ФОТОАРХИВ // СЕКРЕТНО"
-        sectionKey="photos"
-        targetKey="PHOTOS"
-        expectedPasswords={TERMINAL_CONFIG.passwords.photos}
-        hintCode={TERMINAL_CONFIG.passwords.photos[0] ?? ''}
-        onUnlock={onUnlock}
-      />
-    );
-  }
-
-  const activePhoto = visiblePhotos.find((p) => p.id === selectedPhotoId) ?? null;
+  const activePhoto = photos.find((p) => p.id === selectedPhotoId) ?? null;
 
   const resolveSrc = (path: string) =>
     path.startsWith('http') || path.startsWith('data:') || path.startsWith('/')
@@ -76,39 +40,16 @@ export function PhotosModule({
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0a0f14] px-4 py-2.5">
         <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
-          <Unlock className="h-3.5 w-3.5" />
-          <span>
-            ФОТОАРХИВ РАСШИФРОВАН ({visiblePhotos.length} КАДРОВ · RAW / 35MM)
-          </span>
+          <ImageIcon className="h-3.5 w-3.5" />
+          <span>ФОТОАРХИВ ПОЛЕВЫХ МАТЕРИАЛОВ ({photos.length} КАДРОВ · RAW / 35MM)</span>
         </div>
-        <button
-          onClick={() => {
-            setSelectedPhotoId(null);
-            onLock();
-          }}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
-        >
-          <Lock className="h-3 w-3" />
-          <span>Закрыть фотоархив</span>
-        </button>
       </div>
 
-      {hideSpoilers && (
-        <div className="mb-4 rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
-          СЛУЖЕБНОЕ ОГРАНИЧЕНИЕ S.T.A.G.: архив фотографий личного состава, охраны и мутантов (
-          {photos.length - visiblePhotos.length} кадров) изъят. Доступен только базовый полевой
-          минимум.
-        </div>
-      )}
-
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {visiblePhotos.map((photo) => (
+        {photos.map((photo) => (
           <button
             key={photo.id}
-            onClick={() => {
-              setSelectedPhotoId(photo.id);
-              trackFileOpen(`photo:${photo.id}`, photo.title);
-            }}
+            onClick={() => setSelectedPhotoId(photo.id)}
             className="group flex cursor-pointer flex-col overflow-hidden rounded border border-slate-800 bg-[#0a0f14] text-left transition-all hover:border-emerald-500/60"
           >
             <div className="relative h-48 w-full overflow-hidden bg-black">

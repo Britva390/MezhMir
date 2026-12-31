@@ -12,13 +12,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { OFFICIAL_RULES } from '../../data/rulesData';
-import {
-  ALLOWED_MINIMAL_PATIENT_IDS,
-  ALLOWED_MINIMAL_PHOTO_IDS,
-  ALLOWED_MINIMAL_STAFF_IDS,
-} from '../../config/visibilityRules';
-import { PersistedUnlockState } from '../../services/playerAuthService';
-import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { STATIC_LORE } from '../../data/staticLore';
 
 export type SearchDestination =
   | { type: 'person'; personId: string }
@@ -41,22 +35,15 @@ interface SearchHit {
 
 interface GlobalSearchModalProps {
   open: boolean;
-  unlocks: PersistedUnlockState;
-  hiddenTabs: string[];
-  hideSpoilers?: boolean;
   onClose: () => void;
   onNavigate: (dest: SearchDestination) => void;
 }
 
 export function GlobalSearchModal({
   open,
-  unlocks,
-  hiddenTabs,
-  hideSpoilers = false,
   onClose,
   onNavigate,
 }: GlobalSearchModalProps) {
-  const { loreBundle } = usePlayerAuth();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -80,83 +67,69 @@ export function GlobalSearchModal({
     const hits: SearchHit[] = [];
 
     const peopleDossiers = [
-      ...loreBundle.special,
-      ...loreBundle.patients,
-      ...loreBundle.staff,
+      ...STATIC_LORE.special,
+      ...STATIC_LORE.patients,
+      ...STATIC_LORE.staff,
     ];
-    if (!hiddenTabs.includes('people')) {
-      for (const p of peopleDossiers) {
-        if (!unlocks[p.category]) continue;
-        if (hideSpoilers) {
-          if (p.category === 'staff' && !ALLOWED_MINIMAL_STAFF_IDS.has(p.id)) continue;
-          if (p.category === 'patients' && !ALLOWED_MINIMAL_PATIENT_IDS.has(p.id)) continue;
-        }
-        const hay = `${p.code} ${p.name} ${p.callsign} ${p.role} ${p.bio} ${p.tags.join(' ')}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `p-${p.id}`,
-            kindLabel: 'Досье',
-            title: `${p.code} — ${p.callsign}`,
-            subtitle: `${p.name} · ${p.role}`,
-            icon: 'person',
-            dest: { type: 'person', personId: p.id },
-          });
-        }
+    for (const p of peopleDossiers) {
+      const hay = `${p.code} ${p.name} ${p.callsign} ${p.role} ${p.bio} ${p.tags.join(' ')}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `p-${p.id}`,
+          kindLabel: 'Досье',
+          title: `${p.code} — ${p.callsign}`,
+          subtitle: `${p.name} · ${p.role}`,
+          icon: 'person',
+          dest: { type: 'person', personId: p.id },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('audio') && unlocks.audio) {
-      for (const a of loreBundle.audio) {
-        const hay = `${a.code} ${a.title} ${a.speaker} ${a.location}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `a-${a.id}`,
-            kindLabel: 'Аудио',
-            title: `${a.code} — ${a.title}`,
-            subtitle: `${a.speaker} · ${a.location}`,
-            icon: 'audio',
-            dest: { type: 'audio', audioId: a.id },
-          });
-        }
+    for (const a of STATIC_LORE.audio) {
+      const hay = `${a.code} ${a.title} ${a.speaker} ${a.location}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `a-${a.id}`,
+          kindLabel: 'Аудио',
+          title: `${a.code} — ${a.title}`,
+          subtitle: `${a.speaker} · ${a.location}`,
+          icon: 'audio',
+          dest: { type: 'audio', audioId: a.id },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('photos') && unlocks.photos) {
-      for (const ph of loreBundle.photos) {
-        if (hideSpoilers && !ALLOWED_MINIMAL_PHOTO_IDS.has(ph.id)) continue;
-        const hay = `${ph.filename} ${ph.title} ${ph.sector} ${ph.description}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `ph-${ph.id}`,
-            kindLabel: 'Фото',
-            title: `${ph.filename} — ${ph.title}`,
-            subtitle: `${ph.sector} · ${ph.date}`,
-            icon: 'photo',
-            dest: { type: 'photo', photoId: ph.id },
-          });
-        }
+    for (const ph of STATIC_LORE.photos) {
+      const hay = `${ph.filename} ${ph.title} ${ph.sector} ${ph.description}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `ph-${ph.id}`,
+          kindLabel: 'Фото',
+          title: `${ph.filename} — ${ph.title}`,
+          subtitle: `${ph.sector} · ${ph.date}`,
+          icon: 'photo',
+          dest: { type: 'photo', photoId: ph.id },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('docs') && unlocks.docs) {
-      for (const d of loreBundle.docs) {
-        const text = d.paragraphs.map((p) => `${p.heading ?? ''} ${p.body.join(' ')}`).join(' ');
-        const hay = `${d.filename} ${d.title} ${d.author} ${text}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `d-${d.id}`,
-            kindLabel: 'Документ',
-            title: d.title,
-            subtitle: `${d.filename} · ${d.author}`,
-            icon: 'doc',
-            dest: { type: 'doc', docId: d.id },
-          });
-        }
+    for (const d of STATIC_LORE.docs) {
+      const text = d.paragraphs.map((p) => `${p.heading ?? ''} ${p.body.join(' ')}`).join(' ');
+      const hay = `${d.filename} ${d.title} ${d.author} ${text}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `d-${d.id}`,
+          kindLabel: 'Документ',
+          title: d.title,
+          subtitle: `${d.filename} · ${d.author}`,
+          icon: 'doc',
+          dest: { type: 'doc', docId: d.id },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('registry') && unlocks.registry && loreBundle.registry) {
-      for (const exp of loreBundle.registry.experiments) {
+    if (STATIC_LORE.registry) {
+      for (const exp of STATIC_LORE.registry.experiments) {
         const hay = `${exp.code} ${exp.title} ${exp.goal} ${exp.result}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -169,7 +142,7 @@ export function GlobalSearchModal({
           });
         }
       }
-      for (const s of loreBundle.registry.serums) {
+      for (const s of STATIC_LORE.registry.serums) {
         const hay = `${s.id} ${s.name} ${s.purpose} ${s.sideEffects} ${s.detailedCard.overview}`.toLowerCase();
         if (hay.includes(q)) {
           hits.push({
@@ -184,59 +157,54 @@ export function GlobalSearchModal({
       }
     }
 
-    if (!hiddenTabs.includes('island') && unlocks.island) {
-      for (const fac of loreBundle.islandFactions) {
-        if (!unlocks.factions[fac.id]) continue;
-        const hay = `${fac.code} ${fac.name} ${fac.territory} ${fac.summary}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `fac-${fac.id}`,
-            kindLabel: 'Группировка',
-            title: `${fac.code} — ${fac.name}`,
-            subtitle: fac.territory,
-            icon: 'faction',
-            dest: { type: 'island' },
-          });
-        }
+    for (const fac of STATIC_LORE.islandFactions) {
+      const memberHay = fac.members
+        .map((m) => `${m.callsign} ${m.fullName} ${m.role} ${m.bio}`)
+        .join(' ');
+      const hay = `${fac.code} ${fac.name} ${fac.territory} ${fac.summary} ${memberHay}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `fac-${fac.id}`,
+          kindLabel: 'Группировка',
+          title: `${fac.code} — ${fac.name}`,
+          subtitle: fac.territory,
+          icon: 'faction',
+          dest: { type: 'island' },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('stashes') && unlocks.stashes) {
-      for (const st of loreBundle.stashes) {
-        if (!unlocks.unlockedStashes[st.id]) continue;
-        const hay = `${st.code} ${st.title} ${st.gridCoord} ${st.sectorHint}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `st-${st.id}`,
-            kindLabel: 'Схрон',
-            title: `${st.code} — ${st.title}`,
-            subtitle: `${st.gridCoord} · ${st.sectorHint}`,
-            icon: 'stash',
-            dest: { type: 'stash', stashId: st.id },
-          });
-        }
+    for (const st of STATIC_LORE.stashes) {
+      const hay = `${st.code} ${st.title} ${st.gridCoord} ${st.sectorHint} ${st.exactCoords} ${st.ownerNote}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `st-${st.id}`,
+          kindLabel: 'Схрон',
+          title: `${st.code} — ${st.title}`,
+          subtitle: `${st.gridCoord} · ${st.sectorHint}`,
+          icon: 'stash',
+          dest: { type: 'stash', stashId: st.id },
+        });
       }
     }
 
-    if (!hiddenTabs.includes('help')) {
-      for (const r of OFFICIAL_RULES) {
-        const body = r.blocks.map((b) => `${b.heading ?? ''} ${b.items.join(' ')}`).join(' ');
-        const hay = `${r.number} ${r.title} ${r.summary} ${body}`.toLowerCase();
-        if (hay.includes(q)) {
-          hits.push({
-            id: `rule-${r.id}`,
-            kindLabel: 'Правила',
-            title: `${r.number} — ${r.title}`,
-            subtitle: r.summary,
-            icon: 'rule',
-            dest: { type: 'help' },
-          });
-        }
+    for (const r of OFFICIAL_RULES) {
+      const body = r.blocks.map((b) => `${b.heading ?? ''} ${b.items.join(' ')}`).join(' ');
+      const hay = `${r.number} ${r.title} ${r.summary} ${body}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          id: `rule-${r.id}`,
+          kindLabel: 'Правила',
+          title: `${r.number} — ${r.title}`,
+          subtitle: r.summary,
+          icon: 'rule',
+          dest: { type: 'help' },
+        });
       }
     }
 
     return hits.slice(0, 25);
-  }, [query, unlocks, hiddenTabs, hideSpoilers, loreBundle]);
+  }, [query]);
 
   if (!open) return null;
 
@@ -277,7 +245,7 @@ export function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск по открытым архивам: Объект 1332, Омега-Ц, правило, схрон..."
+            placeholder="Поиск по архиву: Объект 1332, Омега-Ц, Койоль, правило, схрон..."
             className="font-mono-tech min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none sm:text-sm"
           />
           <button
@@ -292,12 +260,11 @@ export function GlobalSearchModal({
         <div className="max-h-[62vh] overflow-y-auto p-3">
           {query.trim().length < 2 ? (
             <div className="py-8 text-center font-mono-tech text-xs text-slate-500">
-              Введите минимум 2 символа. Поиск работает только по расшифрованным вами
-              разделам терминала.
+              Введите минимум 2 символа для поиска по всему архиву АРМ-04.
             </div>
           ) : results.length === 0 ? (
             <div className="py-8 text-center font-mono-tech text-xs text-slate-500">
-              Ничего не найдено среди открытых материалов.
+              Ничего не найдено.
             </div>
           ) : (
             <div className="space-y-1.5">

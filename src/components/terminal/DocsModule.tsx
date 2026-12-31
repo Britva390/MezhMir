@@ -1,15 +1,11 @@
 import { useRef, useState } from 'react';
-import { FileText, Lock, Stamp, Terminal, Unlock } from 'lucide-react';
+import { FileText, Stamp, Terminal } from 'lucide-react';
 import { TerminalDocument } from '../../config/terminalData';
-import { DocsLockGate } from './DocsLockGate';
 import { ScrambleText } from './ScrambleText';
 
 interface DocsModuleProps {
   docs: TerminalDocument[];
   selectedDocId: string;
-  isUnlocked: boolean;
-  onUnlock: () => void;
-  onLock: () => void;
   onSelectDoc: (id: string) => void;
 }
 
@@ -20,9 +16,6 @@ const DOC_BADGE: Record<TerminalDocument['category'], { label: string; cls: stri
   system: { label: 'ДИРЕКТИВА', cls: 'border-slate-600 bg-slate-800 text-slate-300' },
 };
 
-/**
- * Стилизует маркеры [ДАННЫЕ УДАЛЕНЫ] / [ИЗЪЯТО] / [ФАЙЛ ОТСУТСТВУЕТ] на скане как чёрные цензурные плашки
- */
 function renderScanLineWithRedactions(text: string) {
   const parts = text.split(/(\[[^\]]+\])/g);
   return parts.map((part, idx) => {
@@ -57,60 +50,43 @@ function renderScanLineWithRedactions(text: string) {
 export function DocsModule({
   docs,
   selectedDocId,
-  isUnlocked,
-  onUnlock,
-  onLock,
   onSelectDoc,
 }: DocsModuleProps) {
   const activeDoc = docs.find((d) => d.id === selectedDocId) ?? docs[0];
   const readerRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<'terminal' | 'scan'>('terminal');
 
-  if (!isUnlocked) {
-    return <DocsLockGate onUnlock={onUnlock} />;
-  }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0a0f14] px-4 py-2.5">
         <div className="flex items-center gap-2 font-mono-tech text-xs text-emerald-300">
-          <Unlock className="h-3.5 w-3.5" />
-          <span>СЕКРЕТНЫЕ ДОКУМЕНТЫ РАСШИФРОВАНЫ ({docs.length} ФАЙЛ.)</span>
+          <FileText className="h-3.5 w-3.5" />
+          <span>СЕКРЕТНЫЕ ДОКУМЕНТЫ КОМПЛЕКСА ({docs.length} ФАЙЛ.)</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded border border-slate-700 bg-black/50 p-0.5 font-mono-tech text-[11px]">
-            <button
-              type="button"
-              onClick={() => setViewMode('terminal')}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 transition-colors ${
-                viewMode === 'terminal'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Terminal className="h-3 w-3" />
-              <span>Терминал</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('scan')}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 transition-colors ${
-                viewMode === 'scan'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <FileText className="h-3 w-3" />
-              <span>Скан оригинала</span>
-            </button>
-          </div>
-
+        <div className="inline-flex overflow-hidden rounded border border-slate-700 bg-black/50 p-0.5 font-mono-tech text-[11px]">
           <button
-            onClick={onLock}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
+            type="button"
+            onClick={() => setViewMode('terminal')}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 transition-colors ${
+              viewMode === 'terminal'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
-            <Lock className="h-3 w-3" />
-            <span>Зашифровать документы</span>
+            <Terminal className="h-3 w-3" />
+            <span>Терминал</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('scan')}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 transition-colors ${
+              viewMode === 'scan'
+                ? 'bg-amber-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FileText className="h-3 w-3" />
+            <span>Скан оригинала</span>
           </button>
         </div>
       </div>
@@ -224,7 +200,6 @@ export function DocsModule({
                 'radial-gradient(circle at 90% 10%, rgba(120, 88, 48, 0.14), transparent 45%), repeating-linear-gradient(0deg, rgba(35,30,24,0.025) 0px, rgba(35,30,24,0.025) 1px, transparent 1px, transparent 3px)',
             }}
           >
-            {/* Перфорация скоросшивателя */}
             <div className="pointer-events-none absolute top-0 bottom-0 left-2 flex flex-col justify-around py-10">
               <span className="h-3 w-3 rounded-full border border-[#8e8068] bg-[#0a0f14]/85 shadow-inner" />
               <span className="h-3 w-3 rounded-full border border-[#8e8068] bg-[#0a0f14]/85 shadow-inner" />

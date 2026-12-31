@@ -199,15 +199,4 @@ export const EXPERIMENT_GROUPS: { id: ExperimentGroupId | 'all'; label: string }
   { id: 'special', label: '«Особые» (13)' },
 ];
 
-// Закрытые массивы загружаются только с сервера Supabase после разблокировки section:registry
-export const OVERVIEW_DATA = EMPTY_REGISTRY_PAYLOAD.overview;
-export const STAG_RECONSTRUCTION = EMPTY_REGISTRY_PAYLOAD.reconstruction;
-export const FACILITIES_DATA = EMPTY_REGISTRY_PAYLOAD.facilities;
-export const DIAGNOSTIC_SIGNS: string[] = [];
-export const DUMP_INFECTED_CLASSES: DumpInfectedClass[] = [];
-export const SERUMS_DATA: SerumEntry[] = [];
-export const EXPERIMENT_CROSSLINKS: ExperimentCrossLink[] = [];
-export const DUMP_EXPERIMENTS: DumpExperiment[] = [];
-export const SECURITY_PROTOCOLS = EMPTY_REGISTRY_PAYLOAD.securityProtocols;
-export const RELATED_ORGANIZATIONS = EMPTY_REGISTRY_PAYLOAD.relatedOrganizations;
-export const INCIDENT_TIMELINE: IncidentStep[] = [];
+// Основные данные дампа загружаются из staticLore (src/data/exported/part2.json).

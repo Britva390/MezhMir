@@ -84,7 +84,4 @@ export interface ProtectedQuantumPayload {
   experiments: QuantumExperiment[];
 }
 
-// Секретные данные загружаются с сервера Supabase (public.protected_sections)
-// только после прохождения авторизации и проверки доступа игрока.
-export const QUANTUM_ARCHIVE_SECTIONS: QuantumArchiveSection[] = [];
-export const QUANTUM_RADIO_INTERCEPTS: ArchivedRadioIntercept[] = [];
+// Квантовый архив и радиоперехваты загружаются из staticLore (src/data/exported/part2.json).
