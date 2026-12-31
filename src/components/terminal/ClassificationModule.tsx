@@ -11,22 +11,15 @@ import {
   Users,
   Cpu,
   Radio,
-  Lock,
   ZoomIn,
 } from 'lucide-react';
-import {
-  ALLOWED_MINIMAL_BIO_CODES,
-  shouldHideSpoilers,
-} from '../../config/visibilityRules';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
 import {
   InfectedClass,
   QuantumArchiveCallout,
   QuantumExperiment,
 } from '../../config/quantumArchiveData';
-import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { STATIC_LORE } from '../../data/staticLore';
 import { QuantumNotebookScan, QuantumTeleportBlueprintSvg } from './ArchiveVisuals';
-import { SectionLockGate } from './SectionLockGate';
 
 const BIO_CLASS_MEDIA_MAP: Record<
   string,
@@ -78,9 +71,6 @@ const BIO_CLASS_MEDIA_MAP: Record<
 
 interface ClassificationModuleProps {
   onOpenPerson: (personId: string) => void;
-  isQuantumUnlocked: boolean;
-  onUnlockQuantum: () => void;
-  onLockQuantum: () => void;
 }
 
 const BASE_INFECTED_CLASSES: InfectedClass[] = [
@@ -126,13 +116,7 @@ const BASE_INFECTED_CLASSES: InfectedClass[] = [
   },
 ];
 
-export function ClassificationModule({
-  onOpenPerson,
-  isQuantumUnlocked,
-  onUnlockQuantum,
-  onLockQuantum,
-}: ClassificationModuleProps) {
-  const { effectiveIsAdmin, siteSettings, loreBundle } = usePlayerAuth();
+export function ClassificationModule({ onOpenPerson }: ClassificationModuleProps) {
   const [subTab, setSubTab] = useState<'infected' | 'quantum' | 'stag'>('infected');
   const [dangerFilter, setDangerFilter] = useState<string>('ALL');
   const [quantumView, setQuantumView] = useState<'archive' | 'experiments'>('archive');
@@ -140,8 +124,8 @@ export function ClassificationModule({
   const [quantumFilter, setQuantumFilter] = useState<string>('ALL');
   const [zoomedImage, setZoomedImage] = useState<{ src: string; caption: string } | null>(null);
 
-  const quantumArchiveSections = loreBundle.quantum.archiveSections;
-  const quantumExperiments: QuantumExperiment[] = loreBundle.quantum.experiments;
+  const quantumArchiveSections = STATIC_LORE.quantum.archiveSections;
+  const quantumExperiments: QuantumExperiment[] = STATIC_LORE.quantum.experiments;
 
   const activeArchive =
     quantumArchiveSections.find((s) => s.id === archiveId) ?? quantumArchiveSections[0];
@@ -149,7 +133,7 @@ export function ClassificationModule({
   const resolveMedia = (path: string) =>
     path.startsWith('http') || path.startsWith('/')
       ? path
-      : `${import.meta.env.BASE_URL}${path}`;
+      : `${import.meta.env.BASE_URL}${path.replace(/^\.\//, '')}`;
 
   const resolveArchiveHeroImage = (sec: (typeof quantumArchiveSections)[number]) => {
     if (sec.heroImage) return sec.heroImage;
@@ -268,21 +252,17 @@ export function ClassificationModule({
     );
   };
 
-  const hideSpoilers = shouldHideSpoilers(effectiveIsAdmin, siteSettings.hiddenTabs);
   const allInfectedClasses = [
     ...BASE_INFECTED_CLASSES,
-    ...loreBundle.classificationInfected.filter(
+    ...STATIC_LORE.classificationInfected.filter(
       (c) => !BASE_INFECTED_CLASSES.some((b) => b.code === c.code)
     ),
   ];
-  const visibleClasses = hideSpoilers
-    ? allInfectedClasses.filter((c) => ALLOWED_MINIMAL_BIO_CODES.has(c.code))
-    : allInfectedClasses;
 
   const filteredClasses =
     dangerFilter === 'ALL'
-      ? visibleClasses
-      : visibleClasses.filter((c) => c.dangerLevel === dangerFilter);
+      ? allInfectedClasses
+      : allInfectedClasses.filter((c) => c.dangerLevel === dangerFilter);
 
   const filteredQuantum =
     quantumFilter === 'ALL'
@@ -327,14 +307,8 @@ export function ClassificationModule({
                   : 'border-slate-700 bg-black/50 text-slate-300 hover:border-slate-500'
               }`}
             >
-              {isQuantumUnlocked ? (
-                <Atom className="h-3.5 w-3.5" />
-              ) : (
-                <Lock className="h-3.5 w-3.5 text-amber-400" />
-              )}
-              <span>
-                Квантовые опыты ({isQuantumUnlocked ? quantumExperiments.length : 'LOCK'})
-              </span>
+              <Atom className="h-3.5 w-3.5" />
+              <span>Квантовые опыты ({quantumExperiments.length})</span>
             </button>
             <button
               onClick={() => setSubTab('stag')}
@@ -358,10 +332,7 @@ export function ClassificationModule({
             <span className="font-mono-tech mr-2 text-[11px] text-slate-400 uppercase">
               Фильтр угрозы:
             </span>
-            {(hideSpoilers
-              ? ['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ']
-              : ['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ', 'КРИТИЧЕСКИЙ', 'ЭКСТРЕМАЛЬНЫЙ', 'ОМЕГА']
-            ).map((lvl) => (
+            {['ALL', 'НИЗКИЙ', 'ВЫСОКИЙ', 'КРИТИЧЕСКИЙ', 'ЭКСТРЕМАЛЬНЫЙ', 'ОМЕГА'].map((lvl) => (
               <button
                 key={lvl}
                 onClick={() => setDangerFilter(lvl)}
@@ -371,134 +342,134 @@ export function ClassificationModule({
                     : 'bg-slate-800/70 text-slate-400 hover:text-white'
                 }`}
               >
-                {lvl === 'ALL' ? `Все классы (${visibleClasses.length})` : lvl}
+                {lvl === 'ALL' ? `Все классы (${allInfectedClasses.length})` : lvl}
               </button>
             ))}
           </div>
-
-          {hideSpoilers && (
-            <div className="rounded border border-amber-500/40 bg-amber-950/20 px-4 py-3 font-mono-tech text-xs text-amber-200">
-              СЛУЖЕБНОЕ ОГРАНИЧЕНИЕ S.T.A.G.: детальные протоколы по высшим мутантам и аномалиям
-              (BIO-M2, BIO-A3, BIO-OMEGA) засекречены. Показан базовый минимум.
-            </div>
-          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredClasses.map((item) => {
               const bioMedia = BIO_CLASS_MEDIA_MAP[item.code];
               return (
-              <div
-                key={item.code}
-                className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-tech text-xs font-bold text-emerald-400">
-                      {item.code} · {item.tier}
-                    </span>
-                    <span
-                      className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase ${item.badgeCls}`}
-                    >
-                      УГРОЗА: {item.dangerLevel}
-                    </span>
+                <div
+                  key={item.code}
+                  className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono-tech text-xs font-bold text-emerald-400">
+                        {item.code} · {item.tier}
+                      </span>
+                      <span
+                        className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase ${item.badgeCls}`}
+                      >
+                        УГРОЗА: {item.dangerLevel}
+                      </span>
+                    </div>
+
+                    <h3 className="font-display mt-2 text-xl font-bold text-white uppercase">
+                      {item.title}
+                    </h3>
+
+                    {bioMedia && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-[150px_1fr] sm:items-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedImage({
+                              src: resolveMedia(bioMedia.src),
+                              caption: `${item.code}: ${bioMedia.caption}`,
+                            })
+                          }
+                          className="group relative h-32 w-full cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black"
+                        >
+                          <img
+                            src={resolveMedia(bioMedia.src)}
+                            alt={bioMedia.caption}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
+                            <ZoomIn className="h-2.5 w-2.5" />
+                            <span>Фото</span>
+                          </span>
+                        </button>
+
+                        <div className="space-y-1.5 rounded border border-slate-800/80 bg-black/40 p-2.5 font-mono-tech text-[10px]">
+                          {[
+                            { label: 'Поражение ЦНС', val: bioMedia.cns, cls: 'bg-red-500' },
+                            { label: 'Реакция на свет', val: bioMedia.light, cls: 'bg-amber-400' },
+                            {
+                              label: 'Опасность / летальность',
+                              val: bioMedia.lethality,
+                              cls: 'bg-emerald-400',
+                            },
+                          ].map((bar) => (
+                            <div key={bar.label}>
+                              <div className="mb-0.5 flex justify-between text-slate-300">
+                                <span>{bar.label}</span>
+                                <span>{bar.val}%</span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                                <div
+                                  className={`h-full ${bar.cls}`}
+                                  style={{ width: `${bar.val}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-3 rounded border border-slate-800/80 bg-black/40 px-3 py-2 text-xs">
+                      <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                        Штамм / Вакцина:{' '}
+                      </span>
+                      <span className="text-slate-200">{item.agentOrVaccine}</span>
+                    </div>
+
+                    <div className="mt-3.5">
+                      <div className="font-mono-tech mb-1.5 text-[10px] font-semibold text-amber-300 uppercase">
+                        Признаки и клиническая картина
+                      </div>
+                      <ul className="space-y-1 text-xs leading-relaxed text-slate-300">
+                        {item.symptoms.map((sym, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-red-400" />
+                            <span>{sym}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="mt-3.5 rounded border border-red-500/25 bg-red-950/15 p-3 text-xs leading-relaxed text-red-100/85">
+                      <span className="font-mono-tech block text-[10px] font-semibold text-red-300 uppercase">
+                        Протокол сдерживания S.T.A.G.
+                      </span>
+                      <span className="mt-1 block">{item.containmentProtocol}</span>
+                    </div>
                   </div>
 
-                  <h3 className="font-display mt-2 text-xl font-bold text-white uppercase">
-                    {item.title}
-                  </h3>
-
-                  {bioMedia && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-[150px_1fr] sm:items-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomedImage({
-                            src: resolveMedia(bioMedia.src),
-                            caption: `${item.code}: ${bioMedia.caption}`,
-                          })
-                        }
-                        className="group relative h-32 w-full cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black"
-                      >
-                        <img
-                          src={resolveMedia(bioMedia.src)}
-                          alt={bioMedia.caption}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
-                          <ZoomIn className="h-2.5 w-2.5" />
-                          <span>Фото</span>
-                        </span>
-                      </button>
-
-                      <div className="space-y-1.5 rounded border border-slate-800/80 bg-black/40 p-2.5 font-mono-tech text-[10px]">
-                        {[
-                          { label: 'Поражение ЦНС', val: bioMedia.cns, cls: 'bg-red-500' },
-                          { label: 'Реакция на свет', val: bioMedia.light, cls: 'bg-amber-400' },
-                          { label: 'Опасность / летальность', val: bioMedia.lethality, cls: 'bg-emerald-400' },
-                        ].map((bar) => (
-                          <div key={bar.label}>
-                            <div className="mb-0.5 flex justify-between text-slate-300">
-                              <span>{bar.label}</span>
-                              <span>{bar.val}%</span>
-                            </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                              <div className={`h-full ${bar.cls}`} style={{ width: `${bar.val}%` }} />
-                            </div>
-                          </div>
+                  {item.linkedSubjects && item.linkedSubjects.length > 0 && (
+                    <div className="mt-4 border-t border-slate-800 pt-3">
+                      <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
+                        Зафиксированные носители в базе:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {item.linkedSubjects.map((sub) => (
+                          <button
+                            key={sub.id}
+                            onClick={() => onOpenPerson(sub.id)}
+                            className="cursor-pointer rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                          >
+                            {sub.label}
+                          </button>
                         ))}
                       </div>
                     </div>
                   )}
-
-                  <div className="mt-3 rounded border border-slate-800/80 bg-black/40 px-3 py-2 text-xs">
-                    <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
-                      Штамм / Вакцина:{' '}
-                    </span>
-                    <span className="text-slate-200">{item.agentOrVaccine}</span>
-                  </div>
-
-                  <div className="mt-3.5">
-                    <div className="font-mono-tech mb-1.5 text-[10px] font-semibold text-amber-300 uppercase">
-                      Признаки и клиническая картина
-                    </div>
-                    <ul className="space-y-1 text-xs leading-relaxed text-slate-300">
-                      {item.symptoms.map((sym, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-red-400" />
-                          <span>{sym}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="mt-3.5 rounded border border-red-500/25 bg-red-950/15 p-3 text-xs leading-relaxed text-red-100/85">
-                    <span className="font-mono-tech block text-[10px] font-semibold text-red-300 uppercase">
-                      Протокол сдерживания S.T.A.G.
-                    </span>
-                    <span className="mt-1 block">{item.containmentProtocol}</span>
-                  </div>
                 </div>
-
-                {item.linkedSubjects && item.linkedSubjects.length > 0 && (
-                  <div className="mt-4 border-t border-slate-800 pt-3">
-                    <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
-                      Зафиксированные носители в базе:
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {item.linkedSubjects.map((sub) => (
-                        <button
-                          key={sub.id}
-                          onClick={() => onOpenPerson(sub.id)}
-                          className="cursor-pointer rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/20"
-                        >
-                          {sub.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
               );
             })}
           </div>
@@ -506,20 +477,7 @@ export function ClassificationModule({
       )}
 
       {/* TAB 2: S.T.A.G. QUANTUM EXPERIMENTS */}
-      {subTab === 'quantum' && !isQuantumUnlocked && (
-        <SectionLockGate
-          title="Квантовые опыты S.T.A.G."
-          subtitle="Закрытые отчёты Квантового отдела по телепортации материи, буферам MZP/MSB, нано-дронам NRDs и аномалиям QFP."
-          badge="QIT-06 // КВАНТОВЫЙ ОТДЕЛ"
-          sectionKey="quantum"
-          targetKey="QUANTUM"
-          expectedPasswords={TERMINAL_CONFIG.passwords.quantum}
-          hintCode={TERMINAL_CONFIG.passwords.quantum[0] ?? '—'}
-          onUnlock={onUnlockQuantum}
-        />
-      )}
-
-      {subTab === 'quantum' && isQuantumUnlocked && (
+      {subTab === 'quantum' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-cyan-500/30 bg-[#070d12] p-4">
             <div className="flex items-start gap-3">
@@ -555,20 +513,11 @@ export function ClassificationModule({
               >
                 Опыты EXP-Q ({quantumExperiments.length})
               </button>
-              <button
-                type="button"
-                onClick={onLockQuantum}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-300 hover:border-red-500/50 hover:text-red-300"
-              >
-                <Lock className="h-3 w-3" />
-                <span>Закрыть раздел</span>
-              </button>
             </div>
           </div>
 
           {quantumView === 'archive' && (
             <div className="overflow-hidden rounded-md border border-cyan-500/35 bg-[#05080b]">
-              {/* Top terminal strip */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/40 bg-[#071017] px-4 py-2.5 font-mono-tech">
                 <div>
                   <div className="text-xs font-bold tracking-widest text-cyan-300 uppercase">
@@ -584,7 +533,6 @@ export function ClassificationModule({
               </div>
 
               <div className="grid lg:grid-cols-[270px_1fr]">
-                {/* Left Sidebar Navigation */}
                 <aside className="border-b border-slate-800 bg-[#070b10] p-2.5 lg:border-r lg:border-b-0">
                   <div className="space-y-1">
                     {quantumArchiveSections.map((sec) => {
@@ -612,135 +560,140 @@ export function ClassificationModule({
                   </div>
                 </aside>
 
-                {/* Main Terminal Content */}
                 {activeArchive ? (() => {
                   const archiveHero = resolveArchiveHeroImage(activeArchive);
                   return (
-                <div className="space-y-5 p-5 sm:p-6">
-                  <div className="border-b border-slate-800 pb-3">
-                    <h3 className="font-mono-tech text-lg font-bold tracking-wider text-cyan-300 uppercase sm:text-xl">
-                      {activeArchive.pageTitle}
-                    </h3>
-                  </div>
+                    <div className="space-y-5 p-5 sm:p-6">
+                      <div className="border-b border-slate-800 pb-3">
+                        <h3 className="font-mono-tech text-lg font-bold tracking-wider text-cyan-300 uppercase sm:text-xl">
+                          {activeArchive.pageTitle}
+                        </h3>
+                      </div>
 
-                  {archiveHero && (
-                    <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomedImage({
-                            src: resolveMedia(archiveHero.src),
-                            caption: archiveHero.caption,
-                          })
-                        }
-                        className="group relative block w-full cursor-zoom-in overflow-hidden"
-                      >
-                        <img
-                          src={resolveMedia(archiveHero.src)}
-                          alt={archiveHero.caption}
-                          loading="lazy"
-                          className="max-h-72 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                        />
-                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-cyan-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-cyan-200">
-                          <ZoomIn className="h-3 w-3" />
-                          <span>Увеличить</span>
-                        </div>
-                      </button>
-                      <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
-                        {archiveHero.caption} (нажмите для увеличения)
-                      </figcaption>
-                    </figure>
-                  )}
-
-                  {activeArchive.introParagraphs?.map((p, idx) => (
-                    <p key={idx} className="font-mono-tech text-xs leading-relaxed text-slate-200">
-                      {p}
-                    </p>
-                  ))}
-
-                  {activeArchive.leadBanner && renderCallout(activeArchive.leadBanner)}
-
-                  {activeArchive.subsections?.map((sub, idx) => (
-                    <div key={idx} className="space-y-3 border-t border-slate-800/70 pt-4 first:border-t-0 first:pt-0">
-                      <h4 className="border-l-2 border-cyan-400 pl-3 font-mono-tech text-sm font-bold text-white uppercase">
-                        {sub.heading}
-                      </h4>
-
-                      {sub.paragraphs?.map((p, pIdx) => (
-                        <p key={pIdx} className="font-mono-tech text-xs leading-relaxed text-slate-300">
-                          {p}
-                        </p>
-                      ))}
-
-                      {sub.bullets && sub.bullets.length > 0 && (
-                        <ul className="space-y-1.5 font-mono-tech text-xs leading-relaxed text-slate-300">
-                          {sub.bullets.map((b, bIdx) => (
-                            <li key={bIdx} className="flex items-start gap-2">
-                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-cyan-400" />
-                              <span>{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {sub.image && (
+                      {archiveHero && (
                         <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
                           <button
                             type="button"
                             onClick={() =>
                               setZoomedImage({
-                                src: resolveMedia(sub.image!.src),
-                                caption: sub.image!.caption,
+                                src: resolveMedia(archiveHero.src),
+                                caption: archiveHero.caption,
                               })
                             }
-                            className="block w-full cursor-zoom-in"
+                            className="group relative block w-full cursor-zoom-in overflow-hidden"
                           >
                             <img
-                              src={resolveMedia(sub.image.src)}
-                              alt={sub.image.caption}
+                              src={resolveMedia(archiveHero.src)}
+                              alt={archiveHero.caption}
                               loading="lazy"
-                              className="max-h-72 w-full object-cover"
+                              className="max-h-72 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                             />
+                            <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-cyan-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-cyan-200">
+                              <ZoomIn className="h-3 w-3" />
+                              <span>Увеличить</span>
+                            </div>
                           </button>
                           <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
-                            {sub.image.caption} (нажмите для увеличения)
+                            {archiveHero.caption} (нажмите для увеличения)
                           </figcaption>
                         </figure>
                       )}
 
-                      {sub.callout && renderCallout(sub.callout)}
+                      {activeArchive.introParagraphs?.map((p, idx) => (
+                        <p key={idx} className="font-mono-tech text-xs leading-relaxed text-slate-200">
+                          {p}
+                        </p>
+                      ))}
 
-                      {sub.quote && (
-                        <blockquote className="border-l-2 border-red-500 bg-red-950/20 px-4 py-3 font-mono-tech text-xs italic leading-relaxed text-red-100/90">
-                          <div>{sub.quote.text}</div>
-                          {sub.quote.source && (
-                            <footer className="mt-1.5 text-right text-[10px] not-italic text-cyan-300">
-                              Источник: {sub.quote.source}
-                            </footer>
+                      {activeArchive.leadBanner && renderCallout(activeArchive.leadBanner)}
+
+                      {activeArchive.subsections?.map((sub, idx) => (
+                        <div
+                          key={idx}
+                          className="space-y-3 border-t border-slate-800/70 pt-4 first:border-t-0 first:pt-0"
+                        >
+                          <h4 className="border-l-2 border-cyan-400 pl-3 font-mono-tech text-sm font-bold text-white uppercase">
+                            {sub.heading}
+                          </h4>
+
+                          {sub.paragraphs?.map((p, pIdx) => (
+                            <p
+                              key={pIdx}
+                              className="font-mono-tech text-xs leading-relaxed text-slate-300"
+                            >
+                              {p}
+                            </p>
+                          ))}
+
+                          {sub.bullets && sub.bullets.length > 0 && (
+                            <ul className="space-y-1.5 font-mono-tech text-xs leading-relaxed text-slate-300">
+                              {sub.bullets.map((b, bIdx) => (
+                                <li key={bIdx} className="flex items-start gap-2">
+                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-cyan-400" />
+                                  <span>{b}</span>
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                        </blockquote>
-                      )}
-                    </div>
-                  ))}
 
-                  {(() => {
-                    const tKey = `${activeArchive.id} ${activeArchive.navLabel} ${activeArchive.pageTitle}`.toLowerCase();
-                    if (
-                      tKey.includes('суперпоз') ||
-                      tKey.includes('89') ||
-                      tKey.includes('теор') ||
-                      tKey.includes('фаза 4') ||
-                      tKey.includes('машина')
-                    ) {
-                      return <QuantumNotebookScan sectionTitle={activeArchive.pageTitle} />;
-                    }
-                    return null;
-                  })()}
-                </div>
+                          {sub.image && (
+                            <figure className="overflow-hidden rounded border border-cyan-500/35 bg-black/50">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setZoomedImage({
+                                    src: resolveMedia(sub.image!.src),
+                                    caption: sub.image!.caption,
+                                  })
+                                }
+                                className="block w-full cursor-zoom-in"
+                              >
+                                <img
+                                  src={resolveMedia(sub.image.src)}
+                                  alt={sub.image.caption}
+                                  loading="lazy"
+                                  className="max-h-72 w-full object-cover"
+                                />
+                              </button>
+                              <figcaption className="border-t border-slate-800 px-3 py-2 font-mono-tech text-[10px] text-slate-400">
+                                {sub.image.caption} (нажмите для увеличения)
+                              </figcaption>
+                            </figure>
+                          )}
+
+                          {sub.callout && renderCallout(sub.callout)}
+
+                          {sub.quote && (
+                            <blockquote className="border-l-2 border-red-500 bg-red-950/20 px-4 py-3 font-mono-tech text-xs italic leading-relaxed text-red-100/90">
+                              <div>{sub.quote.text}</div>
+                              {sub.quote.source && (
+                                <footer className="mt-1.5 text-right text-[10px] not-italic text-cyan-300">
+                                  Источник: {sub.quote.source}
+                                </footer>
+                              )}
+                            </blockquote>
+                          )}
+                        </div>
+                      ))}
+
+                      {(() => {
+                        const tKey = `${activeArchive.id} ${activeArchive.navLabel} ${activeArchive.pageTitle}`.toLowerCase();
+                        if (
+                          tKey.includes('суперпоз') ||
+                          tKey.includes('89') ||
+                          tKey.includes('теор') ||
+                          tKey.includes('фаза 4') ||
+                          tKey.includes('машина')
+                        ) {
+                          return <QuantumNotebookScan sectionTitle={activeArchive.pageTitle} />;
+                        }
+                        return null;
+                      })()}
+                    </div>
                   );
                 })() : (
                   <div className="p-6 font-mono-tech text-xs text-slate-400">
-                    Загрузка квантового архива...
+                    Материалы квантового архива отсутствуют.
                   </div>
                 )}
               </div>
@@ -750,150 +703,150 @@ export function ClassificationModule({
           {quantumView === 'experiments' && (
             <>
               <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[#0a0f14] px-4 py-3">
-            <span className="font-mono-tech mr-2 text-[11px] text-slate-400 uppercase">
-              Статус опытов:
-            </span>
-            {['ALL', '98.7% УСПЕХ', 'АНОМАЛИЯ QFP', 'КРИТИЧЕСКИЙ СБОЙ', 'ЗАСЕКРЕЧЕНО'].map(
-              (st) => (
-                <button
-                  key={st}
-                  onClick={() => setQuantumFilter(st)}
-                  className={`cursor-pointer rounded px-2.5 py-1 font-mono-tech text-[10px] uppercase transition-colors ${
-                    quantumFilter === st
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-slate-800/70 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {st === 'ALL' ? `Все (${quantumExperiments.length})` : st}
-                </button>
-              )
-            )}
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            {filteredQuantum.map((exp, expIdx) => {
-              const expImg = resolveQuantumExpImage(exp, expIdx);
-              return (
-              <div
-                key={exp.id}
-                className="flex flex-col justify-between rounded border border-slate-800 bg-[#080d12] p-5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-tech text-xs font-bold text-cyan-400">
-                      {exp.code} // {exp.sector}
-                    </span>
-                    <span
-                      className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase ${exp.statusCls}`}
+                <span className="font-mono-tech mr-2 text-[11px] text-slate-400 uppercase">
+                  Статус опытов:
+                </span>
+                {['ALL', '98.7% УСПЕХ', 'АНОМАЛИЯ QFP', 'КРИТИЧЕСКИЙ СБОЙ', 'ЗАСЕКРЕЧЕНО'].map(
+                  (st) => (
+                    <button
+                      key={st}
+                      onClick={() => setQuantumFilter(st)}
+                      className={`cursor-pointer rounded px-2.5 py-1 font-mono-tech text-[10px] uppercase transition-colors ${
+                        quantumFilter === st
+                          ? 'bg-cyan-600 text-white'
+                          : 'bg-slate-800/70 text-slate-400 hover:text-white'
+                      }`}
                     >
-                      {exp.status}
-                    </span>
-                  </div>
-
-                  <h3 className="font-display mt-2 text-xl font-bold text-white uppercase">
-                    {exp.codename}
-                  </h3>
-                  <div className="mt-1 font-mono-tech text-[11px] text-slate-400">
-                    Руководитель: {exp.lead}
-                  </div>
-
-                  {expImg && (
-                    <figure className="mt-3 overflow-hidden rounded border border-cyan-500/30 bg-black/60">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomedImage({
-                            src: resolveMedia(expImg.src),
-                            caption: expImg.caption,
-                          })
-                        }
-                        className="group relative block w-full cursor-zoom-in overflow-hidden"
-                      >
-                        <img
-                          src={resolveMedia(expImg.src)}
-                          alt={expImg.caption}
-                          loading="lazy"
-                          className="h-48 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
-                        <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-cyan-500/45 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-cyan-300 uppercase">
-                          <Camera className="h-3 w-3" />
-                          <span>АРХИВ // {exp.code}</span>
-                        </div>
-                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
-                          <ZoomIn className="h-3 w-3 text-cyan-400" />
-                          <span>Увеличить</span>
-                        </div>
-                      </button>
-                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
-                        {expImg.caption}
-                      </figcaption>
-                    </figure>
-                  )}
-
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {exp.techStack.map((tech) => (
-                      <span
-                        key={tech}
-                        className="rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono-tech text-[10px] text-cyan-200"
-                      >
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-3.5 space-y-2.5 text-xs leading-relaxed">
-                    <div>
-                      <span className="font-mono-tech text-[10px] font-semibold text-slate-400 uppercase">
-                        Цель:{' '}
-                      </span>
-                      <span className="text-slate-200">{exp.objective}</span>
-                    </div>
-                    <div>
-                      <span className="font-mono-tech text-[10px] font-semibold text-slate-400 uppercase">
-                        Ход испытания:{' '}
-                      </span>
-                      <span className="text-slate-300">{exp.procedure}</span>
-                    </div>
-                    <div>
-                      <span className="font-mono-tech text-[10px] font-semibold text-emerald-400 uppercase">
-                        Результат:{' '}
-                      </span>
-                      <span className="text-emerald-100/90">{exp.findings}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3.5 rounded border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-relaxed text-amber-100/90">
-                    <div className="font-mono-tech mb-1 flex items-center gap-1.5 text-[10px] font-semibold text-amber-300 uppercase">
-                      <Radio className="h-3.5 w-3.5" />
-                      <span>Зафиксированная аномалия / Побочный эффект</span>
-                    </div>
-                    <span>{exp.anomalyNote}</span>
-                  </div>
-                </div>
-
-                {exp.linkedSubjects && exp.linkedSubjects.length > 0 && (
-                  <div className="mt-4 border-t border-slate-800 pt-3">
-                    <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
-                      Связанные лица и объекты:
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {exp.linkedSubjects.map((sub) => (
-                        <button
-                          key={sub.id}
-                          onClick={() => onOpenPerson(sub.id)}
-                          className="cursor-pointer rounded border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-cyan-200 transition-colors hover:bg-cyan-500/20"
-                        >
-                          {sub.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                      {st === 'ALL' ? `Все (${quantumExperiments.length})` : st}
+                    </button>
+                  )
                 )}
               </div>
-              );
-            })}
-          </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                {filteredQuantum.map((exp, expIdx) => {
+                  const expImg = resolveQuantumExpImage(exp, expIdx);
+                  return (
+                    <div
+                      key={exp.id}
+                      className="flex flex-col justify-between rounded border border-slate-800 bg-[#080d12] p-5"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono-tech text-xs font-bold text-cyan-400">
+                            {exp.code} // {exp.sector}
+                          </span>
+                          <span
+                            className={`rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase ${exp.statusCls}`}
+                          >
+                            {exp.status}
+                          </span>
+                        </div>
+
+                        <h3 className="font-display mt-2 text-xl font-bold text-white uppercase">
+                          {exp.codename}
+                        </h3>
+                        <div className="mt-1 font-mono-tech text-[11px] text-slate-400">
+                          Руководитель: {exp.lead}
+                        </div>
+
+                        {expImg && (
+                          <figure className="mt-3 overflow-hidden rounded border border-cyan-500/30 bg-black/60">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setZoomedImage({
+                                  src: resolveMedia(expImg.src),
+                                  caption: expImg.caption,
+                                })
+                              }
+                              className="group relative block w-full cursor-zoom-in overflow-hidden"
+                            >
+                              <img
+                                src={resolveMedia(expImg.src)}
+                                alt={expImg.caption}
+                                loading="lazy"
+                                className="h-48 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                              />
+                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
+                              <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-cyan-500/45 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-cyan-300 uppercase">
+                                <Camera className="h-3 w-3" />
+                                <span>АРХИВ // {exp.code}</span>
+                              </div>
+                              <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                                <ZoomIn className="h-3 w-3 text-cyan-400" />
+                                <span>Увеличить</span>
+                              </div>
+                            </button>
+                            <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                              {expImg.caption}
+                            </figcaption>
+                          </figure>
+                        )}
+
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {exp.techStack.map((tech) => (
+                            <span
+                              key={tech}
+                              className="rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono-tech text-[10px] text-cyan-200"
+                            >
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="mt-3.5 space-y-2.5 text-xs leading-relaxed">
+                          <div>
+                            <span className="font-mono-tech text-[10px] font-semibold text-slate-400 uppercase">
+                              Цель:{' '}
+                            </span>
+                            <span className="text-slate-200">{exp.objective}</span>
+                          </div>
+                          <div>
+                            <span className="font-mono-tech text-[10px] font-semibold text-slate-400 uppercase">
+                              Ход испытания:{' '}
+                            </span>
+                            <span className="text-slate-300">{exp.procedure}</span>
+                          </div>
+                          <div>
+                            <span className="font-mono-tech text-[10px] font-semibold text-emerald-400 uppercase">
+                              Результат:{' '}
+                            </span>
+                            <span className="text-emerald-100/90">{exp.findings}</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 rounded border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-relaxed text-amber-100/90">
+                          <div className="font-mono-tech mb-1 flex items-center gap-1.5 text-[10px] font-semibold text-amber-300 uppercase">
+                            <Radio className="h-3.5 w-3.5" />
+                            <span>Зафиксированная аномалия / Побочный эффект</span>
+                          </div>
+                          <span>{exp.anomalyNote}</span>
+                        </div>
+                      </div>
+
+                      {exp.linkedSubjects && exp.linkedSubjects.length > 0 && (
+                        <div className="mt-4 border-t border-slate-800 pt-3">
+                          <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
+                            Связанные лица и объекты:
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {exp.linkedSubjects.map((sub) => (
+                              <button
+                                key={sub.id}
+                                onClick={() => onOpenPerson(sub.id)}
+                                className="cursor-pointer rounded border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1 font-mono-tech text-[11px] text-cyan-200 transition-colors hover:bg-cyan-500/20"
+                              >
+                                {sub.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </>
           )}
         </div>

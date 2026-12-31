@@ -95,31 +95,21 @@ export { TERMINAL_CONFIG } from './terminalConfig';
 
 export const DOSSIER_CATEGORY_META: Record<
   DossierCategory,
-  { title: string; subtitle: string; badge: string; passwordHint: string }
+  { title: string; subtitle: string; badge: string }
 > = {
   special: {
     title: 'Особые Засекреченные',
     subtitle: 'Блок «Альфа»: объекты высшей секретности (1332, 1338, 6235)',
     badge: 'ГРИФ: ОМЕГА',
-    passwordHint: '',
   },
   patients: {
     title: 'Камеры и испытуемые',
     subtitle: 'Вакцины, опыты и зомбированные в разрушенных боксах',
     badge: 'ДОПУСК: БЕТА',
-    passwordHint: '',
   },
   staff: {
-    title: 'Персонал [ЗАШИФРОВАНО]',
+    title: 'Персонал комплекса',
     subtitle: 'Личные дела исчезнувшего и погибшего состава (10 учёных + 10 охраны)',
     badge: 'ШИФР: АЛЬФА',
-    passwordHint: '',
   },
 };
-
-// Все закрытые досье, стенограммы, фото-описания и документы
-// загружаются с сервера Supabase (public.protected_sections) только после разблокировки.
-export const PEOPLE_DOSSIERS: PersonDossier[] = [];
-export const AUDIO_LOGS: AudioLog[] = [];
-export const PHOTO_ARCHIVE: PhotoRecord[] = [];
-export const TERMINAL_DOCUMENTS: TerminalDocument[] = [];

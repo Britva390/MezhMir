@@ -4,9 +4,9 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
-  Radar,
-  ShieldAlert,
+  Map as MapIcon,
   HelpCircle,
+  Compass,
 } from 'lucide-react';
 import { OFFICIAL_RULES, RULE_CATEGORY_TABS } from '../../data/rulesData';
 
@@ -46,10 +46,10 @@ export function RulesAndHelpModule() {
           </div>
           <div>
             <div className="font-mono-tech text-[10px] tracking-[0.2em] text-emerald-400 uppercase">
-              СПРАВОЧНИК ОПЕРАТОРА // MEZHMIR VIRUS RP
+              СПРАВОЧНИК АРХИВА // MEZHMIR VIRUS RP
             </div>
             <h2 className="font-display text-xl font-bold text-white uppercase sm:text-2xl">
-              Памятка по КПК и правила сервера
+              Памятка по архиву и правила сервера
             </h2>
           </div>
         </div>
@@ -65,7 +65,7 @@ export function RulesAndHelpModule() {
             }`}
           >
             <HelpCircle className="h-3.5 w-3.5" />
-            <span>Механики КПК</span>
+            <span>О терминале</span>
           </button>
           <button
             type="button"
@@ -84,58 +84,51 @@ export function RulesAndHelpModule() {
 
       {viewMode === 'guide' && (
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-md border border-red-500/40 bg-[#0d0a0c] p-5">
-            <div className="font-mono-tech mb-2.5 flex items-center gap-2 text-xs font-bold text-red-300 uppercase">
-              <Radar className="h-4 w-4" />
-              <span>Шкала пеленгации и розыска S.T.A.G. (0% → 100%)</span>
+          <div className="rounded-md border border-emerald-500/35 bg-[#0a0f14] p-5">
+            <div className="font-mono-tech mb-2.5 flex items-center gap-2 text-xs font-bold text-emerald-300 uppercase">
+              <Compass className="h-4 w-4" />
+              <span>Открытый архив АРМ-04 «Горизонт»</span>
             </div>
             <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
               <li>
-                <strong className="text-red-300">+25% за неверный пароль или сбой CMD</strong> —
-                любой неудачный ввод ключа или ошибка в мини-игре каскадного CMD-взлома на экране
-                входа в терминал.
+                <strong className="text-emerald-300">Полный доступ без паролей:</strong> все дела
+                персонала, испытуемых и особых объектов (1332, 1338, 6235), аудиозаписи, фотоархив,
+                документы, квантовый комплекс и сводный реестр открыты для изучения.
               </li>
               <li>
-                <strong className="text-red-300">+25% за быструю выгрузку файлов</strong> — если
-                открывать <strong>5 и более</strong> разных досье, аудио, фото или документов
-                менее чем за 12 секунд подряд.
+                <strong className="text-cyan-300">Глобальный поиск (Ctrl+K):</strong> мгновенный
+                поиск по всем досье, стенограммам, снимкам, документам, сывороткам, группировкам,
+                схронам и правилам.
               </li>
               <li>
-                <strong className="text-white">На 100% — выезд отряда S.T.A.G.:</strong> ваши
-                координаты полностью раскрыты, на сервере за вами выдвигается карательная
-                группа!
-              </li>
-              <li>
-                <strong className="text-emerald-300">Остывание следа:</strong> шкала падает на{' '}
-                <strong>−25% каждые 24 часа (сутки)</strong> при отсутствии новых нарушений (либо
-                её может изменить администратор).
+                <strong className="text-amber-300">Аудио и сканы документов:</strong> слушайте
+                оригинальные записи и перехваты с перемоткой по стенограмме, а документы и формулы
+                сывороток можно просматривать как в виде терминала, так и в виде оцифрованного
+                скана.
               </li>
             </ul>
           </div>
 
           <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-5">
-            <div className="font-mono-tech mb-2.5 flex items-center gap-2 text-xs font-bold text-emerald-300 uppercase">
-              <ShieldAlert className="h-4 w-4" />
-              <span>Возможности вашего КПК АРМ-04 «Горизонт»</span>
+            <div className="font-mono-tech mb-2.5 flex items-center gap-2 text-xs font-bold text-cyan-300 uppercase">
+              <MapIcon className="h-4 w-4" />
+              <span>Карта, группировки и схроны</span>
             </div>
             <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
               <li>
-                <strong className="text-emerald-300">Глобальный поиск (Ctrl+K):</strong> ищет
-                сразу по всем уже открытым вами досье, аудио, фото, документам, реестру и правилам.
+                <strong className="text-emerald-300">Тактическая карта Deer Isle:</strong>{' '}
+                масштабирование колёсиком или щипком, полноэкранный режим, ключевые объекты
+                S.T.A.G., схроны и архивные зоны угроз.
               </li>
               <li>
-                <strong className="text-amber-300">Личный блокнот КПК:</strong> сохраняйте
-                найденные на сервере обрывки паролей, позывные и координаты — они привязаны к
-                вашему аккаунту.
+                <strong className="text-cyan-300">Линейка маршрута и азимут:</strong> включите
+                «Линейку» на карте и кликайте по точкам — система рассчитает дистанцию в метрах,
+                азимут в градусах и примерное время пути.
               </li>
               <li>
-                <strong className="text-cyan-300">Радиоэфир и живая карта:</strong> следите за
-                оперативными сводками с острова и временными метками администрации на карте Deer
-                Isle.
-              </li>
-              <li>
-                <strong className="text-purple-300">Достижения и рейтинг:</strong> за открытые
-                секреты и чистую работу без ошибок начисляются очки в таблице лидеров.
+                <strong className="text-purple-300">Оформление КПК:</strong> через кнопку «Стиль»
+                в шапке можно выбрать любую из 7 тем экрана и при необходимости отключить
+                звуковые эффекты терминала.
               </li>
             </ul>
           </div>

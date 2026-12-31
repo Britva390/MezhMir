@@ -7,8 +7,6 @@ import {
   Maximize2,
   Minimize2,
   Move,
-  PlusCircle,
-  Trash2,
   Package,
   AlertTriangle,
   Biohazard,
@@ -24,31 +22,24 @@ import {
 import {
   ISLAND_MAP_IMAGE,
   IslandPointOfInterest,
+  SurvivorStash,
 } from '../../config/islandFactionsData';
-import { usePlayerAuth } from '../../context/PlayerAuthContext';
 import {
-  adminCreateMapMarker,
-  adminDeleteMapMarker,
-  DynamicMapMarker,
-  fetchMapMarkers,
   MapMarkerType,
-} from '../../services/playerAuthService';
-import {
-  adminCreateMapZone,
-  adminDeleteMapZone,
-  DynamicMapZone,
-  fetchMapZones,
   MapZoneType,
-} from '../../services/tacticalPdaService';
+  STATIC_LORE,
+} from '../../data/staticLore';
 
 interface IslandMapViewProps {
   subtitle?: string;
+  defaultShowStashes?: boolean;
+  onSelectPoi?: (poiId: string) => void;
+  onSelectStash?: (stashId: string) => void;
 }
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 6;
 const ZOOM_STEP = 0.5;
-// Deer Isle DayZ map ~16.384 km x 16.384 km (1% = 163.84 m)
 const DEER_ISLE_METERS_PER_PCT = 163.84;
 
 const ZONE_META: Record<
@@ -88,7 +79,7 @@ const ZONE_META: Record<
 
 function calcAzimuthDeg(x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
-  const dy = y1 - y2; // Y grows downwards, North is up
+  const dy = y1 - y2;
   const rad = Math.atan2(dx, dy);
   const deg = (rad * 180) / Math.PI;
   return Math.round((deg + 360) % 360);
@@ -136,41 +127,28 @@ const MARKER_META: Record<
 
 export function IslandMapView({
   subtitle = 'КАРТА // ОЛЕНИЙ ОСТРОВ (DEER ISLE)',
+  defaultShowStashes = false,
+  onSelectPoi,
+  onSelectStash,
 }: IslandMapViewProps) {
-  const { profile, effectiveIsAdmin, loreBundle } = usePlayerAuth();
-  const ISLAND_POINTS = loreBundle.islandPoints;
+  const ISLAND_POINTS = STATIC_LORE.islandPoints;
+  const ISLAND_STASHES = STATIC_LORE.stashes;
+  const markers = STATIC_LORE.mapMarkers;
+  const zones = STATIC_LORE.mapZones;
+
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Dynamic RP markers
-  const [markers, setMarkers] = useState<DynamicMapMarker[]>([]);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const [showPoiLayer, setShowPoiLayer] = useState(true);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
-  const [placingMode, setPlacingMode] = useState(false);
-  const [draftCoord, setDraftCoord] = useState<{ x: number; y: number } | null>(null);
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftNote, setDraftNote] = useState('');
-  const [draftType, setDraftType] = useState<MapMarkerType>('supply');
-  const [markerError, setMarkerError] = useState('');
-  const [savingMarker, setSavingMarker] = useState(false);
-
-  // Dynamic threat / anomaly zones
-  const [zones, setZones] = useState<DynamicMapZone[]>([]);
+  const [showStashesLayer, setShowStashesLayer] = useState(defaultShowStashes);
+  const [selectedStashPinId, setSelectedStashPinId] = useState<string | null>(null);
   const [showZonesLayer, setShowZonesLayer] = useState(true);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
-  const [placingZoneMode, setPlacingZoneMode] = useState(false);
-  const [draftZoneCoord, setDraftZoneCoord] = useState<{ x: number; y: number } | null>(null);
-  const [draftZoneTitle, setDraftZoneTitle] = useState('');
-  const [draftZoneNote, setDraftZoneNote] = useState('');
-  const [draftZoneType, setDraftZoneType] = useState<MapZoneType>('anomaly');
-  const [draftZoneRadius, setDraftZoneRadius] = useState<number>(8);
-  const [draftZoneHours, setDraftZoneHours] = useState<number>(6);
-  const [savingZone, setSavingZone] = useState(false);
 
-  // Tactical route ruler + compass azimuth
   const [rulerMode, setRulerMode] = useState(false);
   const [rulerPoints, setRulerPoints] = useState<
     Array<{ x: number; y: number; sector: string }>
@@ -195,16 +173,6 @@ export function IslandMapView({
     origX: number;
     origY: number;
   } | null>(null);
-
-  const loadMarkers = useCallback(async () => {
-    const [mRes, zRes] = await Promise.all([fetchMapMarkers(), fetchMapZones()]);
-    setMarkers(mRes.markers);
-    setZones(zRes.zones);
-  }, []);
-
-  useEffect(() => {
-    void loadMarkers();
-  }, [loadMarkers]);
 
   const resolveSrc = (path: string) =>
     path.startsWith('http') || path.startsWith('/')
@@ -299,7 +267,6 @@ export function IslandMapView({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerMovedRef.current = false;
-    if (placingMode || placingZoneMode) return;
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
@@ -388,7 +355,7 @@ export function IslandMapView({
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (placingMode || placingZoneMode || rulerMode) return;
+    if (rulerMode) return;
     if (scale >= 3.5) {
       resetView();
     } else {
@@ -412,24 +379,11 @@ export function IslandMapView({
     };
   };
 
-  const handleMapClickForMarker = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (pointerMovedRef.current) return;
+    if (!rulerMode) return;
     const coords = getMapCoordsFromEvent(e);
-    if (!coords) return;
-
-    if (placingZoneMode && effectiveIsAdmin) {
-      setDraftZoneCoord({ x: coords.x, y: coords.y });
-      setMarkerError('');
-      return;
-    }
-
-    if (placingMode && effectiveIsAdmin) {
-      setDraftCoord({ x: coords.x, y: coords.y });
-      setMarkerError('');
-      return;
-    }
-
-    if (rulerMode) {
+    if (coords) {
       setRulerPoints((prev) => [...prev, coords]);
     }
   };
@@ -451,80 +405,6 @@ export function IslandMapView({
       y: Math.round(y * 10) / 10,
       sector: `${letter}-${rowIdx}`,
     });
-  };
-
-  const handleCreateMarker = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draftCoord || !draftTitle.trim()) return;
-    setSavingMarker(true);
-    setMarkerError('');
-    const res = await adminCreateMapMarker({
-      x: draftCoord.x,
-      y: draftCoord.y,
-      title: draftTitle,
-      note: draftNote,
-      markerType: draftType,
-      createdBy: profile?.username ?? 'Админ',
-    });
-    setSavingMarker(false);
-    if (res.error) {
-      setMarkerError(
-        `Ошибка сохранения метки (проверьте migration_v5_rp_suite.sql): ${res.error}`
-      );
-      return;
-    }
-    setDraftCoord(null);
-    setDraftTitle('');
-    setDraftNote('');
-    setPlacingMode(false);
-    void loadMarkers();
-  };
-
-  const handleDeleteMarker = async (id: string) => {
-    const res = await adminDeleteMapMarker(id);
-    if (res.error) {
-      setMarkerError(res.error);
-      return;
-    }
-    setMarkers((prev) => prev.filter((m) => m.id !== id));
-    if (selectedMarkerId === id) setSelectedMarkerId(null);
-  };
-
-  const handleCreateZone = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draftZoneCoord || !draftZoneTitle.trim()) return;
-    setSavingZone(true);
-    setMarkerError('');
-    const res = await adminCreateMapZone({
-      x: draftZoneCoord.x,
-      y: draftZoneCoord.y,
-      radiusPct: draftZoneRadius,
-      zoneType: draftZoneType,
-      title: draftZoneTitle.trim(),
-      note: draftZoneNote.trim(),
-      hoursValid: draftZoneHours,
-      createdBy: profile?.username ?? 'Штаб',
-    });
-    setSavingZone(false);
-    if (res.error) {
-      setMarkerError(`Ошибка создания зоны (проверьте migration_v19_tactical_pda.sql): ${res.error}`);
-      return;
-    }
-    setDraftZoneCoord(null);
-    setDraftZoneTitle('');
-    setDraftZoneNote('');
-    setPlacingZoneMode(false);
-    void loadMarkers();
-  };
-
-  const handleDeleteZone = async (id: string) => {
-    const res = await adminDeleteMapZone(id);
-    if (res.error) {
-      setMarkerError(res.error);
-      return;
-    }
-    setZones((prev) => prev.filter((z) => z.id !== id));
-    if (selectedZoneId === id) setSelectedZoneId(null);
   };
 
   const rulerSegments = rulerPoints.slice(1).map((pt, idx) => {
@@ -557,10 +437,11 @@ export function IslandMapView({
     }
   };
 
-  const selectedMarker =
-    markers.find((m) => m.id === selectedMarkerId) ?? null;
+  const selectedMarker = markers.find((m) => m.id === selectedMarkerId) ?? null;
   const selectedPoiOnMap: IslandPointOfInterest | null =
     ISLAND_POINTS.find((p) => p.id === selectedPoiId) ?? null;
+  const selectedStashPin: SurvivorStash | null =
+    ISLAND_STASHES.find((s) => s.id === selectedStashPinId) ?? null;
 
   const renderMapFrame = (fullscreenMode: boolean) => (
     <div
@@ -582,15 +463,10 @@ export function IslandMapView({
           )}
         </div>
 
-        {/* Zoom + Ruler + Zones + Admin Marker Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              setRulerMode((v) => !v);
-              setPlacingMode(false);
-              setPlacingZoneMode(false);
-            }}
+            onClick={() => setRulerMode((v) => !v)}
             className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
               rulerMode
                 ? 'border-emerald-300 bg-emerald-500 text-slate-950 shadow-[0_0_10px_rgba(16,185,129,0.5)]'
@@ -613,7 +489,7 @@ export function IslandMapView({
                 ? 'border-fuchsia-400/70 bg-fuchsia-500/20 text-fuchsia-200'
                 : 'border-slate-700 bg-[#0b1117] text-slate-400 hover:text-slate-200'
             }`}
-            title="Показать или скрыть динамические зоны угроз и тумана"
+            title="Показать или скрыть архивные зоны угроз и тумана"
           >
             <Radar className="h-3 w-3" />
             <span>Зоны ({zones.length})</span>
@@ -636,46 +512,22 @@ export function IslandMapView({
             <span>Объекты ({ISLAND_POINTS.length})</span>
           </button>
 
-          {effectiveIsAdmin && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setPlacingMode((v) => !v);
-                  setPlacingZoneMode(false);
-                  setRulerMode(false);
-                  setDraftCoord(null);
-                  setDraftZoneCoord(null);
-                }}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2.5 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
-                  placingMode
-                    ? 'border-amber-400 bg-amber-500 text-slate-950'
-                    : 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                }`}
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>{placingMode ? 'Клик на карту' : '+ Метка'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPlacingZoneMode((v) => !v);
-                  setPlacingMode(false);
-                  setRulerMode(false);
-                  setDraftZoneCoord(null);
-                  setDraftCoord(null);
-                }}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2.5 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
-                  placingZoneMode
-                    ? 'border-fuchsia-400 bg-fuchsia-500 text-slate-950'
-                    : 'border-fuchsia-500/45 bg-fuchsia-500/15 text-fuchsia-200 hover:bg-fuchsia-500/25'
-                }`}
-              >
-                <Radar className="h-3.5 w-3.5" />
-                <span>{placingZoneMode ? 'Клик на центр' : '+ Зона'}</span>
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowStashesLayer((v) => !v);
+              if (showStashesLayer) setSelectedStashPinId(null);
+            }}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded border px-2 font-mono-tech text-[10px] font-bold uppercase sm:h-7 ${
+              showStashesLayer
+                ? 'border-amber-400/70 bg-amber-500/20 text-amber-200'
+                : 'border-slate-700 bg-[#0b1117] text-slate-400 hover:text-slate-200'
+            }`}
+            title="Показать или скрыть схроны выживших на карте"
+          >
+            <Package className="h-3 w-3" />
+            <span>Схроны ({ISLAND_STASHES.length})</span>
+          </button>
 
           <button
             type="button"
@@ -748,7 +600,7 @@ export function IslandMapView({
         className={`relative w-full overflow-hidden bg-[#5c789c]/15 select-none ${
           fullscreenMode ? 'flex-1 touch-none' : 'aspect-square max-h-[620px]'
         } ${
-          placingMode || placingZoneMode || rulerMode
+          rulerMode
             ? 'cursor-crosshair'
             : scale > 1
               ? `touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`
@@ -767,7 +619,7 @@ export function IslandMapView({
         >
           <div
             ref={mapBoxRef}
-            onClick={handleMapClickForMarker}
+            onClick={handleMapClick}
             onMouseMove={handleMapMouseMove}
             onMouseLeave={() => setHoverCoord(null)}
             className="relative aspect-[1031/1029] h-full max-h-full w-auto max-w-full"
@@ -779,8 +631,8 @@ export function IslandMapView({
               className="h-full w-full object-contain"
             />
 
-            {/* Dynamic Threat / Anomaly Zones Layer */}
-            {showZonesLayer && (zones.length > 0 || draftZoneCoord) && (
+            {/* Archival Threat / Anomaly Zones Layer */}
+            {showZonesLayer && zones.length > 0 && (
               <svg
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
@@ -803,29 +655,14 @@ export function IslandMapView({
                           if (rulerMode) return;
                           setSelectedMarkerId(null);
                           setSelectedPoiId(null);
+                          setSelectedStashPinId(null);
                           setSelectedZoneId(isSel ? null : z.id);
                         }}
                       />
-                      <circle
-                        cx={z.x}
-                        cy={z.y}
-                        r={0.55}
-                        className={meta.strokeCls}
-                        fill="white"
-                      />
+                      <circle cx={z.x} cy={z.y} r={0.55} className={meta.strokeCls} fill="white" />
                     </g>
                   );
                 })}
-                {draftZoneCoord && (
-                  <circle
-                    cx={draftZoneCoord.x}
-                    cy={draftZoneCoord.y}
-                    r={draftZoneRadius}
-                    className={`${ZONE_META[draftZoneType].fillCls} ${ZONE_META[draftZoneType].strokeCls}`}
-                    strokeWidth={0.45}
-                    strokeDasharray="1 0.6"
-                  />
-                )}
               </svg>
             )}
 
@@ -899,7 +736,10 @@ export function IslandMapView({
                     onClick={(ev) => {
                       ev.stopPropagation();
                       setSelectedMarkerId(null);
+                      setSelectedStashPinId(null);
+                      setSelectedZoneId(null);
                       setSelectedPoiId(isSel ? null : poi.id);
+                      onSelectPoi?.(poi.id);
                     }}
                     style={{
                       left: `${poi.xPct}%`,
@@ -923,6 +763,37 @@ export function IslandMapView({
                 );
               })}
 
+            {/* Stashes Layer */}
+            {showStashesLayer &&
+              ISLAND_STASHES.map((st) => {
+                const isSel = selectedStashPinId === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setSelectedMarkerId(null);
+                      setSelectedPoiId(null);
+                      setSelectedZoneId(null);
+                      setSelectedStashPinId(isSel ? null : st.id);
+                      onSelectStash?.(st.id);
+                    }}
+                    style={{
+                      left: `${st.xPct}%`,
+                      top: `${st.yPct}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`,
+                    }}
+                    title={`${st.code} — ${st.title}`}
+                    className={`absolute z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-amber-200 bg-amber-500 text-slate-950 shadow-[0_0_10px_rgba(245,158,11,0.75)] transition-transform hover:scale-125 ${
+                      isSel ? 'ring-2 ring-white' : ''
+                    }`}
+                  >
+                    <Package className="h-2.5 w-2.5" />
+                  </button>
+                );
+              })}
+
             {/* Dynamic Markers Overlay */}
             {markers.map((m) => {
               const meta = MARKER_META[m.markerType];
@@ -934,6 +805,9 @@ export function IslandMapView({
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation();
+                    setSelectedPoiId(null);
+                    setSelectedStashPinId(null);
+                    setSelectedZoneId(null);
                     setSelectedMarkerId(isSelected ? null : m.id);
                   }}
                   style={{
@@ -957,17 +831,6 @@ export function IslandMapView({
                 </button>
               );
             })}
-
-            {draftCoord && (
-              <div
-                style={{
-                  left: `${draftCoord.x}%`,
-                  top: `${draftCoord.y}%`,
-                  transform: `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`,
-                }}
-                className="pointer-events-none absolute z-20 flex h-6 w-6 animate-ping items-center justify-center rounded-full border-2 border-white bg-amber-400"
-              />
-            )}
           </div>
         </div>
 
@@ -976,22 +839,12 @@ export function IslandMapView({
           <div className="font-mono-tech inline-flex items-center gap-1.5 rounded border border-slate-700/80 bg-black/80 px-2 py-1 text-[9px] text-slate-300 backdrop-blur-sm sm:px-2.5 sm:text-[10px]">
             <Move className="h-3 w-3 shrink-0 text-emerald-400" />
             <span className="hidden sm:inline">
-              {placingZoneMode
-                ? 'РЕЖИМ ЗОНЫ: кликните по центру угрозы на карте'
-                : placingMode
-                  ? 'РЕЖИМ МЕТКИ: кликните в нужную точку карты'
-                  : rulerMode
-                    ? 'РЕЖИМ ЛИНЕЙКИ: кликайте по маршруту для расчёта азимута и дистанции'
-                    : 'Колёсико или «+ / −» для приближения • Клик по меткам и зонам — детали'}
+              {rulerMode
+                ? 'РЕЖИМ ЛИНЕЙКИ: кликайте по маршруту для расчёта азимута и дистанции'
+                : 'Колёсико или «+ / −» для приближения • Клик по меткам, зонам и объектам — детали'}
             </span>
             <span className="sm:hidden">
-              {placingZoneMode
-                ? 'Тапните центр зоны'
-                : placingMode
-                  ? 'Тапните на точку карты'
-                  : rulerMode
-                    ? 'Тапайте точки маршрута'
-                    : 'Щипок / «+ / −» • Тап по метке'}
+              {rulerMode ? 'Тапайте точки маршрута' : 'Щипок / «+ / −» • Тап по метке'}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -999,7 +852,8 @@ export function IslandMapView({
               <div className="font-mono-tech hidden items-center gap-1.5 rounded border border-emerald-500/40 bg-black/85 px-2.5 py-1 text-[10px] text-emerald-300 backdrop-blur-sm sm:inline-flex">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                 <span>
-                  X:{hoverCoord.x.toFixed(1)}% · Y:{hoverCoord.y.toFixed(1)}% // СЕКТОР {hoverCoord.sector}
+                  X:{hoverCoord.x.toFixed(1)}% · Y:{hoverCoord.y.toFixed(1)}% // СЕКТОР{' '}
+                  {hoverCoord.sector}
                 </span>
               </div>
             )}
@@ -1064,89 +918,6 @@ export function IslandMapView({
         </div>
       )}
 
-      {/* Admin Draft Zone Form */}
-      {draftZoneCoord && effectiveIsAdmin && (
-        <form
-          onSubmit={handleCreateZone}
-          className="space-y-2.5 border-t border-fuchsia-500/40 bg-[#0d0814] p-3.5"
-        >
-          <div className="flex items-center justify-between font-mono-tech text-xs font-bold text-fuchsia-300 uppercase">
-            <span>
-              Новая зона угрозы (X: {draftZoneCoord.x}% · Y: {draftZoneCoord.y}%)
-            </span>
-            <button
-              type="button"
-              onClick={() => setDraftZoneCoord(null)}
-              className="cursor-pointer text-slate-400 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <input
-              type="text"
-              value={draftZoneTitle}
-              onChange={(e) => setDraftZoneTitle(e.target.value)}
-              placeholder="Название (напр. Квантовый туман)..."
-              required
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-white focus:border-fuchsia-400 focus:outline-none"
-            />
-            <select
-              value={draftZoneType}
-              onChange={(e) => setDraftZoneType(e.target.value as MapZoneType)}
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-fuchsia-200 focus:border-fuchsia-400 focus:outline-none"
-            >
-              <option value="anomaly">Квантовая аномалия / Туман</option>
-              <option value="raid">Опасный рейд / Патруль</option>
-              <option value="bio">Зона биозаражения</option>
-              <option value="safe">Безопасный периметр</option>
-            </select>
-            <div className="flex items-center gap-2 rounded border border-slate-700 bg-black/70 px-2.5 py-1">
-              <span className="font-mono-tech text-[10px] text-slate-400">Радиус:</span>
-              <input
-                type="range"
-                min={3}
-                max={25}
-                value={draftZoneRadius}
-                onChange={(e) => setDraftZoneRadius(Number(e.target.value))}
-                className="flex-1 accent-fuchsia-400"
-              />
-              <span className="font-mono-tech text-[10px] text-fuchsia-200">
-                {formatMeters(Math.round(draftZoneRadius * DEER_ISLE_METERS_PER_PCT))}
-              </span>
-            </div>
-            <select
-              value={draftZoneHours}
-              onChange={(e) => setDraftZoneHours(Number(e.target.value))}
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-slate-200 focus:border-fuchsia-400 focus:outline-none"
-            >
-              <option value={1}>Действует: 1 час</option>
-              <option value={3}>Действует: 3 часа</option>
-              <option value={6}>Действует: 6 часов</option>
-              <option value={12}>Действует: 12 часов</option>
-              <option value={24}>Действует: 24 часа</option>
-              <option value={0}>Бессрочно</option>
-            </select>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={draftZoneNote}
-              onChange={(e) => setDraftZoneNote(e.target.value)}
-              placeholder="Предупреждение для выживших (необязательно)..."
-              className="font-mono-tech min-w-[240px] flex-1 rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-slate-200 focus:border-fuchsia-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={savingZone || !draftZoneTitle.trim()}
-              className="cursor-pointer rounded bg-fuchsia-500 px-4 py-1.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-fuchsia-400 disabled:opacity-50"
-            >
-              {savingZone ? 'Развёртывание...' : 'Разместить зону'}
-            </button>
-          </div>
-        </form>
-      )}
-
       {selectedZone && (
         <div className="flex flex-wrap items-start justify-between gap-3 border-t border-fuchsia-500/35 bg-[#0c0813] p-3.5">
           <div>
@@ -1172,92 +943,19 @@ export function IslandMapView({
               {selectedZone.expiresAt && (
                 <span className="inline-flex items-center gap-1 text-amber-300">
                   <Clock className="h-3 w-3" />
-                  До {new Date(selectedZone.expiresAt).toLocaleString('ru-RU')}
+                  Архивная отметка ({new Date(selectedZone.createdAt).toLocaleDateString('ru-RU')})
                 </span>
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {effectiveIsAdmin && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteZone(selectedZone.id)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 uppercase hover:bg-red-500/30"
-              >
-                <Trash2 className="h-3 w-3" />
-                <span>Снять зону</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSelectedZoneId(null)}
-              className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Marker Details or Admin Draft Form */}
-      {markerError && (
-        <div className="border-t border-red-500/40 bg-red-950/30 px-3.5 py-2 font-mono-tech text-xs text-red-200">
-          {markerError}
-        </div>
-      )}
-
-      {draftCoord && effectiveIsAdmin && (
-        <form
-          onSubmit={handleCreateMarker}
-          className="space-y-2.5 border-t border-amber-500/40 bg-[#0b1016] p-3.5"
-        >
-          <div className="flex items-center justify-between font-mono-tech text-xs font-bold text-amber-300 uppercase">
-            <span>
-              Новая метка на карте (X: {draftCoord.x}% · Y: {draftCoord.y}%)
-            </span>
-            <button
-              type="button"
-              onClick={() => setDraftCoord(null)}
-              className="cursor-pointer text-slate-400 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <input
-              type="text"
-              value={draftTitle}
-              onChange={(e) => setDraftTitle(e.target.value)}
-              placeholder="Название метки..."
-              required
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
-            />
-            <select
-              value={draftType}
-              onChange={(e) => setDraftType(e.target.value as MapMarkerType)}
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
-            >
-              <option value="supply">Груз / Снабжение</option>
-              <option value="danger">Угроза / Опасность</option>
-              <option value="quarantine">Карантин / Блокпост</option>
-              <option value="radio">Радиосигнал / Маяк</option>
-            </select>
-            <input
-              type="text"
-              value={draftNote}
-              onChange={(e) => setDraftNote(e.target.value)}
-              placeholder="Описание (необязательно)..."
-              className="font-mono-tech rounded border border-slate-700 bg-black/70 px-3 py-1.5 text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
           <button
-            type="submit"
-            disabled={savingMarker || !draftTitle.trim()}
-            className="cursor-pointer rounded bg-amber-500 px-4 py-1.5 font-mono-tech text-xs font-bold text-slate-950 uppercase hover:bg-amber-400 disabled:opacity-50"
+            type="button"
+            onClick={() => setSelectedZoneId(null)}
+            className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
           >
-            {savingMarker ? 'Сохранение...' : 'Поставить метку на карту'}
+            <X className="h-3.5 w-3.5" />
           </button>
-        </form>
+        </div>
       )}
 
       {selectedMarker && (
@@ -1279,30 +977,16 @@ export function IslandMapView({
               <p className="mt-1 text-xs text-slate-300">{selectedMarker.note}</p>
             )}
             <div className="mt-1 font-mono-tech text-[10px] text-slate-500">
-              Координаты: X {selectedMarker.x}% / Y {selectedMarker.y}% ·{' '}
-              {new Date(selectedMarker.createdAt).toLocaleString('ru-RU')}
+              Координаты: X {selectedMarker.x}% / Y {selectedMarker.y}%
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            {effectiveIsAdmin && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteMarker(selectedMarker.id)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-500/50 bg-red-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 uppercase hover:bg-red-500/30"
-              >
-                <Trash2 className="h-3 w-3" />
-                <span>Удалить</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSelectedMarkerId(null)}
-              className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedMarkerId(null)}
+            className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -1325,6 +1009,32 @@ export function IslandMapView({
           <button
             type="button"
             onClick={() => setSelectedPoiId(null)}
+            className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {selectedStashPin && (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-amber-500/35 bg-[#120e07] p-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-amber-200 uppercase">
+                {selectedStashPin.code}
+              </span>
+              <span className="font-mono-tech text-[10px] text-slate-400 uppercase">
+                {selectedStashPin.gridCoord}
+              </span>
+            </div>
+            <div className="font-display mt-1 text-base font-bold text-white uppercase">
+              {selectedStashPin.title}
+            </div>
+            <p className="mt-1 text-xs text-amber-100/90">{selectedStashPin.exactCoords}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedStashPinId(null)}
             className="cursor-pointer rounded border border-slate-700 bg-black/40 p-1 text-slate-400 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />

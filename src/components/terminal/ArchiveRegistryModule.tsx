@@ -29,10 +29,8 @@ import {
   RegistrySectionId,
   SerumEntry,
 } from '../../config/archiveRegistryData';
-import { TERMINAL_CONFIG } from '../../config/terminalData';
-import { usePlayerAuth } from '../../context/PlayerAuthContext';
+import { STATIC_LORE } from '../../data/staticLore';
 import { BunkerBlueprintSvg } from './ArchiveVisuals';
-import { SectionLockGate } from './SectionLockGate';
 import { SerumScannedDocument } from './SerumScannedDocument';
 
 const resolveFacilityPhoto = (code: string, name: string, idx: number) => {
@@ -218,9 +216,6 @@ const EXPERIMENT_PHOTO_MAP: Record<string, { src: string; caption: string }> = {
 };
 
 interface ArchiveRegistryModuleProps {
-  isUnlocked: boolean;
-  onUnlock: () => void;
-  onLock: () => void;
   onOpenPerson: (personId: string) => void;
   initialSection?: RegistrySectionId;
 }
@@ -256,13 +251,9 @@ const TIER_COLOR_MAP: Record<
 };
 
 export function ArchiveRegistryModule({
-  isUnlocked,
-  onUnlock,
-  onLock,
   onOpenPerson,
   initialSection = 'overview',
 }: ArchiveRegistryModuleProps) {
-  const { trackFileOpen, loreBundle, loreLoading } = usePlayerAuth();
   const [activeSection, setActiveSection] = useState<RegistrySectionId>(initialSection);
   const [expGroup, setExpGroup] = useState<ExperimentGroupId | 'all'>('all');
   const [sealedNoticeOpen, setSealedNoticeOpen] = useState(false);
@@ -277,30 +268,7 @@ export function ArchiveRegistryModule({
   const resolveMedia = (path: string) =>
     path.startsWith('http') || path.startsWith('/')
       ? path
-      : `${import.meta.env.BASE_URL}${path}`;
-
-  if (!isUnlocked) {
-    return (
-      <SectionLockGate
-        title="Сводный реестр дампа комплекса"
-        subtitle="Восстановленные протоколы экспериментов, сывороток, объектов и хронология инцидента на Оленьем острове."
-        badge="ДАМП-09 // СВОДНЫЙ РЕЕСТР"
-        sectionKey="registry"
-        targetKey="REGISTRY"
-        expectedPasswords={TERMINAL_CONFIG.passwords.registry}
-        hintCode={TERMINAL_CONFIG.passwords.registry[0] ?? '—'}
-        onUnlock={onUnlock}
-      />
-    );
-  }
-
-  if (!loreBundle.registry) {
-    return (
-      <div className="rounded-md border border-slate-800 bg-[#0a0f14] p-6 font-mono-tech text-xs text-slate-400">
-        {loreLoading ? 'Загрузка сводного реестра дампа...' : 'Данные сводного реестра пока недоступны.'}
-      </div>
-    );
-  }
+      : `${import.meta.env.BASE_URL}${path.replace(/^\.\//, '')}`;
 
   const {
     overview: OVERVIEW_DATA,
@@ -314,7 +282,7 @@ export function ArchiveRegistryModule({
     incidentTimeline: INCIDENT_TIMELINE,
     relatedOrganizations: RELATED_ORGANIZATIONS,
     reconstruction: STAG_RECONSTRUCTION,
-  } = loreBundle.registry ?? EMPTY_REGISTRY_PAYLOAD;
+  } = STATIC_LORE.registry ?? EMPTY_REGISTRY_PAYLOAD;
 
   const filteredExperiments =
     expGroup === 'all'
@@ -340,23 +308,13 @@ export function ArchiveRegistryModule({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onLock}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 font-mono-tech text-xs text-slate-300 hover:border-red-500/50 hover:text-red-300"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>Закрыть реестр</span>
-            </button>
-            <button
-              onClick={() => onOpenPerson('person-1332')}
-              className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-500/45 bg-red-500/15 px-3.5 py-2 font-mono-tech text-xs font-semibold text-red-200 uppercase transition-colors hover:bg-red-500/25"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>К объекту 1332</span>
-            </button>
-          </div>
+          <button
+            onClick={() => onOpenPerson('person-1332')}
+            className="inline-flex cursor-pointer items-center gap-2 rounded border border-red-500/45 bg-red-500/15 px-3.5 py-2 font-mono-tech text-xs font-semibold text-red-200 uppercase transition-colors hover:bg-red-500/25"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>К объекту 1332</span>
+          </button>
         </div>
 
         {/* Section Tabs Grid */}
@@ -366,10 +324,7 @@ export function ArchiveRegistryModule({
             return (
               <button
                 key={sec.id}
-                onClick={() => {
-                  setActiveSection(sec.id);
-                  trackFileOpen(`registry:${sec.id}`, sec.label);
-                }}
+                onClick={() => setActiveSection(sec.id)}
                 className={`flex cursor-pointer items-center justify-between gap-2 rounded border px-3 py-2 text-left transition-all ${
                   active
                     ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
@@ -425,7 +380,6 @@ export function ArchiveRegistryModule({
             </div>
           </div>
 
-          {/* Уровни допуска */}
           <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
             <div className="font-mono-tech mb-3 text-xs font-semibold text-amber-300 uppercase">
               УРОВНИ ДОПУСКА В КОНТУРЕ АРМ-04
@@ -446,7 +400,6 @@ export function ArchiveRegistryModule({
             </div>
           </div>
 
-          {/* Руководство и подразделения */}
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
               <div className="font-mono-tech mb-3 text-xs font-semibold text-emerald-400 uppercase">
@@ -528,7 +481,6 @@ export function ArchiveRegistryModule({
             </p>
           </div>
 
-          {/* История по периодам */}
           <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
             <div className="font-mono-tech mb-3 text-xs font-semibold text-emerald-400 uppercase">
               ИСТОРИЯ ПРИСУТСТВИЯ ПО ПЕРИОДАМ (ЧАСТИЧНАЯ РЕКОНСТРУКЦИЯ)
@@ -548,7 +500,6 @@ export function ArchiveRegistryModule({
             </div>
           </div>
 
-          {/* Структура и Направления */}
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
               <div className="font-mono-tech mb-3 text-xs font-semibold text-emerald-400 uppercase">
@@ -585,7 +536,6 @@ export function ArchiveRegistryModule({
             </div>
           </div>
 
-          {/* Следы в дампе + Гипотезы */}
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
               <div className="font-mono-tech mb-3 text-xs font-semibold text-red-300 uppercase">
@@ -635,72 +585,72 @@ export function ArchiveRegistryModule({
             {FACILITIES_DATA.map((fac, idx) => {
               const facPhoto = resolveFacilityPhoto(fac.code, fac.name, idx);
               return (
-              <div
-                key={fac.code}
-                className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
-              >
-                <div>
-                  <div className="font-mono-tech flex items-center gap-2 text-[11px] font-semibold text-emerald-400 uppercase">
-                    <Building2 className="h-3.5 w-3.5" />
-                    <span>{fac.code}</span>
-                  </div>
-                  <h3 className="font-display mt-1.5 text-xl font-bold text-white uppercase">
-                    {fac.name}
-                  </h3>
-                  <div className="mt-1 font-mono-tech text-[11px] text-amber-300/90">
-                    {fac.role}
+                <div
+                  key={fac.code}
+                  className="flex flex-col justify-between rounded border border-slate-800 bg-[#0a0f14] p-5"
+                >
+                  <div>
+                    <div className="font-mono-tech flex items-center gap-2 text-[11px] font-semibold text-emerald-400 uppercase">
+                      <Building2 className="h-3.5 w-3.5" />
+                      <span>{fac.code}</span>
+                    </div>
+                    <h3 className="font-display mt-1.5 text-xl font-bold text-white uppercase">
+                      {fac.name}
+                    </h3>
+                    <div className="mt-1 font-mono-tech text-[11px] text-amber-300/90">
+                      {fac.role}
+                    </div>
+
+                    {facPhoto && (
+                      <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedExpPhoto({
+                              src: resolveMedia(facPhoto.src),
+                              caption: facPhoto.caption,
+                              code: fac.code,
+                            })
+                          }
+                          className="group relative block w-full cursor-zoom-in overflow-hidden"
+                        >
+                          <img
+                            src={resolveMedia(facPhoto.src)}
+                            alt={facPhoto.caption}
+                            loading="lazy"
+                            className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+                          <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                            <ZoomIn className="h-3 w-3 text-emerald-400" />
+                            <span>Увеличить</span>
+                          </div>
+                        </button>
+                        <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                          {facPhoto.caption}
+                        </figcaption>
+                      </figure>
+                    )}
+
+                    <p className="mt-3 text-xs leading-relaxed text-slate-300">{fac.details}</p>
                   </div>
 
-                  {facPhoto && (
-                    <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomedExpPhoto({
-                            src: resolveMedia(facPhoto.src),
-                            caption: facPhoto.caption,
-                            code: fac.code,
-                          })
-                        }
-                        className="group relative block w-full cursor-zoom-in overflow-hidden"
-                      >
-                        <img
-                          src={resolveMedia(facPhoto.src)}
-                          alt={facPhoto.caption}
-                          loading="lazy"
-                          className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
-                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
-                          <ZoomIn className="h-3 w-3 text-emerald-400" />
-                          <span>Увеличить</span>
-                        </div>
-                      </button>
-                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
-                        {facPhoto.caption}
-                      </figcaption>
-                    </figure>
-                  )}
-
-                  <p className="mt-3 text-xs leading-relaxed text-slate-300">{fac.details}</p>
+                  <div className="mt-4 border-t border-slate-800 pt-3">
+                    <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
+                      Учтённые помещения / узлы:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {fac.units.map((u) => (
+                        <span
+                          key={u}
+                          className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300"
+                        >
+                          {u}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-
-                <div className="mt-4 border-t border-slate-800 pt-3">
-                  <div className="font-mono-tech mb-2 text-[10px] text-slate-500 uppercase">
-                    Учтённые помещения / узлы:
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {fac.units.map((u) => (
-                      <span
-                        key={u}
-                        className="rounded border border-slate-700 bg-black/50 px-2 py-0.5 font-mono-tech text-[10px] text-slate-300"
-                      >
-                        {u}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
               );
             })}
           </div>
@@ -728,7 +678,6 @@ export function ArchiveRegistryModule({
             </div>
           </div>
 
-          {/* Responsive Table (Desktop) */}
           <div className="hidden overflow-x-auto rounded border border-slate-800 bg-[#0a0f14] md:block">
             <table className="w-full min-w-[740px] border-collapse text-left text-xs">
               <thead>
@@ -776,7 +725,6 @@ export function ArchiveRegistryModule({
             </table>
           </div>
 
-          {/* Mobile Cards */}
           <div className="space-y-3 md:hidden">
             {DUMP_INFECTED_CLASSES.map((cls) => {
               const style = TIER_COLOR_MAP[cls.color];
@@ -823,7 +771,6 @@ export function ArchiveRegistryModule({
       {/* SECTION 05: СЫВОРОТКИ И ПРЕПАРАТЫ */}
       {activeSection === 'serums' && (
         <div className="space-y-5">
-          {/* Responsive Summary Table */}
           <div className="overflow-x-auto rounded border border-slate-800 bg-[#0a0f14]">
             <table className="w-full min-w-[760px] border-collapse text-left text-xs">
               <thead>
@@ -865,7 +812,6 @@ export function ArchiveRegistryModule({
             </table>
           </div>
 
-          {/* Detailed Serum Cards + Scanned Paper Formula Document */}
           <div className="space-y-4">
             {SERUMS_DATA.map((serum) => {
               const isOpen = expandedSerum === serum.id;
@@ -894,7 +840,11 @@ export function ArchiveRegistryModule({
                       onClick={() => setExpandedSerum(isOpen ? '' : serum.id)}
                       className="mt-3 inline-flex cursor-pointer items-center gap-1.5 font-mono-tech text-[11px] text-emerald-400 hover:text-emerald-300"
                     >
-                      {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      {isOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
                       <span>{isOpen ? 'Свернуть выписку' : 'Развернуть архивную выписку'}</span>
                     </button>
 
@@ -912,7 +862,9 @@ export function ArchiveRegistryModule({
                           </span>
                           <span>{serum.detailedCard.archivalNote}</span>
                         </div>
-                        {(serum.id === 'omega-c' || serum.id === 'p-1332' || serum.id === 'gamma-3') && (
+                        {(serum.id === 'omega-c' ||
+                          serum.id === 'p-1332' ||
+                          serum.id === 'gamma-3') && (
                           <button
                             onClick={() => onOpenPerson('person-1332')}
                             className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-red-200 hover:bg-red-500/20"
@@ -924,7 +876,6 @@ export function ArchiveRegistryModule({
                     )}
                   </div>
 
-                  {/* Оцифрованный бумажный документ формулы */}
                   <SerumScannedDocument
                     serum={serum}
                     variant="preview"
@@ -940,7 +891,6 @@ export function ArchiveRegistryModule({
       {/* SECTION 06: РЕЕСТР ЭКСПЕРИМЕНТОВ */}
       {activeSection === 'experiments' && (
         <div className="space-y-5">
-          {/* Связь: Учёный — Пациент (5 программ дампа) */}
           <div className="rounded border border-slate-800 bg-[#0a0f14] p-5">
             <div className="font-mono-tech mb-3 flex items-center gap-2 text-xs font-semibold text-amber-300 uppercase">
               <Network className="h-4 w-4" />
@@ -1051,128 +1001,128 @@ export function ArchiveRegistryModule({
             {filteredExperiments.map((exp) => {
               const expPhoto = exp.image ?? EXPERIMENT_PHOTO_MAP[exp.code];
               return (
-              <div
-                key={exp.code}
-                className={`flex flex-col justify-between rounded border bg-[#0a0f14] p-4 ${
-                  exp.isSealedFile ? 'border-red-500/45 bg-red-950/10' : 'border-slate-800'
-                }`}
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-tech text-xs font-bold text-emerald-400">
-                      {exp.code} · {exp.groupLabel}
-                    </span>
-                    <span
-                      className={`rounded border px-2 py-0.5 font-mono-tech text-[9px] font-semibold uppercase ${
-                        exp.isSealedFile
-                          ? 'border-red-500/60 bg-red-500/20 text-red-200'
-                          : 'border-slate-700 bg-black/50 text-slate-300'
-                      }`}
-                    >
-                      {exp.status}
-                    </span>
+                <div
+                  key={exp.code}
+                  className={`flex flex-col justify-between rounded border bg-[#0a0f14] p-4 ${
+                    exp.isSealedFile ? 'border-red-500/45 bg-red-950/10' : 'border-slate-800'
+                  }`}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono-tech text-xs font-bold text-emerald-400">
+                        {exp.code} · {exp.groupLabel}
+                      </span>
+                      <span
+                        className={`rounded border px-2 py-0.5 font-mono-tech text-[9px] font-semibold uppercase ${
+                          exp.isSealedFile
+                            ? 'border-red-500/60 bg-red-500/20 text-red-200'
+                            : 'border-slate-700 bg-black/50 text-slate-300'
+                        }`}
+                      >
+                        {exp.status}
+                      </span>
+                    </div>
+
+                    <h3 className="font-display mt-1.5 text-lg font-bold text-white uppercase">
+                      {exp.title}
+                    </h3>
+
+                    {expPhoto && (
+                      <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedExpPhoto({
+                              src: resolveMedia(expPhoto.src),
+                              caption: expPhoto.caption,
+                              code: exp.code,
+                            })
+                          }
+                          className="group relative block w-full cursor-zoom-in overflow-hidden"
+                        >
+                          <img
+                            src={resolveMedia(expPhoto.src)}
+                            alt={expPhoto.caption}
+                            loading="lazy"
+                            className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
+                          <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-emerald-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-emerald-300 uppercase">
+                            <Camera className="h-3 w-3" />
+                            <span>ФОТО // {exp.code}</span>
+                          </div>
+                          <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
+                            <ZoomIn className="h-3 w-3 text-emerald-400" />
+                            <span>Увеличить</span>
+                          </div>
+                        </button>
+                        <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
+                          {expPhoto.caption}
+                        </figcaption>
+                      </figure>
+                    )}
+
+                    <div className="mt-3 space-y-1.5 text-xs leading-relaxed">
+                      <div>
+                        <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                          Цель:{' '}
+                        </span>
+                        <span className="text-slate-200">{exp.goal}</span>
+                      </div>
+                      <div>
+                        <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                          Методика:{' '}
+                        </span>
+                        <span className="text-slate-300">{exp.method}</span>
+                      </div>
+                      <div>
+                        <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                          Субъекты:{' '}
+                        </span>
+                        <span className="text-slate-300">{exp.subjects}</span>
+                      </div>
+                      <div>
+                        <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
+                          Результат:{' '}
+                        </span>
+                        <span className="text-amber-100/90">{exp.result}</span>
+                      </div>
+                    </div>
                   </div>
 
-                  <h3 className="font-display mt-1.5 text-lg font-bold text-white uppercase">
-                    {exp.title}
-                  </h3>
-
-                  {expPhoto && (
-                    <figure className="mt-3 overflow-hidden rounded border border-slate-800 bg-black/60">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomedExpPhoto({
-                            src: resolveMedia(expPhoto.src),
-                            caption: expPhoto.caption,
-                            code: exp.code,
-                          })
-                        }
-                        className="group relative block w-full cursor-zoom-in overflow-hidden"
-                      >
-                        <img
-                          src={resolveMedia(expPhoto.src)}
-                          alt={expPhoto.caption}
-                          loading="lazy"
-                          className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
-                        <div className="absolute top-2 left-2 flex items-center gap-1 rounded border border-emerald-500/40 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-emerald-300 uppercase">
-                          <Camera className="h-3 w-3" />
-                          <span>ФОТО // {exp.code}</span>
-                        </div>
-                        <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded border border-slate-700 bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] text-slate-200">
-                          <ZoomIn className="h-3 w-3 text-emerald-400" />
-                          <span>Увеличить</span>
-                        </div>
-                      </button>
-                      <figcaption className="border-t border-slate-800/90 px-3 py-1.5 font-mono-tech text-[10px] text-slate-400">
-                        {expPhoto.caption}
-                      </figcaption>
-                    </figure>
+                  {(exp.isSealedFile ||
+                    exp.is1332Linked ||
+                    (exp.linkedSubjects && exp.linkedSubjects.length > 0)) && (
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                      {exp.isSealedFile && (
+                        <button
+                          onClick={() => setSealedNoticeOpen(true)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/60 bg-red-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 uppercase hover:bg-red-500/25"
+                        >
+                          <FileWarning className="h-3.5 w-3.5" />
+                          <span>ДОСТУП ЗАКРЫТ / ФАЙЛ ИЗЪЯТ</span>
+                        </button>
+                      )}
+                      {exp.linkedSubjects?.map((sub) => (
+                        <button
+                          key={sub.id}
+                          onClick={() => onOpenPerson(sub.id)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-emerald-300 hover:bg-emerald-500/20"
+                        >
+                          <span>{sub.label}</span>
+                        </button>
+                      ))}
+                      {exp.is1332Linked && (
+                        <button
+                          onClick={() => onOpenPerson('person-1332')}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-black/50 px-2.5 py-1 font-mono-tech text-[10px] text-slate-300 hover:border-red-500/40 hover:text-red-200"
+                        >
+                          <span>К объекту 1332</span>
+                        </button>
+                      )}
+                    </div>
                   )}
-
-                  <div className="mt-3 space-y-1.5 text-xs leading-relaxed">
-                    <div>
-                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
-                        Цель:{' '}
-                      </span>
-                      <span className="text-slate-200">{exp.goal}</span>
-                    </div>
-                    <div>
-                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
-                        Методика:{' '}
-                      </span>
-                      <span className="text-slate-300">{exp.method}</span>
-                    </div>
-                    <div>
-                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
-                        Субъекты:{' '}
-                      </span>
-                      <span className="text-slate-300">{exp.subjects}</span>
-                    </div>
-                    <div>
-                      <span className="font-mono-tech text-[10px] text-slate-500 uppercase">
-                        Результат:{' '}
-                      </span>
-                      <span className="text-amber-100/90">{exp.result}</span>
-                    </div>
-                  </div>
                 </div>
-
-                {(exp.isSealedFile ||
-                  exp.is1332Linked ||
-                  (exp.linkedSubjects && exp.linkedSubjects.length > 0)) && (
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-                    {exp.isSealedFile && (
-                      <button
-                        onClick={() => setSealedNoticeOpen(true)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-red-500/60 bg-red-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-bold text-red-200 uppercase hover:bg-red-500/25"
-                      >
-                        <FileWarning className="h-3.5 w-3.5" />
-                        <span>ДОСТУП ЗАКРЫТ / ФАЙЛ ИЗЪЯТ</span>
-                      </button>
-                    )}
-                    {exp.linkedSubjects?.map((sub) => (
-                      <button
-                        key={sub.id}
-                        onClick={() => onOpenPerson(sub.id)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[10px] text-emerald-300 hover:bg-emerald-500/20"
-                      >
-                        <span>{sub.label}</span>
-                      </button>
-                    ))}
-                    {exp.is1332Linked && (
-                      <button
-                        onClick={() => onOpenPerson('person-1332')}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-700 bg-black/50 px-2.5 py-1 font-mono-tech text-[10px] text-slate-300 hover:border-red-500/40 hover:text-red-200"
-                      >
-                        <span>К объекту 1332</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
               );
             })}
           </div>
@@ -1183,10 +1133,7 @@ export function ArchiveRegistryModule({
       {activeSection === 'protocols' && (
         <div className="space-y-4">
           {SECURITY_PROTOCOLS.map((prot) => (
-            <div
-              key={prot.code}
-              className="rounded border border-slate-800 bg-[#0a0f14] p-5"
-            >
+            <div key={prot.code} className="rounded border border-slate-800 bg-[#0a0f14] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono-tech flex items-center gap-2 text-xs font-bold text-red-400 uppercase">
                   <ShieldAlert className="h-4 w-4" />
@@ -1200,7 +1147,6 @@ export function ArchiveRegistryModule({
                 {prot.title}
               </h3>
 
-              {/* Визуальная блок-схема срабатывания */}
               <div className="mt-3 flex flex-col gap-2 text-xs leading-relaxed md:flex-row md:items-stretch">
                 <div className="flex-1 rounded border border-amber-500/35 bg-amber-950/15 p-3">
                   <div className="font-mono-tech text-[10px] font-bold text-amber-300 uppercase">
@@ -1240,10 +1186,7 @@ export function ArchiveRegistryModule({
       {activeSection === 'organizations' && (
         <div className="grid gap-4 lg:grid-cols-2">
           {RELATED_ORGANIZATIONS.map((org) => (
-            <div
-              key={org.name}
-              className="rounded border border-slate-800 bg-[#0a0f14] p-5"
-            >
+            <div key={org.name} className="rounded border border-slate-800 bg-[#0a0f14] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono-tech flex items-center gap-2 text-xs font-bold text-emerald-400 uppercase">
                   <Network className="h-4 w-4" />
@@ -1273,50 +1216,50 @@ export function ArchiveRegistryModule({
               {INCIDENT_TIMELINE.map((item) => {
                 const stepPhoto = INCIDENT_STEP_PHOTO[item.step];
                 return (
-                <div
-                  key={item.step}
-                  className="flex flex-col gap-3 rounded border border-slate-800 bg-black/40 p-4 sm:flex-row sm:items-start sm:gap-4"
-                >
-                  <div className="flex shrink-0 items-center gap-2 sm:w-44 sm:flex-col sm:items-start sm:gap-1">
-                    <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-mono-tech text-xs font-bold text-red-300">
-                      ШАГ {item.step}
-                    </span>
-                    <span className="font-mono-tech text-[9px] text-slate-500 uppercase">
-                      {item.marker}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-display text-base font-bold text-white uppercase">
-                      {item.title}
-                    </h4>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.detail}</p>
-                  </div>
-                  {stepPhoto && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setZoomedExpPhoto({
-                          src: resolveMedia(stepPhoto.src),
-                          caption: stepPhoto.caption,
-                          code: `ШАГ ${item.step}`,
-                        })
-                      }
-                      className="group relative h-24 w-full shrink-0 cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black sm:w-40"
-                    >
-                      <img
-                        src={resolveMedia(stepPhoto.src)}
-                        alt={stepPhoto.caption}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                      <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
-                        <ZoomIn className="h-2.5 w-2.5" />
-                        <span>Улика</span>
+                  <div
+                    key={item.step}
+                    className="flex flex-col gap-3 rounded border border-slate-800 bg-black/40 p-4 sm:flex-row sm:items-start sm:gap-4"
+                  >
+                    <div className="flex shrink-0 items-center gap-2 sm:w-44 sm:flex-col sm:items-start sm:gap-1">
+                      <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-mono-tech text-xs font-bold text-red-300">
+                        ШАГ {item.step}
                       </span>
-                    </button>
-                  )}
-                </div>
+                      <span className="font-mono-tech text-[9px] text-slate-500 uppercase">
+                        {item.marker}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-display text-base font-bold text-white uppercase">
+                        {item.title}
+                      </h4>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.detail}</p>
+                    </div>
+                    {stepPhoto && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedExpPhoto({
+                            src: resolveMedia(stepPhoto.src),
+                            caption: stepPhoto.caption,
+                            code: `ШАГ ${item.step}`,
+                          })
+                        }
+                        className="group relative h-24 w-full shrink-0 cursor-zoom-in overflow-hidden rounded border border-slate-700 bg-black sm:w-40"
+                      >
+                        <img
+                          src={resolveMedia(stepPhoto.src)}
+                          alt={stepPhoto.caption}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-mono-tech text-[9px] text-emerald-300">
+                          <ZoomIn className="h-2.5 w-2.5" />
+                          <span>Улика</span>
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -1344,16 +1287,12 @@ export function ArchiveRegistryModule({
         </div>
       )}
 
-      {/* Модальное окно: Увеличенный оцифрованный бланк сыворотки */}
       {zoomedScanSerum && (
         <div
           onClick={() => setZoomedScanSerum(null)}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl space-y-2.5"
-          >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl space-y-2.5">
             <SerumScannedDocument serum={zoomedScanSerum} variant="full" />
             <div className="flex justify-end">
               <button
@@ -1368,7 +1307,6 @@ export function ArchiveRegistryModule({
         </div>
       )}
 
-      {/* Модальное окно: Фото эксперимента крупно */}
       {zoomedExpPhoto && (
         <div
           onClick={() => setZoomedExpPhoto(null)}
